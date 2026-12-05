@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import logging
@@ -27,12 +28,14 @@ logger = logging.getLogger(__name__)
 app = FastAPI()
 
 # === CORS ===
-origins = [
+# Список адресов фронта можно задать через CORS_ORIGINS (через запятую).
+_default_origins = [
     "http://localhost:3000",
     "https://prime-challenge.vercel.app",
-    "https://prime-challenge.vercel.app/",
     "https://primechallenge.onrender.com",
 ]
+_env_origins = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+origins = _env_origins or _default_origins
 
 app.add_middleware(
     CORSMiddleware,
@@ -85,41 +88,40 @@ app.include_router(daily.router, prefix="/daily", tags=["daily"])
 app.include_router(finals.router, prefix="/finals", tags=["finals"])
 
 # === ПЛАНИРОВЩИК (SCHEDULER) ===
+# На Render планировщик работал внутри API. В Coolify он запускается отдельным
+# сервисом (worker.py), а у API ставится ENABLE_SCHEDULER=false.
+ENABLE_SCHEDULER = os.getenv("ENABLE_SCHEDULER", "true").lower() not in ("0", "false", "no")
+
+
+def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
+    # Daily Sync (Google Sheet -> DB) раз в 2 минуты
+    scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
+    # Bracket Sync (турниры) раз в 5 минут
+    scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
+    # Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков
+    scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
+    # Парсер (API -> Google Sheet) работает отдельным сервисом parser_service.
+
+
 scheduler = AsyncIOScheduler()
 
 @app.on_event("startup")
 async def startup_event():
     logger.info("Application startup")
-    
+
     # 1. Инициализация таблиц БД
     init_db()
-    
+
     # 2. Загружаем словарь имен при старте (для корректной работы ручного синка)
     try:
         load_dictionary_from_sheets()
     except Exception as e:
         logger.error(f"Failed to load dictionary: {e}")
-    
-    # --- РАСПИСАНИЕ ЗАДАЧ ---
-    
-    # [ОТКЛЮЧЕНО] 3. Daily Parser (API -> Google Sheet)
-    # Теперь это делает отдельный сервис parser_service.
-    # scheduler.add_job(update_google_sheet_from_api, "interval", minutes=2)
-    
-    # 4. Daily Sync (Google Sheet -> DB)
-    # Забираем данные из таблицы в базу раз в 2 минуты
-    scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
-    
-    # 5. Bracket Sync (Турниры)ds
-    # Забираем данные турниров раз в 10 минут
-    scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
-    
-    # 5.1 Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков
-    scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
 
-    # [ОТКЛЮЧЕНО] 6. Dictionary Update
-    # Внешний сервис теперь обновляет это для себя, а здесь обновлять не обязательно так часто
-    # scheduler.add_job(load_dictionary_from_sheets, "interval", minutes=60)
-    
+    if not ENABLE_SCHEDULER:
+        logger.info("Scheduler disabled in API (ENABLE_SCHEDULER=false), sync runs in worker.")
+        return
+
+    add_sync_jobs(scheduler)
     scheduler.start()
-    logger.info("Scheduler started: Daily Sync(2min) + Bracket(5min). Parser disabled (external).")
+    logger.info("Scheduler started: Daily Sync(2min) + Bracket(5min) + Finals(1min). Parser disabled (external).")
