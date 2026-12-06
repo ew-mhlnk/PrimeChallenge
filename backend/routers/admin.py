@@ -1,0 +1,410 @@
+"""API админки: турниры, сетка v2, игроки, журнал. Всё можно вести руками, без Google Sheet."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from database.db import get_db
+from database.models import (
+    AdminAuditLog,
+    BracketMatch,
+    BracketPick,
+    Player,
+    Tournament,
+    TournamentStatus,
+    User,
+)
+from services import bracket_v2
+from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
+
+router = APIRouter()
+
+
+# ---------- helpers ----------
+
+def _audit(db: Session, admin_id: int, action: str, entity: str, entity_id: Any,
+           before: Optional[dict] = None, after: Optional[dict] = None) -> None:
+    db.add(AdminAuditLog(admin_user_id=admin_id, action=action, entity=entity,
+                         entity_id=str(entity_id) if entity_id is not None else None,
+                         before=before, after=after))
+
+
+def _jsonable(v):
+    if isinstance(v, datetime):
+        return v.isoformat()
+    if isinstance(v, TournamentStatus):
+        return v.value
+    return v
+
+
+def _snapshot(obj, fields) -> dict:
+    return {f: _jsonable(getattr(obj, f)) for f in fields}
+
+
+PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url")
+TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "month",
+                     "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion")
+MATCH_FIELDS = ("player1_id", "player2_id", "seed1", "seed2", "winner_id", "score", "status",
+                "scheduled_at", "locked")
+
+
+def _player_out(p: Optional[Player]) -> Optional[dict]:
+    if p is None:
+        return None
+    return {"id": p.id, "external_key": p.external_key, "name_en": p.name_en, "name_ru": p.name_ru,
+            "country": p.country, "photo_url": p.photo_url}
+
+
+def _tournament_out(t: Tournament) -> dict:
+    out = {"id": t.id, **_snapshot(t, TOURNAMENT_FIELDS)}
+    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size})
+    return out
+
+
+def _get_tournament(db: Session, tid: int) -> Tournament:
+    t = db.get(Tournament, tid)
+    if t is None:
+        raise HTTPException(404, "Tournament not found")
+    return t
+
+
+def _get_player(db: Session, pid: Optional[int]) -> None:
+    if pid is not None and db.get(Player, pid) is None:
+        raise HTTPException(400, f"Player {pid} not found")
+
+
+# ---------- auth ----------
+
+class TelegramLogin(BaseModel):
+    id: int
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    username: Optional[str] = None
+    photo_url: Optional[str] = None
+    auth_date: int
+    hash: str
+
+
+@router.post("/auth/telegram")
+def admin_login(payload: TelegramLogin, db: Session = Depends(get_db)):
+    data = verify_login_widget(payload.model_dump())
+    if data is None:
+        raise HTTPException(403, "Invalid Telegram login")
+    if not is_admin(db, payload.id):
+        raise HTTPException(403, "Admins only")
+    return {"token": issue_token(payload.id), "user_id": payload.id}
+
+
+@router.get("/me")
+def admin_me(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    user = db.get(User, admin_id)
+    return {"user_id": admin_id, "first_name": user.first_name if user else None,
+            "username": user.username if user else None}
+
+
+# ---------- players ----------
+
+class PlayerIn(BaseModel):
+    name_en: str = Field(min_length=1)
+    name_ru: Optional[str] = None
+    country: Optional[str] = None
+    photo_url: Optional[str] = None
+    external_key: Optional[str] = None
+
+
+class PlayerPatch(BaseModel):
+    name_en: Optional[str] = None
+    name_ru: Optional[str] = None
+    country: Optional[str] = None
+    photo_url: Optional[str] = None
+    external_key: Optional[str] = None
+
+
+@router.get("/players")
+def list_players(q: Optional[str] = None, missing_ru: bool = False, limit: int = Query(50, le=500),
+                 offset: int = 0, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    query = db.query(Player)
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(Player.name_en.ilike(like), Player.name_ru.ilike(like)))
+    if missing_ru:
+        query = query.filter(or_(Player.name_ru.is_(None), Player.name_ru == ""))
+    total = query.count()
+    items = query.order_by(Player.name_en).offset(offset).limit(limit).all()
+    return {"total": total, "items": [_player_out(p) for p in items]}
+
+
+@router.post("/players", status_code=201)
+def create_player(body: PlayerIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    if body.external_key and db.query(Player).filter_by(external_key=body.external_key).first():
+        raise HTTPException(409, "Player with this external_key already exists")
+    p = Player(**body.model_dump())
+    db.add(p)
+    db.flush()
+    _audit(db, admin_id, "create", "player", p.id, after=_snapshot(p, PLAYER_FIELDS))
+    db.commit()
+    return _player_out(p)
+
+
+@router.patch("/players/{pid}")
+def update_player(pid: int, body: PlayerPatch, admin_id: int = Depends(require_admin),
+                  db: Session = Depends(get_db)):
+    p = db.get(Player, pid)
+    if p is None:
+        raise HTTPException(404, "Player not found")
+    before = _snapshot(p, PLAYER_FIELDS)
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(p, k, v)
+    _audit(db, admin_id, "update", "player", pid, before, _snapshot(p, PLAYER_FIELDS))
+    db.commit()
+    return _player_out(p)
+
+
+@router.post("/players/{source_id}/merge-into/{target_id}")
+def merge_players(source_id: int, target_id: int, admin_id: int = Depends(require_admin),
+                  db: Session = Depends(get_db)):
+    """Дубль: один человек под двумя записями. Всё переводим на target, source удаляем."""
+    if source_id == target_id:
+        raise HTTPException(400, "Same player")
+    src, dst = db.get(Player, source_id), db.get(Player, target_id)
+    if src is None or dst is None:
+        raise HTTPException(404, "Player not found")
+    for col in (BracketMatch.player1_id, BracketMatch.player2_id, BracketMatch.winner_id):
+        db.query(BracketMatch).filter(col == source_id).update({col: target_id}, synchronize_session=False)
+    db.query(BracketPick).filter(BracketPick.player_id == source_id).update(
+        {BracketPick.player_id: target_id}, synchronize_session=False)
+    for f in PLAYER_FIELDS:  # заполняем пустые поля target данными source
+        if not getattr(dst, f) and getattr(src, f):
+            value = getattr(src, f)
+            if f == "external_key":
+                src.external_key = None
+                db.flush()
+            setattr(dst, f, value)
+    _audit(db, admin_id, "merge", "player", target_id, before=_snapshot(src, PLAYER_FIELDS) | {"id": source_id},
+           after=_snapshot(dst, PLAYER_FIELDS))
+    db.delete(src)
+    db.commit()
+    return _player_out(dst)
+
+
+# ---------- tournaments ----------
+
+class TournamentIn(BaseModel):
+    name: str = Field(min_length=1)
+    dates: Optional[str] = None
+    type: Optional[str] = None
+    tag: Optional[str] = None
+    surface: Optional[str] = None
+    description: Optional[str] = None
+    month: Optional[str] = None
+    image_url: Optional[str] = None
+    picks_close_at: Optional[datetime] = None
+    external_key: Optional[str] = None
+    defending_champion: Optional[str] = None
+    draw_size: Optional[int] = None
+
+
+class TournamentPatch(BaseModel):
+    name: Optional[str] = None
+    dates: Optional[str] = None
+    status: Optional[TournamentStatus] = None
+    type: Optional[str] = None
+    tag: Optional[str] = None
+    surface: Optional[str] = None
+    description: Optional[str] = None
+    month: Optional[str] = None
+    image_url: Optional[str] = None
+    picks_close_at: Optional[datetime] = None
+    external_key: Optional[str] = None
+    defending_champion: Optional[str] = None
+
+
+@router.get("/tournaments")
+def list_tournaments(mode: Optional[str] = None, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    q = db.query(Tournament)
+    if mode:
+        q = q.filter(Tournament.bracket_mode == mode)
+    return [_tournament_out(t) for t in q.order_by(Tournament.id.desc()).all()]
+
+
+@router.post("/tournaments", status_code=201)
+def create_tournament(body: TournamentIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    data = body.model_dump()
+    draw_size = data.pop("draw_size")
+    # id задаём сами: старые турниры из таблицы заносились с явными id, sequence мог отстать.
+    next_id = (db.query(func.max(Tournament.id)).scalar() or 0) + 1
+    t = Tournament(id=next_id, status=TournamentStatus.PLANNED, bracket_mode="v2", **data)
+    db.add(t)
+    db.flush()
+    if draw_size:
+        try:
+            bracket_v2.create_empty_draw(db, t, draw_size)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    _audit(db, admin_id, "create", "tournament", t.id, after=_tournament_out(t))
+    db.commit()
+    return _tournament_out(t)
+
+
+@router.patch("/tournaments/{tid}")
+def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    t = _get_tournament(db, tid)
+    if t.bracket_mode == "legacy":
+        raise HTTPException(409, "Legacy tournament is managed by Google Sheet")
+    before = _tournament_out(t)
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(t, k, v)
+    _audit(db, admin_id, "update", "tournament", tid, before, _tournament_out(t))
+    db.commit()
+    return _tournament_out(t)
+
+
+# ---------- draw ----------
+
+class DrawCreate(BaseModel):
+    draw_size: int
+
+
+class MatchPatch(BaseModel):
+    player1_id: Optional[int] = None
+    player2_id: Optional[int] = None
+    seed1: Optional[str] = None
+    seed2: Optional[str] = None
+    scheduled_at: Optional[datetime] = None
+    locked: Optional[bool] = None
+
+
+class MatchResult(BaseModel):
+    winner_id: Optional[int] = None  # null = снять результат
+    score: Optional[str] = None
+    status: Optional[str] = Field(default=None, pattern="^(scheduled|finished|bye|walkover|retired)$")
+
+
+def _draw_out(db: Session, t: Tournament) -> dict:
+    matches = (db.query(BracketMatch).filter_by(tournament_id=t.id)
+               .order_by(BracketMatch.round_no, BracketMatch.position).all())
+    ids = {pid for m in matches for pid in (m.player1_id, m.player2_id, m.winner_id) if pid}
+    players = {p.id: p for p in db.query(Player).filter(Player.id.in_(ids)).all()} if ids else {}
+    rounds: dict[int, dict] = {}
+    for m in matches:
+        r = rounds.setdefault(m.round_no, {"round_no": m.round_no,
+                                           "label": bracket_v2.round_label(t.draw_size, m.round_no),
+                                           "matches": []})
+        r["matches"].append({
+            "id": m.id, "position": m.position,
+            "player1": _player_out(players.get(m.player1_id)), "seed1": m.seed1,
+            "player2": _player_out(players.get(m.player2_id)), "seed2": m.seed2,
+            "winner_id": m.winner_id, "score": m.score, "status": m.status,
+            "scheduled_at": _jsonable(m.scheduled_at), "locked": m.locked, "source": m.source,
+        })
+    champ = bracket_v2.champion_id(db, t)
+    return {"tournament": _tournament_out(t), "rounds": list(rounds.values()),
+            "champion": _player_out(players.get(champ)) if champ else None,
+            "issues": bracket_v2.draw_issues(matches, players)}
+
+
+@router.get("/tournaments/{tid}/draw")
+def get_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _get_tournament(db, tid)
+    if not t.draw_size:
+        raise HTTPException(404, "Draw not created")
+    return _draw_out(db, t)
+
+
+@router.post("/tournaments/{tid}/draw", status_code=201)
+def create_draw(tid: int, body: DrawCreate, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _get_tournament(db, tid)
+    if t.bracket_mode == "legacy":
+        raise HTTPException(409, "Legacy tournament is managed by Google Sheet")
+    if db.query(BracketMatch).filter_by(tournament_id=tid).first():
+        if db.query(BracketPick).filter_by(tournament_id=tid).first():
+            raise HTTPException(409, "Draw has picks already; edit slots instead")
+        db.query(BracketMatch).filter_by(tournament_id=tid).delete()
+    try:
+        bracket_v2.create_empty_draw(db, t, body.draw_size)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _audit(db, admin_id, "create", "draw", tid, after={"draw_size": body.draw_size})
+    db.commit()
+    return _draw_out(db, t)
+
+
+def _get_match(db: Session, mid: int) -> BracketMatch:
+    m = db.get(BracketMatch, mid)
+    if m is None:
+        raise HTTPException(404, "Match not found")
+    return m
+
+
+@router.patch("/matches/{mid}")
+def update_match(mid: int, body: MatchPatch, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    m = _get_match(db, mid)
+    before = _snapshot(m, MATCH_FIELDS)
+    data = body.model_dump(exclude_unset=True)
+    if "player1_id" in data or "player2_id" in data:
+        p1 = data.pop("player1_id", m.player1_id)
+        p2 = data.pop("player2_id", m.player2_id)
+        _get_player(db, p1)
+        _get_player(db, p2)
+        if p1 is not None and p1 == p2:
+            raise HTTPException(400, "Same player on both sides")
+        bracket_v2.set_players(db, m, p1, p2)
+    for k, v in data.items():
+        setattr(m, k, v)
+    if "locked" not in data:
+        m.locked = True  # ручная правка главнее автоимпорта
+    m.source = "manual"
+    _audit(db, admin_id, "update", "match", mid, before, _snapshot(m, MATCH_FIELDS))
+    db.commit()
+    return _draw_out(db, db.get(Tournament, m.tournament_id))
+
+
+@router.post("/matches/{mid}/result")
+def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(require_admin),
+                     db: Session = Depends(get_db)):
+    m = _get_match(db, mid)
+    before = _snapshot(m, MATCH_FIELDS)
+    try:
+        bracket_v2.set_result(db, m, body.winner_id, body.score, body.status)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    m.locked = True
+    m.source = "manual"
+    _audit(db, admin_id, "result", "match", mid, before, _snapshot(m, MATCH_FIELDS))
+    db.commit()
+    return _draw_out(db, db.get(Tournament, m.tournament_id))
+
+
+# ---------- users / audit ----------
+
+@router.post("/users/{user_id}/role")
+def set_role(user_id: int, role: str = Query(pattern="^(user|admin)$"), admin_id: int = Depends(require_admin),
+             db: Session = Depends(get_db)):
+    u = db.get(User, user_id)
+    if u is None:
+        raise HTTPException(404, "User not found")
+    if user_id == admin_id and role != "admin":
+        raise HTTPException(400, "Cannot remove your own admin role")
+    before = {"role": u.role}
+    u.role = role
+    _audit(db, admin_id, "role", "user", user_id, before, {"role": role})
+    db.commit()
+    return {"user_id": user_id, "role": role}
+
+
+@router.get("/audit")
+def audit_log(limit: int = Query(100, le=1000), entity: Optional[str] = None,
+              _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    q = db.query(AdminAuditLog)
+    if entity:
+        q = q.filter(AdminAuditLog.entity == entity)
+    rows = q.order_by(AdminAuditLog.id.desc()).limit(limit).all()
+    return [{"id": r.id, "admin_user_id": r.admin_user_id, "action": r.action, "entity": r.entity,
+             "entity_id": r.entity_id, "before": r.before, "after": r.after,
+             "created_at": _jsonable(r.created_at)} for r in rows]
