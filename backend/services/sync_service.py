@@ -157,6 +157,13 @@ def _sync_tournaments_logic(engine: Engine) -> None:
                     elif start_dt and now >= start_dt and sheet_name and sheet_name.strip(): status = "ACTIVE"
                     else: status = "PLANNED"
 
+                    # Турниры, которые ведутся в админке (bracket_mode='v2'), таблица не трогает.
+                    mode = conn.execute(
+                        text("SELECT bracket_mode FROM tournaments WHERE id = :id"), {"id": tid}
+                    ).scalar()
+                    if mode and mode != "legacy":
+                        continue
+
                     conn.execute(text("""
                         INSERT INTO tournaments (
                             id, name, dates, status, sheet_name, starting_round, type, start, close, tag,
@@ -171,6 +178,7 @@ def _sync_tournaments_logic(engine: Engine) -> None:
                         surface=EXCLUDED.surface, defending_champion=EXCLUDED.defending_champion,
                         description=EXCLUDED.description, matches_count=EXCLUDED.matches_count,
                         month=EXCLUDED.month, image_url=EXCLUDED.image_url
+                        WHERE tournaments.bracket_mode = 'legacy'
                     """), {
                         "id": tid, "name": name, "dates": dates, "status": status, 
                         "sheet": sheet_name, "sr": s_round, "type": t_type, 

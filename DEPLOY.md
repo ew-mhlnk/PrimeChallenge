@@ -27,6 +27,8 @@
 - `TENNIS_API_KEY`
 - `CORS_ORIGINS=https://tennischallenge.online,https://www.tennischallenge.online`
 - `ENABLE_SCHEDULER=false` — синки выполняет worker
+- `ADMIN_IDS` — Telegram ID админов через запятую (вход в админку)
+- `ADMIN_JWT_SECRET` — необязательно; секрет токенов админки (по умолчанию выводится из токена бота)
 
 **worker** — те же, что у backend, кроме `CORS_ORIGINS` и `ENABLE_SCHEDULER`.
 
@@ -51,3 +53,23 @@
 5. Включить бэкапы Postgres по расписанию в Coolify. Render и Vercel неделю держать выключенными, потом удалить.
 
 Два бота с одним токеном одновременно работать не могут: Telegram отдает обновления только одному процессу.
+
+## Миграции БД (Alembic)
+
+Схема БД теперь меняется миграциями из `backend/migrations/versions`.
+Backend и worker при старте сами выполняют `alembic upgrade head` (под advisory lock, чтобы не мешать друг другу).
+Старая база без таблицы `alembic_version` при первом старте помечается как `0001_baseline`: существующие таблицы не пересоздаются, данные не трогаются.
+
+Новая миграция после изменения `database/models.py`:
+
+```
+cd backend
+DATABASE_URL=... alembic revision --autogenerate -m "что поменяли"
+```
+
+Тесты (нужна пустая тестовая база Postgres, она очищается):
+
+```
+cd backend
+TEST_DATABASE_URL=postgresql://... python -m pytest tests
+```

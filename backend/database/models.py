@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, Boolean, BigInteger, JSON
+from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, Boolean, BigInteger, JSON, Text, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from sqlalchemy.schema import UniqueConstraint
@@ -29,6 +29,12 @@ class Tournament(Base):
     matches_count = Column(String, nullable=True)
     month = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
+    # --- Новая сетка (админка, без Google Sheet) ---
+    # legacy = старая схема через таблицу и имена; v2 = слоты + ID игроков
+    bracket_mode = Column(String, nullable=False, server_default="legacy")
+    draw_size = Column(Integer, nullable=True)  # 16/32/64/128
+    picks_close_at = Column(DateTime(timezone=True), nullable=True)
+    external_key = Column(String, nullable=True)  # ID турнира у источника данных (если будет)
 
     true_draws = relationship("TrueDraw", back_populates="tournament")
     user_picks = relationship("UserPick", back_populates="tournament")
@@ -59,6 +65,7 @@ class User(Base):
     first_name = Column(String)
     last_name = Column(String, nullable=True)
     username = Column(String, nullable=True)
+    role = Column(String, nullable=False, server_default="user")  # user | admin
 
     user_picks = relationship("UserPick", back_populates="user")
     scores = relationship("UserScore", back_populates="user")
@@ -168,3 +175,79 @@ class FinalsPick(Base):
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (UniqueConstraint('user_id', 'tournament_id', 'stage', name='unique_finals_pick'),)
+
+
+# === НОВАЯ МОДЕЛЬ СЕТКИ (v2): игроки по ID, сетка по слотам ===
+class Player(Base):
+    """Справочник игроков. Имя на двух языках, ключ источника данных опционален."""
+    __tablename__ = "players"
+    id = Column(Integer, primary_key=True)
+    external_key = Column(String, nullable=True, unique=True)
+    name_en = Column(String, nullable=False, index=True)
+    name_ru = Column(String, nullable=True, index=True)
+    country = Column(String, nullable=True)
+    photo_url = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class BracketMatch(Base):
+    """Матч сетки. Раунд считается от номера (1 = первый круг), а не берётся из источника.
+
+    Победитель матча (round_no, position) проходит в (round_no + 1, ceil(position / 2)):
+    нечётная позиция -> player1, чётная -> player2.
+    """
+    __tablename__ = "bracket_matches"
+    id = Column(Integer, primary_key=True)
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True)
+    round_no = Column(Integer, nullable=False)
+    position = Column(Integer, nullable=False)
+    player1_id = Column(Integer, ForeignKey("players.id"), nullable=True)
+    player2_id = Column(Integer, ForeignKey("players.id"), nullable=True)
+    seed1 = Column(String, nullable=True)  # "1", "WC", "Q", "LL"
+    seed2 = Column(String, nullable=True)
+    winner_id = Column(Integer, ForeignKey("players.id"), nullable=True)
+    score = Column(String, nullable=True)
+    # scheduled | finished | bye | walkover | retired
+    status = Column(String, nullable=False, server_default="scheduled")
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    locked = Column(Boolean, nullable=False, server_default="false")  # ручная правка: автоимпорт не трогает
+    source = Column(String, nullable=False, server_default="manual")  # manual | import
+    external_key = Column(String, nullable=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    player1 = relationship("Player", foreign_keys=[player1_id])
+    player2 = relationship("Player", foreign_keys=[player2_id])
+    winner = relationship("Player", foreign_keys=[winner_id])
+
+    __table_args__ = (UniqueConstraint("tournament_id", "round_no", "position", name="uq_bracket_slot"),)
+
+
+class BracketPick(Base):
+    """Прогноз v2: юзер считает, что в матче (round_no, position) выиграет player_id."""
+    __tablename__ = "bracket_picks"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False, index=True)
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True)
+    round_no = Column(Integer, nullable=False)
+    position = Column(Integer, nullable=False)
+    player_id = Column(Integer, ForeignKey("players.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "tournament_id", "round_no", "position", name="uq_bracket_pick"),
+    )
+
+
+class AdminAuditLog(Base):
+    """Журнал правок из админки: кто, что, было/стало."""
+    __tablename__ = "admin_audit_log"
+    id = Column(Integer, primary_key=True)
+    admin_user_id = Column(BigInteger, nullable=False, index=True)
+    action = Column(String, nullable=False)
+    entity = Column(String, nullable=False)
+    entity_id = Column(String, nullable=True)
+    before = Column(JSON, nullable=True)
+    after = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
