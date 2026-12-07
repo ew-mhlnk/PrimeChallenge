@@ -1,0 +1,163 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Check, Lock } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { cn } from '@/lib/utils';
+import { api, Draw, DrawIssue, DrawMatch, ISSUE_LABELS, Player, playerName } from './api';
+import { Field } from './Field';
+import PlayerCombobox from './PlayerCombobox';
+
+const STATUSES: { value: DrawMatch['status']; label: string }[] = [
+  { value: 'finished', label: 'Сыгран' },
+  { value: 'retired', label: 'Отказ по ходу матча (ret.)' },
+  { value: 'walkover', label: 'Неявка (w/o)' },
+  { value: 'bye', label: 'Bye (без соперника)' },
+];
+
+export default function MatchSheet({
+  match,
+  roundLabel,
+  issues,
+  onClose,
+  onDraw,
+}: {
+  match: DrawMatch | null;
+  roundLabel: string;
+  issues: DrawIssue[];
+  onClose: () => void;
+  onDraw: (d: Draw) => void;
+}) {
+  const [winner, setWinner] = useState<number | null>(null);
+  const [score, setScore] = useState('');
+  const [status, setStatus] = useState<DrawMatch['status']>('finished');
+  const [seed1, setSeed1] = useState('');
+  const [seed2, setSeed2] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!match) return;
+    setWinner(match.winner_id);
+    setScore(match.score || '');
+    setStatus(match.status === 'scheduled' ? 'finished' : match.status);
+    setSeed1(match.seed1 || '');
+    setSeed2(match.seed2 || '');
+  }, [match]);
+
+  if (!match) return <Sheet open={false} />;
+
+  const run = async (fn: () => Promise<Draw>, ok?: string) => {
+    setBusy(true);
+    try {
+      onDraw(await fn());
+      if (ok) toast.success(ok);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const patch = (body: Record<string, unknown>) => run(() => api<Draw>(`/matches/${match.id}`, { method: 'PATCH', body }));
+  const setPlayer = (side: 1 | 2, p: Player | null) => patch({ [`player${side}_id`]: p?.id ?? null });
+
+  const saveResult = () =>
+    run(() => api<Draw>(`/matches/${match.id}/result`, { method: 'POST', body: { winner_id: winner, score: score.trim() || null, status } }), 'Результат сохранён');
+  const clearResult = () =>
+    run(() => api<Draw>(`/matches/${match.id}/result`, { method: 'POST', body: { winner_id: null, score: null, status: 'scheduled' } }), 'Результат снят');
+
+  const players: (Player | null)[] = [match.player1, match.player2];
+  const dirty = winner !== match.winner_id || (score.trim() || null) !== (match.score || null) || (match.winner_id && status !== match.status);
+
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            {roundLabel} · Матч {match.position}
+            {match.locked && <Badge variant="secondary"><Lock className="h-3 w-3" /> ручная правка</Badge>}
+          </SheetTitle>
+          <SheetDescription>Победитель сам пройдёт в следующий круг. Если исправишь результат, неверный игрок уберётся из всех следующих кругов.</SheetDescription>
+        </SheetHeader>
+
+        {issues.length > 0 && (
+          <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning">
+            {issues.map((i, k) => <div key={k}>{ISSUE_LABELS[i.code]}</div>)}
+          </div>
+        )}
+
+        <div className={cn('grid gap-5', busy && 'pointer-events-none opacity-60')}>
+          <div className="grid gap-3">
+            <p className="text-sm font-medium">Игроки</p>
+            {([1, 2] as const).map((side) => (
+              <div key={side} className="grid grid-cols-[64px_1fr] gap-2">
+                <Field label="Посев">
+                  <Input
+                    value={side === 1 ? seed1 : seed2}
+                    onChange={(e) => (side === 1 ? setSeed1 : setSeed2)(e.target.value)}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      if (v !== ((side === 1 ? match.seed1 : match.seed2) || '')) patch({ [`seed${side}`]: v || null });
+                    }}
+                    placeholder="—"
+                  />
+                </Field>
+                <Field label={`Игрок ${side}`}>
+                  <PlayerCombobox
+                    value={players[side - 1]}
+                    onChange={(p) => setPlayer(side, p)}
+                    excludeId={players[2 - side]?.id}
+                  />
+                </Field>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">Посев: номер или WC, Q, LL.</p>
+          </div>
+
+          <Separator />
+
+          <div className="grid gap-3">
+            <p className="text-sm font-medium">Результат</p>
+            <div className="grid gap-2">
+              {players.map((p, idx) => (
+                <button
+                  key={idx}
+                  disabled={!p}
+                  onClick={() => p && setWinner(winner === p.id ? null : p.id)}
+                  className={cn(
+                    'flex items-center justify-between rounded-md border px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-40',
+                    p && winner === p.id ? 'border-success bg-success/10' : 'hover:bg-accent',
+                  )}
+                >
+                  <span className="truncate">{p ? playerName(p) : 'Слот пуст'}</span>
+                  {p && winner === p.id && <span className="flex items-center gap-1 text-success"><Check className="h-4 w-4" /> победил</span>}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Счёт"><Input value={score} onChange={(e) => setScore(e.target.value)} placeholder="6-4 3-6 7-6(5)" /></Field>
+              <Field label="Как закончился">
+                <Select value={status} onValueChange={(v) => setStatus(v as DrawMatch['status'])}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={!winner || !dirty} onClick={saveResult}>Сохранить результат</Button>
+              {match.winner_id && <Button variant="ghost" onClick={clearResult}>Снять результат</Button>}
+            </div>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
