@@ -90,6 +90,23 @@ class TelegramLogin(BaseModel):
     hash: str
 
 
+_bot_username_cache: dict = {}
+
+
+@router.get("/auth/config")
+def admin_auth_config():
+    """Имя бота для Telegram Login Widget (берём у Telegram по токену, кэшируем)."""
+    if "username" not in _bot_username_cache:
+        import os
+        import requests
+        try:
+            r = requests.get(f"https://api.telegram.org/bot{os.getenv('TELEGRAM_BOT_TOKEN')}/getMe", timeout=10)
+            _bot_username_cache["username"] = r.json()["result"]["username"]
+        except Exception:
+            raise HTTPException(503, "Telegram is unavailable")
+    return {"bot_username": _bot_username_cache["username"]}
+
+
 @router.post("/auth/telegram")
 def admin_login(payload: TelegramLogin, db: Session = Depends(get_db)):
     data = verify_login_widget(payload.model_dump())
@@ -143,7 +160,7 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, limit: int =
 def create_player(body: PlayerIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     if body.external_key and db.query(Player).filter_by(external_key=body.external_key).first():
         raise HTTPException(409, "Player with this external_key already exists")
-    p = Player(**body.model_dump())
+    p = Player(**{k: (v.strip() or None) if isinstance(v, str) else v for k, v in body.model_dump().items()})
     db.add(p)
     db.flush()
     _audit(db, admin_id, "create", "player", p.id, after=_snapshot(p, PLAYER_FIELDS))
@@ -159,7 +176,7 @@ def update_player(pid: int, body: PlayerPatch, admin_id: int = Depends(require_a
         raise HTTPException(404, "Player not found")
     before = _snapshot(p, PLAYER_FIELDS)
     for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(p, k, v)
+        setattr(p, k, (v.strip() or None) if isinstance(v, str) else v)
     _audit(db, admin_id, "update", "player", pid, before, _snapshot(p, PLAYER_FIELDS))
     db.commit()
     return _player_out(p)

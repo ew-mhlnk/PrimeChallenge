@@ -76,7 +76,7 @@ export default function Navigation() {
     }
   }, [scrollDirection]);
 
-  if (isTournamentPage) return null;
+  if (isTournamentPage || pathname.startsWith('/admin')) return null;
 
   return (
     <div 
