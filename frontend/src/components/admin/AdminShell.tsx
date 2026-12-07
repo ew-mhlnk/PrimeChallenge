@@ -22,7 +22,9 @@ type TelegramLoginUser = {
   hash: string;
 };
 
-function TelegramLoginButton({ onLogin }: { onLogin: (u: TelegramLoginUser) => void }) {
+// Вход через переход: Telegram возвращает на эту же страницу с ?id=…&hash=…
+// (всплывающее окно с колбэком у части браузеров не передаёт результат обратно).
+function TelegramLoginButton() {
   const ref = useRef<HTMLDivElement>(null);
   const [botName, setBotName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +37,6 @@ function TelegramLoginButton({ onLogin }: { onLogin: (u: TelegramLoginUser) => v
 
   useEffect(() => {
     if (!botName || !ref.current) return;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (window as any).onTelegramAdminAuth = (user: TelegramLoginUser) => onLogin(user);
     ref.current.innerHTML = '';
     const script = document.createElement('script');
     script.src = 'https://telegram.org/js/telegram-widget.js?22';
@@ -45,9 +45,9 @@ function TelegramLoginButton({ onLogin }: { onLogin: (u: TelegramLoginUser) => v
     script.setAttribute('data-size', 'large');
     script.setAttribute('data-radius', '8');
     script.setAttribute('data-request-access', 'write');
-    script.setAttribute('data-onauth', 'onTelegramAdminAuth(user)');
+    script.setAttribute('data-auth-url', `${window.location.origin}${window.location.pathname}`);
     ref.current.appendChild(script);
-  }, [botName, onLogin]);
+  }, [botName]);
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   return <div ref={ref} className="flex min-h-[48px] justify-center" />;
@@ -104,8 +104,20 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, []);
 
   useEffect(() => {
+    // Вернулись от Telegram с данными входа в адресе
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('hash') && params.get('id') && params.get('auth_date')) {
+      const user: Record<string, string | number> = {};
+      params.forEach((v, k) => (user[k] = v));
+      user.id = Number(user.id);
+      user.auth_date = Number(user.auth_date);
+      window.history.replaceState(null, '', window.location.pathname);
+      onLogin(user as unknown as TelegramLoginUser);
+      return;
+    }
     loadMe();
-  }, [loadMe]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onLogin = useCallback(
     async (user: TelegramLoginUser) => {
@@ -115,7 +127,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         setToken(r.token);
         await loadMe();
       } catch (e) {
-        setLoginError(e instanceof ApiError && e.status === 403 ? 'У этого аккаунта нет доступа к админке' : 'Не получилось войти');
+        const msg = (e as Error).message;
+        setLoginError(
+          msg === 'Admins only'
+            ? 'У этого аккаунта нет доступа к админке. Проверь ADMIN_IDS у backend.'
+            : msg === 'Invalid Telegram login'
+              ? 'Telegram не подтвердил вход, попробуй ещё раз'
+              : `Не получилось войти: ${msg}`,
+        );
+        setState('login');
       }
     },
     [loadMe],
@@ -140,7 +160,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </CardHeader>
           <CardContent className="grid gap-3 text-center">
             {state === 'forbidden' && <p className="text-sm text-red-400">У этого аккаунта нет доступа к админке</p>}
-            <TelegramLoginButton onLogin={onLogin} />
+            <TelegramLoginButton />
             {loginError && <p className="text-sm text-red-400">{loginError}</p>}
           </CardContent>
         </Card>
