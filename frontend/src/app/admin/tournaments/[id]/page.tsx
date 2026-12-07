@@ -3,20 +3,95 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowLeft, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, ApiError, Draw, ISSUE_LABELS, playerName, STATUS_LABELS, Tournament } from '@/components/admin/api';
-import MatchCard from '@/components/admin/MatchCard';
-import { Button, Card, Field, Input, Select, fromLocalInput, toLocalInput } from '@/components/admin/ui';
+import { api, Draw, DrawMatch, ISSUE_LABELS, STATUS_LABELS, Tournament } from '@/components/admin/api';
+import BracketView from '@/components/admin/BracketView';
+import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
+import MatchSheet from '@/components/admin/MatchSheet';
+import PageHeader from '@/components/admin/PageHeader';
+import StatusBadge from '@/components/admin/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 
-const EDITABLE = ['name', 'dates', 'type', 'tag', 'surface', 'month', 'image_url', 'description', 'defending_champion'] as const;
+const TEXT_FIELDS = ['name', 'dates', 'type', 'tag', 'surface', 'month', 'image_url', 'description', 'defending_champion'] as const;
+
+function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) => void }) {
+  const [form, setForm] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const f: Record<string, string> = {};
+    TEXT_FIELDS.forEach((k) => (f[k] = (t[k] as string) || ''));
+    f.status = t.status || 'PLANNED';
+    f.picks_close_at = toLocalInput(t.picks_close_at);
+    setForm(f);
+  }, [t]);
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+
+  const save = async () => {
+    try {
+      const body: Record<string, unknown> = { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
+      TEXT_FIELDS.forEach((k) => (body[k] = form[k]?.trim() || null));
+      onSaved(await api<Tournament>(`/tournaments/${t.id}`, { method: 'PATCH', body }));
+      toast.success('Сохранено');
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Статус и прогнозы</CardTitle>
+          <CardDescription>Когда прогнозы закрываются, участники больше не могут менять сетку.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Статус">
+            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(STATUS_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Карточка турнира</CardTitle>
+          <CardDescription>То, что видят игроки в списке турниров.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2"><Field label="Название"><Input value={form.name || ''} onChange={set('name')} /></Field></div>
+          <Field label="Даты"><Input value={form.dates || ''} onChange={set('dates')} /></Field>
+          <Field label="Месяц"><Input value={form.month || ''} onChange={set('month')} /></Field>
+          <Field label="Категория"><Input value={form.type || ''} onChange={set('type')} /></Field>
+          <Field label="Тег"><Input value={form.tag || ''} onChange={set('tag')} /></Field>
+          <Field label="Покрытие"><Input value={form.surface || ''} onChange={set('surface')} /></Field>
+          <Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={set('defending_champion')} /></Field>
+          <div className="sm:col-span-2"><Field label="Картинка (ссылка)"><Input value={form.image_url || ''} onChange={set('image_url')} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Описание"><Textarea rows={3} value={form.description || ''} onChange={set('description')} /></Field></div>
+        </CardContent>
+      </Card>
+      <div className="lg:col-span-2 flex justify-end">
+        <Button onClick={save}>Сохранить изменения</Button>
+      </div>
+    </div>
+  );
+}
 
 export default function TournamentPage() {
   const { id } = useParams<{ id: string }>();
   const [t, setT] = useState<Tournament | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
-  const [noDraw, setNoDraw] = useState(false);
-  const [round, setRound] = useState<number>(1);
-  const [form, setForm] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState(false);
+  const [fromRound, setFromRound] = useState(1);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [newSize, setNewSize] = useState('64');
   const [onlyIssues, setOnlyIssues] = useState(false);
 
@@ -25,158 +100,150 @@ export default function TournamentPage() {
       const list = await api<Tournament[]>('/tournaments');
       const found = list.find((x) => String(x.id) === id) || null;
       setT(found);
-      if (found) {
-        const f: Record<string, string> = {};
-        EDITABLE.forEach((k) => (f[k] = (found[k] as string) || ''));
-        f.status = found.status || 'PLANNED';
-        f.picks_close_at = toLocalInput(found.picks_close_at);
-        setForm(f);
-      }
-      if (found?.draw_size) {
-        setDraw(await api<Draw>(`/tournaments/${id}/draw`));
-        setNoDraw(false);
-      } else {
-        setNoDraw(true);
-      }
+      if (found?.draw_size) setDraw(await api<Draw>(`/tournaments/${id}/draw`));
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) toast.error((e as Error).message);
+      toast.error((e as Error).message);
+    } finally {
+      setLoaded(true);
     }
   }, [id]);
   useEffect(() => {
     load();
   }, [load]);
 
-  const issuesByMatch = useMemo(() => {
-    const s = new Set<number>();
-    draw?.issues.forEach((i) => s.add(i.match_id));
-    return s;
-  }, [draw]);
+  const warnIds = useMemo(() => new Set((draw?.issues || []).map((i) => i.match_id)), [draw]);
 
-  if (!t) return <p className="text-gray-400">Загрузка…</p>;
+  const selected = useMemo(() => {
+    if (!draw || selectedId === null) return null;
+    for (const r of draw.rounds) {
+      const m = r.matches.find((x) => x.id === selectedId);
+      if (m) return { match: m, label: r.label };
+    }
+    return null;
+  }, [draw, selectedId]);
+
+  if (!loaded) return <p className="text-muted-foreground">Загрузка…</p>;
+  if (!t) return <p className="text-muted-foreground">Турнир не найден</p>;
 
   const legacy = t.bracket_mode === 'legacy';
-
-  const saveTournament = async () => {
-    try {
-      const body: Record<string, unknown> = { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
-      EDITABLE.forEach((k) => (body[k] = form[k] || null));
-      const nt = await api<Tournament>(`/tournaments/${id}`, { method: 'PATCH', body });
-      setT(nt);
-      toast.success('Сохранено');
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  };
 
   const createDraw = async () => {
     try {
       const d = await api<Draw>(`/tournaments/${id}/draw`, { method: 'POST', body: { draw_size: Number(newSize) } });
       setDraw(d);
       setT(d.tournament);
-      setNoDraw(false);
-      setRound(1);
     } catch (e) {
       toast.error((e as Error).message);
     }
   };
 
-  const currentRound = draw?.rounds.find((r) => r.round_no === round) || draw?.rounds[0];
-  const matches = (currentRound?.matches || []).filter((m) => !onlyIssues || issuesByMatch.has(m.id));
+  const issueSummary = draw
+    ? Object.entries(draw.issues.reduce<Record<string, number>>((a, i) => ({ ...a, [i.code]: (a[i.code] || 0) + 1 }), {}))
+    : [];
+
+  const issueMatches: (DrawMatch & { label: string })[] = draw
+    ? draw.rounds.flatMap((r) => r.matches.filter((m) => warnIds.has(m.id)).map((m) => ({ ...m, label: r.label })))
+    : [];
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <Link href="/admin/tournaments" className="text-gray-400 hover:text-white text-sm">← Турниры</Link>
-        <h1 className="text-xl font-semibold">{t.name}</h1>
-        <span className="text-xs px-2 py-1 rounded bg-white/10">
-          {legacy ? 'ведётся в Google-таблице' : STATUS_LABELS[t.status || 'PLANNED']}
-        </span>
-      </div>
+    <>
+      <Link href="/admin/tournaments" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> Турниры
+      </Link>
+      <PageHeader
+        title={<span className="flex flex-wrap items-center gap-3">{t.name} <StatusBadge t={t} /></span>}
+        description={[t.dates, t.tag, t.draw_size && `сетка ${t.draw_size}`].filter(Boolean).join(' · ')}
+      />
 
       {legacy ? (
-        <Card><p className="text-sm text-gray-400">Этот турнир из Google-таблицы. Он остаётся в архиве и редактируется там, как раньше.</p></Card>
+        <Card><CardContent className="p-6 text-sm text-muted-foreground">Этот турнир из Google-таблицы. Он хранится в архиве и правится там, как раньше.</CardContent></Card>
       ) : (
-        <Card>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Field label="Название"><Input value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Статус">
-              <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </Select>
-            </Field>
-            <Field label="Прогнозы закрываются">
-              <Input type="datetime-local" value={form.picks_close_at || ''} onChange={(e) => setForm({ ...form, picks_close_at: e.target.value })} />
-            </Field>
-            <Field label="Даты"><Input value={form.dates || ''} onChange={(e) => setForm({ ...form, dates: e.target.value })} /></Field>
-            <Field label="Категория"><Input value={form.type || ''} onChange={(e) => setForm({ ...form, type: e.target.value })} /></Field>
-            <Field label="Тег"><Input value={form.tag || ''} onChange={(e) => setForm({ ...form, tag: e.target.value })} /></Field>
-            <Field label="Покрытие"><Input value={form.surface || ''} onChange={(e) => setForm({ ...form, surface: e.target.value })} /></Field>
-            <Field label="Месяц"><Input value={form.month || ''} onChange={(e) => setForm({ ...form, month: e.target.value })} /></Field>
-            <Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={(e) => setForm({ ...form, defending_champion: e.target.value })} /></Field>
-            <Field label="Картинка (URL)"><Input value={form.image_url || ''} onChange={(e) => setForm({ ...form, image_url: e.target.value })} /></Field>
-            <div className="sm:col-span-2">
-              <Field label="Описание"><Input value={form.description || ''} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-            </div>
-          </div>
-          <div className="mt-4 flex justify-end"><Button onClick={saveTournament}>Сохранить</Button></div>
-        </Card>
+        <Tabs defaultValue="draw">
+          <TabsList>
+            <TabsTrigger value="draw">Сетка {draw && draw.issues.length > 0 && <span className="text-warning">· {draw.issues.length}</span>}</TabsTrigger>
+            <TabsTrigger value="settings">Настройки</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="draw">
+            {!draw ? (
+              <Card>
+                <CardContent className="flex flex-wrap items-end gap-3 p-6">
+                  <Field label="Размер сетки">
+                    <Select value={newSize} onValueChange={setNewSize}>
+                      <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {['128', '64', '32', '16', '8'].map((s) => <SelectItem key={s} value={s}>{s} игроков</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Button onClick={createDraw}>Создать пустую сетку</Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
+                {draw.issues.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+                    <AlertTriangle className="h-4 w-4 text-warning" />
+                    <span className="text-warning">Требует внимания:</span>
+                    <span className="text-muted-foreground">{issueSummary.map(([c, n]) => `${ISSUE_LABELS[c] || c} — ${n}`).join(' · ')}</span>
+                    <Button size="sm" variant="outline" className="ml-auto" onClick={() => setOnlyIssues(!onlyIssues)}>
+                      <Filter /> {onlyIssues ? 'Показать сетку' : 'Показать списком'}
+                    </Button>
+                  </div>
+                )}
+
+                {onlyIssues ? (
+                  <Card>
+                    <CardContent className="grid gap-2 p-4">
+                      {issueMatches.map((m) => (
+                        <button key={m.id} onClick={() => setSelectedId(m.id)} className="flex items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-accent">
+                          <span className="w-12 text-muted-foreground">{m.label}</span>
+                          <span className="w-16 text-muted-foreground">матч {m.position}</span>
+                          <span className="text-warning">
+                            {draw.issues.filter((i) => i.match_id === m.id).map((i) => ISSUE_LABELS[i.code]).join(', ')}
+                          </span>
+                        </button>
+                      ))}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-sm text-muted-foreground">Показать с круга:</span>
+                      <Tabs value={String(fromRound)} onValueChange={(v) => setFromRound(Number(v))}>
+                        <TabsList>
+                          {draw.rounds.map((r) => (
+                            <TabsTrigger key={r.round_no} value={String(r.round_no)}>{r.label}</TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+                      <span className="ml-auto text-xs text-muted-foreground">Нажми на матч, чтобы изменить игроков или результат</span>
+                    </div>
+                    <Card className="p-4">
+                      <BracketView draw={draw} fromRound={fromRound} warnIds={warnIds} onSelect={(m) => setSelectedId(m.id)} />
+                    </Card>
+                  </>
+                )}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="settings">
+            <SettingsForm t={t} onSaved={setT} />
+          </TabsContent>
+        </Tabs>
       )}
 
-      {!legacy && noDraw && (
-        <Card className="flex flex-wrap items-end gap-3">
-          <Field label="Размер сетки">
-            <Select value={newSize} onChange={(e) => setNewSize(e.target.value)} className="w-32">
-              {['128', '64', '32', '16', '8'].map((s) => <option key={s} value={s}>{s}</option>)}
-            </Select>
-          </Field>
-          <Button onClick={createDraw}>Создать пустую сетку</Button>
-        </Card>
-      )}
-
-      {draw && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            {draw.rounds.map((r) => {
-              const n = r.matches.filter((m) => issuesByMatch.has(m.id)).length;
-              return (
-                <button
-                  key={r.round_no}
-                  onClick={() => setRound(r.round_no)}
-                  className={`px-3 py-1.5 rounded-lg text-sm ${r.round_no === currentRound?.round_no ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`}
-                >
-                  {r.label}
-                  {n > 0 && <span className="ml-1.5 text-amber-400">•{n}</span>}
-                </button>
-              );
-            })}
-            <label className="flex items-center gap-2 text-sm text-gray-400 ml-auto">
-              <input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} />
-              Только с проблемами
-            </label>
-          </div>
-
-          {draw.champion && (
-            <Card className="text-sm">🏆 Чемпион: <b>{playerName(draw.champion)}</b></Card>
-          )}
-
-          {draw.issues.length > 0 && (
-            <Card className="text-sm">
-              <p className="text-amber-400 mb-1">Требует внимания: {draw.issues.length}</p>
-              <p className="text-gray-400">
-                {Object.entries(
-                  draw.issues.reduce<Record<string, number>>((acc, i) => ({ ...acc, [i.code]: (acc[i.code] || 0) + 1 }), {}),
-                ).map(([code, n]) => `${ISSUE_LABELS[code] || code}: ${n}`).join(' · ')}
-              </p>
-            </Card>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {matches.map((m) => (
-              <MatchCard key={m.id} match={m} highlight={issuesByMatch.has(m.id)} onDraw={setDraw} />
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+      <MatchSheet
+        match={selected?.match || null}
+        roundLabel={selected?.label || ''}
+        issues={(draw?.issues || []).filter((i) => i.match_id === selectedId)}
+        onClose={() => setSelectedId(null)}
+        onDraw={(d) => {
+          setDraw(d);
+          setT(d.tournament);
+        }}
+      />
+    </>
   );
 }

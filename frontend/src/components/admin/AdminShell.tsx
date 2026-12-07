@@ -3,6 +3,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { History, LogOut, Menu, Trophy, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { cn } from '@/lib/utils';
 import { api, ApiError, getToken, setToken } from './api';
 
 type Me = { user_id: number; first_name: string | null; username: string | null };
@@ -44,26 +49,53 @@ function TelegramLoginButton({ onLogin }: { onLogin: (u: TelegramLoginUser) => v
     ref.current.appendChild(script);
   }, [botName, onLogin]);
 
-  if (error) return <p className="text-red-400 text-sm">{error}</p>;
-  return <div ref={ref} className="min-h-[48px]" />;
+  if (error) return <p className="text-sm text-red-400">{error}</p>;
+  return <div ref={ref} className="flex min-h-[48px] justify-center" />;
 }
 
 const NAV = [
-  { href: '/admin/tournaments', label: 'Турниры' },
-  { href: '/admin/players', label: 'Игроки' },
-  { href: '/admin/audit', label: 'Журнал' },
+  { href: '/admin/tournaments', label: 'Турниры', icon: Trophy },
+  { href: '/admin/players', label: 'Игроки', icon: Users },
+  { href: '/admin/audit', label: 'Журнал правок', icon: History },
 ];
 
-export default function AdminShell({ children }: { children: React.ReactNode }) {
+function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  return (
+    <nav className="grid gap-1">
+      {NAV.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          onClick={onNavigate}
+          className={cn(
+            'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+            pathname.startsWith(href) ? 'bg-accent text-accent-foreground font-medium' : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+          )}
+        >
+          <Icon className="h-4 w-4" />
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export default function AdminShell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [state, setState] = useState<'loading' | 'login' | 'forbidden' | 'ok'>('loading');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Тема shadcn задана через класс .admin; всплывающие окна рендерятся в body, поэтому вешаем класс и туда.
+  useEffect(() => {
+    document.body.classList.add('admin');
+    return () => document.body.classList.remove('admin');
+  }, []);
 
   const loadMe = useCallback(async () => {
     try {
-      const m = await api<Me>('/me');
-      setMe(m);
+      setMe(await api<Me>('/me'));
       setState('ok');
     } catch (e) {
       if (e instanceof ApiError && e.status === 403 && !getToken()) setState('forbidden');
@@ -89,59 +121,71 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     [loadMe],
   );
 
+  const logout = () => {
+    setToken(null);
+    setState('login');
+  };
+
   if (state === 'loading') {
-    return <div className="min-h-screen flex items-center justify-center text-gray-400">Загрузка…</div>;
+    return <div className="admin flex min-h-screen items-center justify-center text-muted-foreground">Загрузка…</div>;
   }
 
   if (state !== 'ok') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-2xl font-semibold">Админка PrimeChallenge</h1>
-        {state === 'forbidden' && <p className="text-red-400">У этого аккаунта нет доступа к админке</p>}
-        <p className="text-gray-400 text-sm">Войди через Telegram</p>
-        <TelegramLoginButton onLogin={onLogin} />
-        {loginError && <p className="text-red-400 text-sm">{loginError}</p>}
+      <div className="admin flex min-h-screen items-center justify-center p-4">
+        <Card className="w-full max-w-sm">
+          <CardHeader className="text-center">
+            <CardTitle className="text-xl">PrimeChallenge Admin</CardTitle>
+            <CardDescription>Вход для администраторов</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-center">
+            {state === 'forbidden' && <p className="text-sm text-red-400">У этого аккаунта нет доступа к админке</p>}
+            <TelegramLoginButton onLogin={onLogin} />
+            {loginError && <p className="text-sm text-red-400">{loginError}</p>}
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
+  const userLabel = me?.username ? `@${me.username}` : me?.first_name || `ID ${me?.user_id}`;
+
+  const sidebar = (
+    <div className="flex h-full flex-col gap-6">
+      <Link href="/admin/tournaments" className="flex items-center gap-2 px-3 font-semibold">
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">PC</span>
+        PrimeChallenge
+      </Link>
+      <NavLinks onNavigate={() => setMenuOpen(false)} />
+      <div className="mt-auto flex items-center justify-between gap-2 border-t px-3 pt-4 text-sm">
+        <span className="truncate text-muted-foreground">{userLabel}</span>
+        {getToken() && (
+          <Button variant="ghost" size="icon" onClick={logout} title="Выйти">
+            <LogOut />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-[#141414] text-white">
-      <header className="sticky top-0 z-20 bg-[#1c1c1e] border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 py-2 min-h-14 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Link href="/admin/tournaments" className="font-semibold whitespace-nowrap">
-            PC Admin
-          </Link>
-          <nav className="flex gap-1 overflow-x-auto order-3 w-full sm:order-none sm:w-auto">
-            {NAV.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={`px-3 py-1.5 rounded-lg text-sm whitespace-nowrap ${
-                  pathname.startsWith(n.href) ? 'bg-white/15 text-white' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm text-gray-400">
-            <span className="hidden sm:inline">{me?.username ? `@${me.username}` : me?.first_name}</span>
-            {getToken() && (
-              <button
-                className="hover:text-white"
-                onClick={() => {
-                  setToken(null);
-                  setState('login');
-                }}
-              >
-                Выйти
-              </button>
-            )}
-          </div>
-        </div>
+    <div className="admin min-h-screen">
+      <aside className="fixed inset-y-0 left-0 hidden w-60 border-r bg-card/40 p-4 lg:block">{sidebar}</aside>
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur lg:hidden">
+        <Button variant="ghost" size="icon" onClick={() => setMenuOpen(true)}>
+          <Menu />
+        </Button>
+        <span className="font-semibold">PrimeChallenge Admin</span>
       </header>
-      <main className="max-w-7xl mx-auto px-4 py-6">{children}</main>
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-64 p-4">
+          <SheetTitle className="sr-only">Меню</SheetTitle>
+          {sidebar}
+        </SheetContent>
+      </Sheet>
+      <main className="lg:pl-60">
+        <div className="mx-auto max-w-[1600px] p-4 md:p-8">{children}</div>
+      </main>
     </div>
   );
 }
