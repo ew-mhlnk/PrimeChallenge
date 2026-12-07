@@ -71,5 +71,6 @@ DATABASE_URL=... alembic revision --autogenerate -m "что поменяли"
 
 ```
 cd backend
+pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://... python -m pytest tests
 ```
