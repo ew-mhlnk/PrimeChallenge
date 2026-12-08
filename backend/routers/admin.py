@@ -660,8 +660,9 @@ LEGACY_ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
 
 @router.post("/tournaments/legacy/sync-draws")
 def sync_legacy_draws(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
-    """Перечитать с листов Google-таблицы сетки всех архивных турниров, в любом статусе (и со скрытых листов).
-    Итоговые турниры читаются своим парсером. По каждому турниру отвечаем, что получилось."""
+    """Подтянуть с листов Google-таблицы сетки тех архивных турниров, у которых сетки в базе ещё нет.
+    Турниры, у которых сетка уже есть, не трогаются: листы в таблице переиспользуются под новые турниры,
+    и перечитывание затёрло бы архив чужой сеткой. Итоговые турниры читаются своим парсером."""
     import os
     from database.db import engine
     from services import finals_service
@@ -678,6 +679,12 @@ def sync_legacy_draws(admin_id: int = Depends(require_admin), db: Session = Depe
         sheet_name = (t.sheet_name or "").strip()
         if not sheet_name:
             results.append(item | {"ok": False, "reason": "в таблице tournaments у турнира не указан лист"})
+            continue
+        has_draw = db.query(TrueDraw.id).filter(TrueDraw.tournament_id == t.id, TrueDraw.round != "Champion",
+                                                func.coalesce(TrueDraw.player1, "") != "").first()
+        has_finals = db.query(FinalsDraw.id).filter(FinalsDraw.tournament_id == t.id).first()
+        if has_draw or has_finals:
+            results.append(item | {"ok": True, "skipped": True})
             continue
         try:
             if finals_service.is_finals(t):

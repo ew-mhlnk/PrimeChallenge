@@ -39,7 +39,10 @@ def test_sync_all_legacy_draws(client, admin_headers, monkeypatch):
         Tournament(id=102, name="Нет листа", sheet_name="Missing", starting_round="R32", bracket_mode="legacy"),
         Tournament(id=103, name="Без листа", sheet_name="", bracket_mode="legacy"),
         Tournament(id=104, name="Пустой", sheet_name="Tiny", starting_round="R32", bracket_mode="legacy"),
+        Tournament(id=105, name="Уже есть", sheet_name="Hidden", starting_round="R32", bracket_mode="legacy"),
     ])
+    db.flush()
+    db.add(TrueDraw(tournament_id=105, round="F", match_number=1, player1="Old", player2="Archive", winner="Old"))
     db.commit()
     sheet = _Sheet({"Hidden": _draw32(), "Tiny": [["R32"], ["a"]]})
     monkeypatch.setattr(ss, "get_google_sheets_client", lambda: type("C", (), {"open_by_key": lambda self, k: sheet})())
@@ -49,6 +52,9 @@ def test_sync_all_legacy_draws(client, admin_headers, monkeypatch):
     assert "не найден" in by_id[102]["reason"]
     assert "не указан лист" in by_id[103]["reason"]
     assert "почти пустой" in by_id[104]["reason"]
+    # сетка уже в базе — лист (возможно, уже с другим турниром) не читается
+    assert by_id[105]["skipped"]
+    assert db.query(TrueDraw).filter_by(tournament_id=105).count() == 1
     assert db.query(TrueDraw).filter_by(tournament_id=101, round="R32", match_number=1).one().winner == "Player 1"
     d = client.get("/admin/tournaments/101/legacy-draw", headers=admin_headers).json()
     assert d["champion"] == "Player 1" and d["rounds"][0]["label"] == "R32" and d["finals"] == []
@@ -142,7 +148,7 @@ def test_edit_legacy_match_in_admin(client, admin_headers, monkeypatch):
     monkeypatch.setattr(ss, "get_google_sheets_client",
                         lambda: type("C", (), {"open_by_key": lambda self, k: _Sheet({"S": _draw32()})})())
     res = {x["id"]: x for x in client.post("/admin/tournaments/legacy/sync-draws", headers=h).json()}
-    assert res[401]["locked"]
+    assert res[401]["skipped"]
     assert db.query(TrueDraw).filter_by(tournament_id=401, round="SF", match_number=1).one().player1 == "A"
     assert client.post(f"{url}/unlock", headers=h).json()["draw_locked"] is False
     db.close()
