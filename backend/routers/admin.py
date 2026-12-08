@@ -282,6 +282,11 @@ def list_tournaments(mode: Optional[str] = None, _: int = Depends(require_admin)
     return [_tournament_out(t) for t in q.order_by(Tournament.id.desc()).all()]
 
 
+@router.get("/tournaments/{tid}")
+def get_tournament(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return _tournament_out(_get_tournament(db, tid))
+
+
 @router.post("/tournaments", status_code=201)
 def create_tournament(body: TournamentIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     data = body.model_dump()
@@ -509,3 +514,9 @@ def audit_log(limit: int = Query(100, le=1000), entity: Optional[str] = None,
     return [{"id": r.id, "admin_user_id": r.admin_user_id, "action": r.action, "entity": r.entity,
              "entity_id": r.entity_id, "before": r.before, "after": r.after,
              "created_at": _jsonable(r.created_at)} for r in rows]
+
+
+# ---------- Daily Challenge ----------
+from routers import admin_daily  # noqa: E402
+
+router.include_router(admin_daily.router, prefix="/daily")

@@ -388,6 +388,8 @@ def _sync_daily_logic(engine: Engine) -> None:
                 status_raw = "COMPLETED"
 
             match = session.query(DailyMatch).filter(DailyMatch.id == m_id).first()
+            if match is not None and match.source != "sheet":
+                continue  # матч ведётся в админке, таблица его больше не трогает
             if not match:
                 match = DailyMatch(
                     id=m_id, tournament=tour_name, status=status_raw, round=round_name,
@@ -407,7 +409,7 @@ def _sync_daily_logic(engine: Engine) -> None:
             session.flush()
 
         # 2. УДАЛЯЕМ ЛИШНЕЕ
-        db_matches = session.query(DailyMatch).all()
+        db_matches = session.query(DailyMatch).filter(DailyMatch.source == "sheet").all()
         matches_to_remove = []
         
         for db_m in db_matches:
@@ -436,7 +438,8 @@ def _sync_daily_logic(engine: Engine) -> None:
         session.execute(text("""
             INSERT INTO daily_leaderboard (user_id, total_points, correct_picks, total_picks)
             SELECT user_id, COALESCE(SUM(points), 0), COUNT(CASE WHEN is_correct = true THEN 1 END), COUNT(*)
-            FROM daily_picks 
+            FROM daily_picks
+            WHERE match_id NOT IN (SELECT id FROM daily_matches WHERE hidden)
             GROUP BY user_id
         """))
             

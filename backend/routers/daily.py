@@ -51,7 +51,7 @@ def get_daily_matches(
     user: dict = Depends(get_current_user)
 ):
     user_id = user["id"]
-    query = db.query(models.DailyMatch)
+    query = db.query(models.DailyMatch).filter(models.DailyMatch.hidden.is_(False))
     
     if target_date:
         query = query.filter(func.date(models.DailyMatch.start_time) == target_date)
@@ -103,7 +103,7 @@ def make_daily_pick(
     user_id = user["id"]
     match = db.query(models.DailyMatch).filter(models.DailyMatch.id == pick_data.match_id).first()
     
-    if not match:
+    if not match or match.hidden:
         raise HTTPException(status_code=404, detail="Match not found")
         
     # === GOD MODE (LOGIC) ===
@@ -173,7 +173,7 @@ def get_daily_leaderboard(
         func.count(models.DailyPick.id).label("correct_picks") 
     ).join(models.DailyMatch, models.DailyPick.match_id == models.DailyMatch.id)\
      .join(models.User, models.DailyPick.user_id == models.User.user_id)\
-     .filter(models.DailyPick.is_correct == True) 
+     .filter(models.DailyPick.is_correct == True, models.DailyMatch.hidden.is_(False)) 
     
     if tournament_filter:
         search_term = f"%{tournament_filter}%"

@@ -96,8 +96,10 @@ ENABLE_SCHEDULER = os.getenv("ENABLE_SCHEDULER", "true").lower() not in ("0", "f
 
 
 def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
-    # Daily Sync (Google Sheet -> DB) раз в 2 минуты
-    scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
+    # Daily Sync (Google Sheet -> DB) раз в 2 минуты. DAILY_SHEET_SYNC=false выключает,
+    # когда Daily полностью ведётся в админке.
+    if os.getenv("DAILY_SHEET_SYNC", "true").strip().lower() not in ("false", "0", "no", "off"):
+        scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
     # Bracket Sync (турниры) раз в 5 минут
     scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
     # Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков

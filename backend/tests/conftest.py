@@ -40,7 +40,7 @@ def client(migrated):
 
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE bracket_picks, bracket_matches, players, admin_audit_log, "
-                          "true_draw, images, tournaments, users RESTART IDENTITY CASCADE"))
+                          "true_draw, images, daily_picks, daily_leaderboard, daily_matches, tournaments, users RESTART IDENTITY CASCADE"))
     app = FastAPI()
     app.include_router(admin.router, prefix="/admin")
     return TestClient(app)

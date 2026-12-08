@@ -5,12 +5,13 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, Draw, DrawMatch, ISSUE_LABELS, LegacyDraw, STATUS_LABELS, Tournament } from '@/components/admin/api';
+import { api, ApiError, Draw, DrawMatch, ISSUE_LABELS, LegacyDraw, STATUS_LABELS, Tournament } from '@/components/admin/api';
 import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
 import DateRangeFields from '@/components/admin/DateRangeFields';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
+import { readCache, writeCache } from '@/components/admin/useCached';
 import MatchSheet from '@/components/admin/MatchSheet';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
@@ -104,13 +105,30 @@ export default function TournamentPage() {
   const [legacyDraw, setLegacyDraw] = useState<Draw | null>(null);
 
   const load = useCallback(async () => {
+    // Сначала показываем то, что уже открывали (без крутилки), потом подтягиваем свежее.
+    const cachedT = readCache<Tournament>(`/tournaments/${id}`);
+    if (cachedT) {
+      setT(cachedT);
+      const cd = readCache<Draw>(`/tournaments/${id}/draw`);
+      if (cd && cachedT.bracket_mode === 'v2') setDraw(cd);
+      const cl = readCache<LegacyDraw>(`/tournaments/${id}/legacy-draw`);
+      if (cl && cachedT.bracket_mode === 'legacy') setLegacyDraw(legacyToDraw(cl, cachedT));
+      setLoaded(true);
+    }
+    const get = async <T,>(path: string) => {
+      const v = await api<T>(path);
+      writeCache(path, v);
+      return v;
+    };
     try {
-      const list = await api<Tournament[]>('/tournaments');
-      const found = list.find((x) => String(x.id) === id) || null;
+      const found = await get<Tournament>(`/tournaments/${id}`).catch((e) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      });
       setT(found);
       if (found?.bracket_mode === 'legacy') {
-        setLegacyDraw(legacyToDraw(await api<LegacyDraw>(`/tournaments/${id}/legacy-draw`), found));
-      } else if (found?.draw_size) setDraw(await api<Draw>(`/tournaments/${id}/draw`));
+        setLegacyDraw(legacyToDraw(await get<LegacyDraw>(`/tournaments/${id}/legacy-draw`), found));
+      } else if (found?.draw_size) setDraw(await get<Draw>(`/tournaments/${id}/draw`));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
