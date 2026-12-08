@@ -110,3 +110,37 @@ def test_full_tournament_in_miniapp(apps, admin_headers):
     assert app.get(f"/tournament/{tid}").json()["status"] == "CLOSED"
     view = app.get(f"/tournament/{tid}/user/500").json()
     assert view["bracket"]["QF"][0]["predicted_winner"] == "Синнер"
+
+
+def test_replace_withdrawn_player(apps, admin_headers):
+    admin, app, current = apps
+    h = admin_headers
+    tid, ids, qf = _setup(admin, h)
+    # Ann ставит на Синнера до финала, Bob на Алькараса в первом матче
+    picks = [{"tournament_id": tid, "round": r, "match_number": n, "predicted_winner": w} for r, n, w in [
+        ("QF", 1, "Синнер"), ("SF", 1, "Синнер"), ("F", 1, "Синнер")]]
+    app.post("/picks/bulk", json=picks)
+    current["u"] = OTHER
+    app.post("/picks/bulk", json=[{"tournament_id": tid, "round": "QF", "match_number": 1, "predicted_winner": "Алькарас"}])
+
+    ll = admin.post("/admin/players", json={"name_en": "Lucky Loser", "name_ru": "Лаки"}, headers=h).json()["id"]
+    # в сетке уже есть — нельзя; пустая сторона — нельзя
+    assert admin.post(f"/admin/matches/{qf[0]['id']}/replace", json={"side": 1, "new_player_id": ids[2]},
+                      headers=h).status_code == 409
+    r = admin.post(f"/admin/matches/{qf[0]['id']}/replace", json={"side": 1, "new_player_id": ll, "seed": "LL"},
+                   headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["replaced"] == {"slots": 1, "picks_moved": 3}
+    m = body["rounds"][0]["matches"][0]
+    assert m["player1"]["id"] == ll and m["seed1"] == "LL"
+    with SessionLocal() as db:
+        assert db.query(BracketPick).filter_by(user_id=500, player_id=ll).count() == 3
+        assert db.query(BracketPick).filter_by(user_id=501, player_id=ids[1]).count() == 1
+    # LL выигрывает — очки получает тот, кто ставил на снявшегося
+    admin.post(f"/admin/matches/{qf[0]['id']}/result", json={"winner_id": ll}, headers=h)
+    with SessionLocal() as db:
+        s = {u.user_id: u.score for u in db.query(UserScore).filter_by(tournament_id=tid)}
+    assert s[500] == 3 and s[501] == 0
+    current["u"] = USER
+    assert app.get(f"/tournament/{tid}").json()["bracket"]["QF"][0]["player1"]["name"] == "Лаки"

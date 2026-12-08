@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -40,6 +41,11 @@ export default function MatchSheet({
   const [seed1, setSeed1] = useState('');
   const [seed2, setSeed2] = useState('');
   const [busy, setBusy] = useState(false);
+  // замена снявшегося игрока (LL / Q)
+  const [repSide, setRepSide] = useState<1 | 2 | 0>(0);
+  const [repPlayer, setRepPlayer] = useState<Player | null>(null);
+  const [repSeed, setRepSeed] = useState('LL');
+  const [repTransfer, setRepTransfer] = useState(true);
 
   useEffect(() => {
     if (!match) return;
@@ -48,6 +54,10 @@ export default function MatchSheet({
     setStatus(match.status === 'scheduled' ? 'finished' : match.status);
     setSeed1(match.seed1 || '');
     setSeed2(match.seed2 || '');
+    setRepSide(0);
+    setRepPlayer(null);
+    setRepSeed('LL');
+    setRepTransfer(true);
   }, [match]);
 
   if (!match) return <Sheet open={false} />;
@@ -72,12 +82,21 @@ export default function MatchSheet({
   const clearResult = () =>
     run(() => api<Draw>(`/matches/${match.id}/result`, { method: 'POST', body: { winner_id: null, score: null, status: 'scheduled' } }), 'Результат снят');
 
+  const replace = () =>
+    repSide && repPlayer && run(async () => {
+      const r = await api<Draw & { replaced: { picks_moved: number } }>(`/matches/${match.id}/replace`, {
+        method: 'POST', body: { side: repSide, new_player_id: repPlayer.id, seed: repSeed.trim(), transfer_picks: repTransfer },
+      });
+      toast.success(repTransfer ? `Заменено, прогнозов перенесено: ${r.replaced.picks_moved}` : 'Заменено');
+      return r;
+    });
+
   const players: (Player | null)[] = [match.player1, match.player2];
   const dirty = winner !== match.winner_id || (score.trim() || null) !== (match.score || null) || (match.winner_id && status !== match.status);
 
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="sm:max-w-lg">
+      <SheetContent className="overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             {roundLabel} · Матч {match.position}
@@ -119,6 +138,50 @@ export default function MatchSheet({
             ))}
             <p className="text-xs text-muted-foreground">Посев: номер или WC, Q, LL.</p>
           </div>
+
+          {(match.player1 || match.player2) && (
+            <>
+              <Separator />
+              <div className="grid gap-3">
+                <div>
+                  <p className="text-sm font-medium">Снялся игрок</p>
+                  <p className="text-xs text-muted-foreground">
+                    Ставится лаки-лузер или квалифаер. Игрок меняется во всей сетке, прогнозы участников на снявшегося переходят к новому, очки пересчитываются.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {players.map((p, idx) => (
+                    <button
+                      key={idx}
+                      disabled={!p}
+                      onClick={() => setRepSide(repSide === idx + 1 ? 0 : ((idx + 1) as 1 | 2))}
+                      className={cn(
+                        'truncate rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-40',
+                        repSide === idx + 1 ? 'border-warning bg-warning/10' : 'hover:bg-accent',
+                      )}
+                    >
+                      {p ? playerName(p) : 'Слот пуст'}
+                    </button>
+                  ))}
+                </div>
+                {repSide !== 0 && (
+                  <>
+                    <div className="grid grid-cols-[1fr_72px] gap-2">
+                      <Field label="Кто вместо">
+                        <PlayerCombobox value={repPlayer} onChange={setRepPlayer} excludeId={players[2 - repSide]?.id} />
+                      </Field>
+                      <Field label="Посев"><Input value={repSeed} onChange={(e) => setRepSeed(e.target.value)} placeholder="LL" /></Field>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox checked={repTransfer} onCheckedChange={(v) => setRepTransfer(v === true)} />
+                      Перенести прогнозы участников на нового игрока
+                    </label>
+                    <Button variant="outline" disabled={!repPlayer} onClick={replace}>Заменить</Button>
+                  </>
+                )}
+              </div>
+            </>
+          )}
 
           <Separator />
 
