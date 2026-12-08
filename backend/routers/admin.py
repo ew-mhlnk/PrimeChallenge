@@ -184,6 +184,20 @@ def update_player(pid: int, body: PlayerPatch, admin_id: int = Depends(require_a
     return _player_out(p)
 
 
+@router.post("/players/import-dictionary")
+def import_players_from_sheet(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Подтянуть игроков (EN/RU/флаг) из листа DICTIONARY Google-таблицы."""
+    from services.players_import import import_players, load_dictionary_rows, parse_dictionary_rows
+    try:
+        rows = load_dictionary_rows()
+    except Exception as e:
+        raise HTTPException(502, f"Не удалось прочитать таблицу: {e}")
+    result = import_players(db, parse_dictionary_rows(rows))
+    _audit(db, admin_id, "import", "player", None, after=result)
+    db.commit()
+    return result
+
+
 @router.post("/players/{source_id}/merge-into/{target_id}")
 def merge_players(source_id: int, target_id: int, admin_id: int = Depends(require_admin),
                   db: Session = Depends(get_db)):

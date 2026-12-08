@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { GitMerge, Pencil, Plus, Search } from 'lucide-react';
+import { Download, GitMerge, Pencil, Plus, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Player, playerName } from '@/components/admin/api';
 import { Field } from '@/components/admin/Field';
@@ -107,6 +107,20 @@ export default function PlayersPage() {
   const [data, setData] = useState<{ total: number; items: Player[] } | null>(null);
   const [editing, setEditing] = useState<Player | null | undefined>(undefined);
   const [merging, setMerging] = useState<Player | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const importFromSheet = async () => {
+    setImporting(true);
+    try {
+      const r = await api<{ created: number; updated: number; unchanged: number; total: number }>('/players/import-dictionary', { method: 'POST' });
+      toast.success(`Из таблицы: ${r.total}. Добавлено ${r.created}, дополнено ${r.updated}, без изменений ${r.unchanged}`, { duration: 6000 });
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const load = useCallback(() => {
     api<{ total: number; items: Player[] }>(`/players?limit=200&q=${encodeURIComponent(q)}&missing_ru=${missingRu}`)
@@ -122,6 +136,9 @@ export default function PlayersPage() {
   return (
     <>
       <PageHeader title="Игроки" description={data ? `Всего: ${data.total}` : undefined}>
+        <Button variant="outline" disabled={importing} onClick={importFromSheet} title="Подтянуть имена EN/RU и флаги из листа DICTIONARY">
+          <Download /> {importing ? 'Импорт…' : 'Импорт из таблицы'}
+        </Button>
         <Button onClick={() => setEditing(null)}><Plus /> Добавить игрока</Button>
       </PageHeader>
 
