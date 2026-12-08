@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search, Users } from 'lucide-react';
-import { DAILY_STATUS, DailyMatch, DailySummary } from '@/components/admin/api';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, RefreshCw, Search, Users } from 'lucide-react';
+import { api, DAILY_STATUS, DailyMatch, DailySummary } from '@/components/admin/api';
 import DailyAddDialog from '@/components/admin/DailyAddDialog';
 import DailyMatchSheet from '@/components/admin/DailyMatchSheet';
 import PageHeader from '@/components/admin/PageHeader';
 import { useCached } from '@/components/admin/useCached';
+import toast from 'react-hot-toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -145,6 +146,27 @@ export default function DailyPage() {
   const nextDay = days.find((d) => d.day > day)?.day;
   const waiting = (matches.data || []).filter(needsResult).length;
 
+  const [fetching, setFetching] = useState(false);
+  const fetchApi = async () => {
+    setFetching(true);
+    try {
+      const body = mode === 'day' ? { day } : {};
+      const r = await api<{ api_total: number; matches: number; created: number; updated: number; new_players: string[] }>(
+        '/daily/fetch', { method: 'POST', body });
+      if (!r.api_total) toast(mode === 'day' ? 'API не вернул матчей на этот день' : 'API не вернул матчей');
+      else {
+        const parts = [`новых ${r.created}`, `обновлено ${r.updated}`];
+        if (r.new_players.length) parts.push(`новых игроков ${r.new_players.length}, им нужен перевод`);
+        toast.success(`Из API: ${r.matches} матчей (${parts.join(', ')})`);
+      }
+      refresh();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setFetching(false);
+    }
+  };
+
   const refresh = () => {
     matches.reload();
     summary.reload();
@@ -153,6 +175,9 @@ export default function DailyPage() {
   return (
     <>
       <PageHeader title="Daily Challenge" description="Матчи дня, результаты и прогнозы. Очки пересчитываются сразу после сохранения.">
+        <Button variant="outline" disabled={fetching} onClick={fetchApi}>
+          <RefreshCw className={fetching ? 'animate-spin' : ''} /> {mode === 'day' ? 'Подтянуть день из API' : 'Подтянуть из API'}
+        </Button>
         <Button onClick={() => setAdding(true)}><Plus /> Добавить матчи</Button>
       </PageHeader>
 

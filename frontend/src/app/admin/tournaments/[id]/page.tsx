@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { api, ApiError, Draw, DrawMatch, ISSUE_LABELS, LegacyDraw, STATUS_LABELS, Tournament } from '@/components/admin/api';
 import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
 import DateRangeFields from '@/components/admin/DateRangeFields';
+import DeleteTournament from '@/components/admin/DeleteTournament';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
@@ -283,10 +284,14 @@ export default function TournamentPage() {
           </TabsContent>
 
           <TabsContent value="settings">
-            <SettingsForm t={t} onSaved={setT} />
+            <div className="grid gap-6">
+              <SettingsForm t={t} onSaved={setT} />
+              <DeleteTournament t={t} />
+            </div>
           </TabsContent>
         </Tabs>
       )}
+      {legacy && <div className="mt-6"><DeleteTournament t={t} /></div>}
 
       <MatchSheet
         match={selected?.match || null}
