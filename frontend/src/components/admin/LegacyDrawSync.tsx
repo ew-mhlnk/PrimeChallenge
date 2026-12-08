@@ -40,10 +40,10 @@ export default function LegacyDrawSync() {
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" disabled={busy} onClick={run}>
-          <RefreshCw className={busy ? 'animate-spin' : ''} /> Обновить сетки архива из таблицы
+          <RefreshCw className={busy ? 'animate-spin' : ''} /> Подтянуть недостающие сетки из таблицы
         </Button>
         <span className="text-sm text-muted-foreground">
-          {results ? `Готово: ${results.length - bad.length} из ${results.length}` : 'Перечитает листы всех архивных турниров, скрытые тоже'}
+          {results ? `Готово: ${results.length - bad.length} из ${results.length}` : 'Только для турниров, у которых сетки в базе ещё нет. Готовые сетки не трогаются'}
         </span>
       </div>
       {bad.length > 0 && (
