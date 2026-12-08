@@ -113,6 +113,8 @@ def admin_login(payload: TelegramLogin, db: Session = Depends(get_db)):
     if data is None:
         raise HTTPException(403, "Invalid Telegram login")
     if not is_admin(db, payload.id):
+        import logging
+        logging.getLogger(__name__).warning("Admin login denied for Telegram id %s", payload.id)
         raise HTTPException(403, "Admins only")
     return {"token": issue_token(payload.id), "user_id": payload.id}
 

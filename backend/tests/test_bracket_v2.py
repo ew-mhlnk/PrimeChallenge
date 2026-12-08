@@ -103,3 +103,17 @@ def test_legacy_tournament_is_read_only(client, admin_headers):
         conn.execute(text("INSERT INTO tournaments (id, name) VALUES (50, 'Old')"))
     r = client.patch("/admin/tournaments/50", json={"name": "x"}, headers=admin_headers)
     assert r.status_code == 409
+
+
+@pytest.mark.parametrize("name,value", [
+    ("ADMIN_IDS", '"777"'),
+    ("ADMIN_ID", "777"),
+    ("ADMIN_IDS", "1, 777 ;9"),
+    ("ADMIN_ID", "'777'"),
+])
+def test_env_admin_ids_formats(monkeypatch, name, value):
+    from utils.admin_auth import env_admin_ids
+    monkeypatch.delenv("ADMIN_IDS", raising=False)
+    monkeypatch.delenv("ADMIN_ID", raising=False)
+    monkeypatch.setenv(name, value)
+    assert 777 in env_admin_ids()
