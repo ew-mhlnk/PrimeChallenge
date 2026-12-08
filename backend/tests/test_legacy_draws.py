@@ -78,3 +78,35 @@ def test_edit_archived_tournament_keeps_scores(client, admin_headers):
     assert t.card_locked and t.status.value == "COMPLETED"
     assert db.query(Leaderboard).filter_by(tournament_id=201).one().score == 42
     db.close()
+
+
+def test_draw_gaps():
+    from types import SimpleNamespace as R
+    from services.legacy_check import draw_gaps
+    rows = [R(round="SF", match_number=1, player1="A", player2="B", winner="A"),
+            R(round="SF", match_number=2, player1="C", player2="D", winner=None),
+            R(round="F", match_number=1, player1="A", player2="", winner=None)]
+    issues = {(i["round"], i["match"], i["issue"]) for i in draw_gaps(rows)}
+    assert issues == {("SF", 2, "no_winner"), ("F", 1, "half_empty"), ("F", 1, "no_champion")}
+    assert draw_gaps([])[0]["issue"] == "no_draw"
+    ok = [R(round="F", match_number=1, player1="A", player2="B", winner="A"),
+          R(round="Champion", match_number=1, player1="A", player2=None, winner="A")]
+    assert draw_gaps(ok) == []
+    bad = [R(round="F", match_number=1, player1="A", player2="B", winner="Z")]
+    assert draw_gaps(bad)[0]["issue"] == "winner_mismatch"
+
+
+def test_gaps_endpoint(client, admin_headers):
+    db = SessionLocal()
+    db.add_all([Tournament(id=301, name="С пробелом", bracket_mode="legacy"),
+                Tournament(id=302, name="Целый", bracket_mode="legacy"),
+                Tournament(id=303, name="ATP Finals", type="FINALS", bracket_mode="legacy")])
+    db.flush()
+    db.add_all([TrueDraw(tournament_id=301, round="F", match_number=1, player1="A", player2="B"),
+                TrueDraw(tournament_id=302, round="F", match_number=1, player1="A", player2="B", winner="A"),
+                TrueDraw(tournament_id=302, round="Champion", match_number=1, player1="A", winner="A")])
+    db.commit()
+    r = client.get("/admin/tournaments/legacy/gaps", headers=admin_headers).json()
+    assert [t["id"] for t in r] == [301]
+    assert {i["issue"] for i in r[0]["issues"]} == {"no_winner", "no_champion"}
+    db.close()
