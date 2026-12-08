@@ -54,6 +54,8 @@ def create_picks_bulk( # <--- УБРАЛИ async
     try:
         saved_picks = save_picks_bulk_transaction(picks, db, user_id)
         return saved_picks
+    except HTTPException:
+        raise  # 400/403 (турнир закрыт, чужой игрок) отдаём как есть, а не как 500
     except Exception as e:
         logger.error(f"CRITICAL ERROR in bulk save: {e}")
         raise HTTPException(status_code=500, detail=f"Save failed: {str(e)}")

@@ -22,7 +22,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import bracket_v2
+from services import bracket_v2, bracket_v2_public
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
 
@@ -387,6 +387,8 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
         setattr(t, k, v)
     _apply_dates(t)
     _audit(db, admin_id, "update", "tournament", tid, before, _tournament_out(t))
+    db.flush()
+    bracket_v2_public.recalc_scores(db, t)  # категория турнира влияет на очки за круг
     db.commit()
     return _tournament_out(t)
 
@@ -487,6 +489,8 @@ def update_match(mid: int, body: MatchPatch, admin_id: int = Depends(require_adm
         m.locked = True  # ручная правка главнее автоимпорта
     m.source = "manual"
     _audit(db, admin_id, "update", "match", mid, before, _snapshot(m, MATCH_FIELDS))
+    db.flush()
+    bracket_v2_public.recalc_scores(db, db.get(Tournament, m.tournament_id))
     db.commit()
     return _draw_out(db, db.get(Tournament, m.tournament_id))
 
@@ -503,6 +507,8 @@ def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(requir
     m.locked = True
     m.source = "manual"
     _audit(db, admin_id, "result", "match", mid, before, _snapshot(m, MATCH_FIELDS))
+    db.flush()
+    bracket_v2_public.recalc_scores(db, db.get(Tournament, m.tournament_id))  # очки игроков сразу
     db.commit()
     return _draw_out(db, db.get(Tournament, m.tournament_id))
 
