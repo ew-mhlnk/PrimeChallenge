@@ -96,7 +96,7 @@ ARCHIVE_SEASON = 2026
 
 def _tournament_out(t: Tournament) -> dict:
     out = {"id": t.id, **_snapshot(t, TOURNAMENT_FIELDS)}
-    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size,
+    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size, "draw_locked": bool(t.draw_locked),
                 "year": tournament_year(t.start_date, t.start, t.dates)
                         or (ARCHIVE_SEASON if t.bracket_mode == "legacy" else None)})
     return out
@@ -657,6 +657,96 @@ def sync_legacy_draws(admin_id: int = Depends(require_admin), db: Session = Depe
            after={"legacy_draws": {"ok": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results)}})
     db.commit()
     return results
+
+
+class LegacyMatchPatch(BaseModel):
+    player1: Optional[str] = None
+    player2: Optional[str] = None
+    winner: Optional[int] = Field(default=None, ge=0, le=2)  # 1 или 2; 0 снимает победителя
+    score: Optional[str] = None  # "6-4 3-6 7-6(5)"
+
+
+def _clean(v: Optional[str]) -> str:
+    return " ".join((v or "").split())
+
+
+@router.patch("/tournaments/{tid}/legacy-draw/{round_name}/{match_number}")
+def patch_legacy_match(tid: int, round_name: str, match_number: int, body: LegacyMatchPatch,
+                       admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Правка матча архивной сетки. Победитель сам проходит в следующий круг (если место пустое или там
+    стоял прежний победитель), победитель финала становится чемпионом. Очки участников пересчитываются,
+    а таблица больше не перезаписывает сетку этого турнира."""
+    from utils.score_calculator import update_tournament_leaderboard
+    t = _get_tournament(db, tid)
+    if t.bracket_mode != "legacy":
+        raise HTTPException(409, "Это не архивный турнир")
+    if round_name not in LEGACY_ROUNDS:
+        raise HTTPException(400, "Неизвестный круг")
+    m = db.query(TrueDraw).filter_by(tournament_id=tid, round=round_name, match_number=match_number).first()
+    if m is None:
+        m = TrueDraw(tournament_id=tid, round=round_name, match_number=match_number)
+        db.add(m)
+    before = {"player1": m.player1, "player2": m.player2, "winner": m.winner,
+              "score": " ".join(x for x in (m.set1, m.set2, m.set3, m.set4, m.set5) if x)}
+    data = body.model_dump(exclude_unset=True)
+    old_winner = m.winner
+    if "player1" in data:
+        m.player1 = _clean(data["player1"])
+    if "player2" in data:
+        m.player2 = _clean(data["player2"])
+    if "score" in data:
+        sets = (data["score"] or "").replace(",", " ").split()[:5]
+        m.set1, m.set2, m.set3, m.set4, m.set5 = (sets + [None] * 5)[:5]
+    if "winner" in data:
+        w = data["winner"]
+        if w in (1, 2) and not _clean(m.player1 if w == 1 else m.player2):
+            raise HTTPException(400, "На этом месте нет игрока")
+        m.winner = (m.player1 if w == 1 else m.player2) if w in (1, 2) else None
+    elif old_winner and old_winner not in (m.player1, m.player2):
+        m.winner = None  # игрока, который был победителем, заменили
+    db.flush()
+
+    if m.winner != old_winner:
+        rows = {r.round for r in db.query(TrueDraw.round).filter(TrueDraw.tournament_id == tid)}
+        later = [r for r in LEGACY_ROUNDS[LEGACY_ROUNDS.index(round_name) + 1:] if r in rows]
+        if round_name == "F":
+            champ = db.query(TrueDraw).filter_by(tournament_id=tid, round="Champion", match_number=1).first()
+            if m.winner:
+                if champ is None:
+                    champ = TrueDraw(tournament_id=tid, round="Champion", match_number=1)
+                    db.add(champ)
+                champ.player1 = champ.winner = m.winner
+            elif champ is not None:
+                db.delete(champ)
+        elif later:
+            nxt_no = (match_number + 1) // 2
+            nxt = db.query(TrueDraw).filter_by(tournament_id=tid, round=later[0], match_number=nxt_no).first()
+            if nxt is None:
+                nxt = TrueDraw(tournament_id=tid, round=later[0], match_number=nxt_no)
+                db.add(nxt)
+            side = "player1" if match_number % 2 == 1 else "player2"
+            current = _clean(getattr(nxt, side))
+            if not current or (old_winner and current == _clean(old_winner)):
+                setattr(nxt, side, m.winner or "")
+
+    t.draw_locked = True
+    _audit(db, admin_id, "update", "match", m.id, before,
+           {"round": round_name, "match": match_number, "player1": m.player1, "player2": m.player2,
+            "winner": m.winner, "score": " ".join(x for x in (m.set1, m.set2, m.set3, m.set4, m.set5) if x)})
+    db.commit()
+    update_tournament_leaderboard(tid, db)
+    db.commit()
+    return legacy_draw(tid, admin_id, db)
+
+
+@router.post("/tournaments/{tid}/legacy-draw/unlock")
+def unlock_legacy_draw(tid: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Снова брать сетку с листа таблицы (правки, сделанные в админке, при следующем синке перезапишутся)."""
+    t = _get_tournament(db, tid)
+    t.draw_locked = False
+    _audit(db, admin_id, "update", "tournament", tid, {"draw_locked": True}, {"draw_locked": False})
+    db.commit()
+    return _tournament_out(t)
 
 
 @router.get("/tournaments/legacy/gaps")

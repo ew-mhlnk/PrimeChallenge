@@ -120,6 +120,10 @@ def legacy_draw_size(s_round: str, t_type: str, tag: str) -> int:
 
 def sync_one_legacy_draw(conn, sheet, tid: int, sheet_name: str, draw_size: int) -> dict:
     """Перенести сетку одного турнира с его листа в true_draw. Скрытые листы читаются так же, как обычные."""
+    if conn.execute(text("SELECT draw_locked FROM tournaments WHERE id = :tid"), {"tid": tid}).scalar():
+        matches = conn.execute(text("SELECT count(*) FROM true_draw WHERE tournament_id = :tid AND round <> 'Champion' "
+                                    "AND COALESCE(player1, '') <> ''"), {"tid": tid}).scalar()
+        return {"ok": True, "matches": matches, "locked": True}  # сетку правят в админке
     try:
         ws = sheet.worksheet(sheet_name)
         data = ws.get_all_values()

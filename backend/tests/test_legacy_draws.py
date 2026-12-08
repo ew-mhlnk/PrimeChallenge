@@ -110,3 +110,39 @@ def test_gaps_endpoint(client, admin_headers):
     assert [t["id"] for t in r] == [301]
     assert {i["issue"] for i in r[0]["issues"]} == {"no_winner", "no_champion"}
     db.close()
+
+
+def test_edit_legacy_match_in_admin(client, admin_headers, monkeypatch):
+    h = admin_headers
+    db = SessionLocal()
+    db.add(Tournament(id=401, name="Правим", bracket_mode="legacy", sheet_name="S"))
+    db.flush()
+    db.add_all([TrueDraw(tournament_id=401, round="SF", match_number=1, player1="A", player2="B"),
+                TrueDraw(tournament_id=401, round="SF", match_number=2, player1="C", player2="D"),
+                TrueDraw(tournament_id=401, round="F", match_number=1, player1="", player2="")])
+    db.commit()
+    url = "/admin/tournaments/401/legacy-draw"
+    r = client.patch(f"{url}/SF/1", json={"winner": 2, "score": "4-6 6-7(5)"}, headers=h)
+    assert r.status_code == 200, r.text
+    final = r.json()["rounds"][1]["matches"][0]
+    assert final["player1"] == "B" and r.json()["rounds"][0]["matches"][0]["score"] == "4-6 6-7(5)"
+    # передумали: победил A — в финале B меняется на A
+    r = client.patch(f"{url}/SF/1", json={"winner": 1}, headers=h).json()
+    assert r["rounds"][1]["matches"][0]["player1"] == "A"
+    client.patch(f"{url}/SF/2", json={"winner": 1}, headers=h)
+    r = client.patch(f"{url}/F/1", json={"winner": 2}, headers=h).json()
+    assert r["champion"] == "C"
+    r = client.patch(f"{url}/F/1", json={"winner": 0}, headers=h).json()
+    assert r["champion"] is None
+    # пустое место победителем не сделать, исправленная сетка не перезаписывается таблицей
+    assert client.patch(f"{url}/SF/1", json={"player2": "", "winner": 2}, headers=h).status_code == 400
+    db.expire_all()
+    assert db.get(Tournament, 401).draw_locked
+    import services.sync_service as ss
+    monkeypatch.setattr(ss, "get_google_sheets_client",
+                        lambda: type("C", (), {"open_by_key": lambda self, k: _Sheet({"S": _draw32()})})())
+    res = {x["id"]: x for x in client.post("/admin/tournaments/legacy/sync-draws", headers=h).json()}
+    assert res[401]["locked"]
+    assert db.query(TrueDraw).filter_by(tournament_id=401, round="SF", match_number=1).one().player1 == "A"
+    assert client.post(f"{url}/unlock", headers=h).json()["draw_locked"] is False
+    db.close()

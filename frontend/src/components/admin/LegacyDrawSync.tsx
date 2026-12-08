@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { api } from './api';
-import { dropCache } from './useCached';
+import { dropCache, readCache, writeCache } from './useCached';
 
 type Result = { id: number; name: string; sheet_name: string | null; ok: boolean; matches?: number; finals_stages?: number; reason?: string };
 
@@ -15,12 +15,14 @@ type Result = { id: number; name: string; sheet_name: string | null; ok: boolean
 export default function LegacyDrawSync() {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Result[] | null>(null);
+  useEffect(() => setResults(readCache<Result[]>('/ui/legacy-sync') ?? null), []);
 
   const run = async () => {
     setBusy(true);
     try {
       const r = await api<Result[]>('/tournaments/legacy/sync-draws', { method: 'POST' });
       setResults(r);
+      writeCache('/ui/legacy-sync', r);
       // кэш сеток на страницах турниров больше не актуален
       r.forEach((x) => dropCache(`/tournaments/${x.id}/legacy-draw`));
       const bad = r.filter((x) => !x.ok).length;
