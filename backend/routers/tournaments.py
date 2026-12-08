@@ -9,6 +9,7 @@ from schemas import Tournament, TrueDraw, UserPick
 from utils.auth import get_current_user
 from utils.bracket import generate_bracket
 from utils.bracket_status import enrich_bracket_with_status, reconstruct_fantasy_bracket
+from services import bracket_v2_public as v2
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -20,15 +21,19 @@ def get_tournaments(db: Session = Depends(get_db)):
     # Сортировка: Старые (1) -> Новые (100)
     tournaments = db.query(models.Tournament).order_by(models.Tournament.id.asc()).all()
     
-    return [
-        {
+    return [_card(t) for t in tournaments]
+
+
+def _card(t: models.Tournament) -> dict:
+    extra = v2.card_fields(t) if v2.is_v2(t) else {}
+    return {
             "id": t.id,
             "name": t.name,
-            "status": t.status,
+            "status": v2.effective_status(t) if v2.is_v2(t) else t.status,
             "type": t.type,
             "dates": t.dates,
-            "start": t.start,
-            "close": t.close,
+            "start": extra.get("start", t.start),
+            "close": extra.get("close", t.close),
             "tag": t.tag,
             "surface": t.surface,
             "defending_champion": t.defending_champion,
@@ -36,9 +41,29 @@ def get_tournaments(db: Session = Depends(get_db)):
             "matches_count": t.matches_count,
             "month": t.month,
             "image_url": t.image_url
-        }
-        for t in tournaments
-    ]
+    }
+
+
+ALL_ROUNDS = ['R128', 'R64', 'R32', 'R16', 'QF', 'SF', 'F', 'Champion']
+
+
+def _load(db: Session, tournament: models.Tournament, user_id: int):
+    """Сетка, прогнозы пользователя и список кругов; для v2 — из bracket_matches/bracket_picks по ID."""
+    if v2.is_v2(tournament):
+        true_draws, names = v2.legacy_rows(db, tournament)
+        user_picks = v2.legacy_picks(db, tournament, user_id, names)
+        return true_draws, user_picks, v2.rounds_list(tournament)
+    true_draws = db.query(models.TrueDraw).filter(models.TrueDraw.tournament_id == tournament.id).all()
+    user_picks = db.query(models.UserPick).filter(
+        models.UserPick.tournament_id == tournament.id,
+        models.UserPick.user_id == user_id
+    ).all()
+    start_round_clean = tournament.starting_round.strip() if tournament.starting_round else "R32"
+    try:
+        starting_index = ALL_ROUNDS.index(start_round_clean)
+    except ValueError:
+        starting_index = 2
+    return true_draws, user_picks, ALL_ROUNDS[starting_index:]
 
 
 @router.get("/tournament/{id}", response_model=dict)
@@ -70,19 +95,9 @@ def get_tournament_by_id(
         status_str = "ACTIVE"
     # ==========================
     
-    true_draws = db.query(models.TrueDraw).filter(models.TrueDraw.tournament_id == id).all()
-    user_picks = db.query(models.UserPick).filter(
-        models.UserPick.tournament_id == id,
-        models.UserPick.user_id == user_id
-    ).all()
-    
-    all_rounds = ['R128', 'R64', 'R32', 'R16', 'QF', 'SF', 'F', 'Champion']
-    start_round_clean = tournament.starting_round.strip() if tournament.starting_round else "R32"
-    try:
-        starting_index = all_rounds.index(start_round_clean)
-    except ValueError:
-        starting_index = 2
-    rounds = all_rounds[starting_index:]
+    if v2.is_v2(tournament):
+        status_str = v2.effective_status(tournament)
+    true_draws, user_picks, rounds = _load(db, tournament, user_id)
     
     bracket = generate_bracket(tournament, true_draws, user_picks, rounds)
     
@@ -112,10 +127,10 @@ def get_tournament_by_id(
         dates=tournament.dates,
         status=status_str, # <--- ВАЖНО: Передаем нашу переменную, а не tournament.status
         sheet_name=tournament.sheet_name,
-        starting_round=tournament.starting_round,
+        starting_round=rounds[0] if v2.is_v2(tournament) and rounds else tournament.starting_round,
         type=tournament.type,
-        start=tournament.start,
-        close=tournament.close,
+        start=_card(tournament)["start"],
+        close=_card(tournament)["close"],
         tag=tournament.tag,
         surface=tournament.surface,
         defending_champion=tournament.defending_champion,
@@ -158,25 +173,15 @@ def get_other_user_tournament(
     # Проверка статуса (безопасность на уровне API)
     status_val = tournament.status
     status_str = str(status_val.value if hasattr(status_val, 'value') else status_val).upper()
+    if v2.is_v2(tournament):
+        status_str = v2.effective_status(tournament)
     
     # Если турнир идет (ACTIVE) и смотрят чужую сетку - запрещаем
     if status_str == "ACTIVE" and target_user_id != user['id']:
         raise HTTPException(status_code=403, detail="Picks are hidden")
 
     # Берем пики ЦЕЛЕВОГО юзера
-    true_draws = db.query(models.TrueDraw).filter(models.TrueDraw.tournament_id == id).all()
-    user_picks = db.query(models.UserPick).filter(
-        models.UserPick.tournament_id == id,
-        models.UserPick.user_id == target_user_id 
-    ).all()
-    
-    all_rounds = ['R128', 'R64', 'R32', 'R16', 'QF', 'SF', 'F', 'Champion']
-    start_round_clean = tournament.starting_round.strip() if tournament.starting_round else "R32"
-    try:
-        starting_index = all_rounds.index(start_round_clean)
-    except ValueError:
-        starting_index = 2
-    rounds = all_rounds[starting_index:]
+    true_draws, user_picks, rounds = _load(db, tournament, target_user_id)
     
     bracket = generate_bracket(tournament, true_draws, user_picks, rounds)
     
@@ -209,12 +214,12 @@ def get_other_user_tournament(
         id=tournament.id,
         name=tournament.name,
         dates=tournament.dates,
-        status=tournament.status,
+        status=status_str,
         sheet_name=tournament.sheet_name,
-        starting_round=tournament.starting_round,
+        starting_round=rounds[0] if v2.is_v2(tournament) and rounds else tournament.starting_round,
         type=tournament.type,
-        start=tournament.start,
-        close=tournament.close,
+        start=_card(tournament)["start"],
+        close=_card(tournament)["close"],
         tag=tournament.tag,
         surface=tournament.surface,
         defending_champion=tournament.defending_champion,

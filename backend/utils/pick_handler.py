@@ -20,6 +20,11 @@ def save_picks_bulk_transaction(picks_data: list, db: Session, user_id: int):
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
 
+    # Турниры из админки: прогнозы по ID игроков (bracket_picks)
+    if tournament.bracket_mode == "v2":
+        from services import bracket_v2_public
+        return bracket_v2_public.save_picks(db, tournament, user_id, picks_data)
+
     # Итоговые турниры сохраняются только через /finals/{id}/picks
     if (tournament.type or "").strip().upper() == "FINALS":
         raise HTTPException(status_code=403, detail="Use finals endpoint")
