@@ -175,7 +175,7 @@ export default function TournamentPage() {
 
   return (
     <>
-      <Link href="/admin/tournaments" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={legacy ? '/admin/tournaments?tab=archive' : '/admin/tournaments'} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Турниры
       </Link>
       <PageHeader

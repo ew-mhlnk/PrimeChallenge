@@ -95,13 +95,20 @@ app.include_router(images.router, prefix="/images", tags=["images"])
 ENABLE_SCHEDULER = os.getenv("ENABLE_SCHEDULER", "true").lower() not in ("0", "false", "no")
 
 
+def _flag(name: str) -> bool:
+    """Переменная окружения-выключатель: по умолчанию включено, false/0/no/off выключает."""
+    return os.getenv(name, "true").strip().lower() not in ("false", "0", "no", "off")
+
+
 def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
     # Daily Sync (Google Sheet -> DB) раз в 2 минуты. DAILY_SHEET_SYNC=false выключает,
     # когда Daily полностью ведётся в админке.
-    if os.getenv("DAILY_SHEET_SYNC", "true").strip().lower() not in ("false", "0", "no", "off"):
+    if _flag("DAILY_SHEET_SYNC"):
         scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
-    # Bracket Sync (турниры) раз в 5 минут
-    scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
+    # Bracket Sync (архивные турниры из таблицы) раз в 5 минут. LEGACY_SHEET_SYNC=false выключает:
+    # архив уже лежит в базе, новые турниры ведутся в админке.
+    if _flag("LEGACY_SHEET_SYNC"):
+        scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
     # Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков
     scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
     # Парсер (API -> Google Sheet) работает отдельным сервисом parser_service.
