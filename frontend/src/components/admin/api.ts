@@ -184,3 +184,32 @@ export function previewDates(start: string, end: string): { dates: string; month
 }
 
 export const TAGS = ['ATP', 'WTA', 'ТБШ'] as const;
+
+export type DailyMatch = {
+  id: string;
+  tournament: string | null;
+  round: string | null;
+  start_time: string | null; // "2027-01-20T12:30", время по Москве
+  status: 'PLANNED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | string;
+  player1: string | null;
+  player2: string | null;
+  player1_id: number | null;
+  player2_id: number | null;
+  score: string | null;
+  winner: number | null;
+  source: 'sheet' | 'admin' | string;
+  picks: number;
+};
+
+export type DailySummary = {
+  tournaments: { name: string; year: number | null; count: number; first: string | null; last: string | null }[];
+  years: number[];
+  days: { day: string; count: number; open: number }[];
+};
+
+export const DAILY_STATUS: Record<string, string> = {
+  PLANNED: 'Запланирован',
+  LIVE: 'Идёт',
+  COMPLETED: 'Завершён',
+  CANCELLED: 'Отменён',
+};

@@ -1,11 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Tournament } from '@/components/admin/api';
 import { Field, formatDateTime, fromLocalInput } from '@/components/admin/Field';
+import { useCached } from '@/components/admin/useCached';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import DateRangeFields from '@/components/admin/DateRangeFields';
@@ -137,14 +138,9 @@ function Count({ n }: { n: number | null }) {
 }
 
 export default function TournamentsPage() {
-  const [items, setItems] = useState<Tournament[] | null>(null);
+  const items = useCached<Tournament[]>('/tournaments').data ?? null;
   const [tab, setTab] = useState<'v2' | 'legacy'>('v2');
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(() => {
-    api<Tournament[]>('/tournaments').then(setItems).catch((e) => toast.error(e.message));
-  }, []);
-  useEffect(load, [load]);
 
   const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
   const archive = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'legacy'), [items]);

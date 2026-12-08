@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, Boolean, BigInteger, JSON, Text, Index, Date, LargeBinary
 from sqlalchemy.orm import relationship
+from sqlalchemy import false as sa_false
 from sqlalchemy.sql import func
 from sqlalchemy.schema import UniqueConstraint
 from database.db import Base
@@ -121,11 +122,17 @@ class DailyMatch(Base):
     tournament = Column(String)
     status = Column(String, default="PLANNED")
     round = Column(String, nullable=True)
-    start_time = Column(DateTime)
+    start_time = Column(DateTime, index=True)
     player1 = Column(String)
     player2 = Column(String)
     score = Column(String, nullable=True)
     winner = Column(Integer, nullable=True)
+    # sheet: пришёл из Google-таблицы и синхронизация может его менять; admin: создан или поправлен в админке,
+    # синхронизация его больше не трогает.
+    source = Column(String, nullable=False, default="sheet", server_default="sheet")
+    hidden = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    player1_id = Column(Integer, ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
+    player2_id = Column(Integer, ForeignKey("players.id", ondelete="SET NULL"), nullable=True)
     picks = relationship("DailyPick", back_populates="match", cascade="all, delete-orphan")
 
 class DailyPick(Base):
