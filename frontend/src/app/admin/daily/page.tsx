@@ -6,13 +6,14 @@ import { api, DAILY_STATUS, DailyMatch, DailySummary } from '@/components/admin/
 import DailyAddDialog from '@/components/admin/DailyAddDialog';
 import DailyMatchSheet from '@/components/admin/DailyMatchSheet';
 import PageHeader from '@/components/admin/PageHeader';
+import TournamentSearch from '@/components/admin/TournamentSearch';
 import { useCached } from '@/components/admin/useCached';
 import toast from 'react-hot-toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
@@ -208,18 +209,12 @@ export default function DailyPage() {
                 {years.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={activeTournament} onValueChange={setTournament}>
-              <SelectTrigger className="w-72"><SelectValue placeholder="Турнир" /></SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {tournamentsOfYear.map((t) => (
-                    <SelectItem key={`${t.name}-${t.year}`} value={t.name}>
-                      {t.name || 'Без названия'} <span className="text-muted-foreground">· {t.count}</span>
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <TournamentSearch
+              items={summary.data?.tournaments || []}
+              value={activeTournament}
+              year={activeYear}
+              onChange={(name, y) => { if (y) setYear(String(y)); setTournament(name); }}
+            />
           </div>
         )}
 
