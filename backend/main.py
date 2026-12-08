@@ -1,3 +1,4 @@
+import asyncio
 import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -95,6 +96,17 @@ app.include_router(images.router, prefix="/images", tags=["images"])
 ENABLE_SCHEDULER = os.getenv("ENABLE_SCHEDULER", "true").lower() not in ("0", "false", "no")
 
 
+async def recalc_v2_scores() -> None:
+    from database.db import SessionLocal
+    from services.bracket_v2_public import recalc_all
+
+    def run():
+        with SessionLocal() as db:
+            recalc_all(db)
+
+    await asyncio.get_running_loop().run_in_executor(None, run)
+
+
 def _flag(name: str) -> bool:
     """Переменная окружения-выключатель: по умолчанию включено, false/0/no/off выключает."""
     return os.getenv(name, "true").strip().lower() not in ("false", "0", "no", "off")
@@ -109,6 +121,8 @@ def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
     # архив уже лежит в базе, новые турниры ведутся в админке.
     if _flag("LEGACY_SHEET_SYNC"):
         scheduler.add_job(sync_google_sheets_with_db, "interval", minutes=5, args=[engine])
+    # Турниры из админки: очки и так пересчитываются сразу после правки; это страховка раз в 10 минут
+    scheduler.add_job(recalc_v2_scores, "interval", minutes=10, max_instances=1)
     # Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков
     scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
     # Парсер (API -> Google Sheet) работает отдельным сервисом parser_service.
