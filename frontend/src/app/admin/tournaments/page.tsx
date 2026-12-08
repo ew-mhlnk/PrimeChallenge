@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Tournament } from '@/components/admin/api';
@@ -139,8 +139,17 @@ function Count({ n }: { n: number | null }) {
 
 export default function TournamentsPage() {
   const items = useCached<Tournament[]>('/tournaments').data ?? null;
-  const [tab, setTab] = useState<'v2' | 'legacy'>('v2');
+  const [tab, setTabState] = useState<'v2' | 'legacy'>('v2');
   const [creating, setCreating] = useState(false);
+
+  // Вкладка хранится в адресе (?tab=archive), чтобы «назад» из турнира возвращал туда же.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'archive') setTabState('legacy');
+  }, []);
+  const setTab = (v: 'v2' | 'legacy') => {
+    setTabState(v);
+    window.history.replaceState(null, '', v === 'legacy' ? '/admin/tournaments?tab=archive' : '/admin/tournaments');
+  };
 
   const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
   const archive = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'legacy'), [items]);

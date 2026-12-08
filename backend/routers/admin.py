@@ -65,10 +65,15 @@ def _player_out(p: Optional[Player]) -> Optional[dict]:
             "country": p.country, "photo_url": p.photo_url}
 
 
+# Весь архив из Google-таблицы — это сезон 2026; у части турниров год в датах не записан.
+ARCHIVE_SEASON = 2026
+
+
 def _tournament_out(t: Tournament) -> dict:
     out = {"id": t.id, **_snapshot(t, TOURNAMENT_FIELDS)}
     out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size,
-                "year": tournament_year(t.start_date, t.start, t.dates)})
+                "year": tournament_year(t.start_date, t.start, t.dates)
+                        or (ARCHIVE_SEASON if t.bracket_mode == "legacy" else None)})
     return out
 
 

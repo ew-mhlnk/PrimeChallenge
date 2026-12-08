@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Search, Users } from 'lucide-react';
 import { DAILY_STATUS, DailyMatch, DailySummary } from '@/components/admin/api';
 import DailyAddDialog from '@/components/admin/DailyAddDialog';
@@ -85,6 +85,25 @@ export default function DailyPage() {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<DailyMatch | null>(null);
   const [adding, setAdding] = useState(false);
+
+  // Режим, день и турнир хранятся в адресе, чтобы после перезагрузки или «назад» открывалось то же место.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('mode') === 'tournament') setMode('tournament');
+    if (p.get('day')) setDay(p.get('day')!);
+    if (p.get('year')) setYear(p.get('year')!);
+    if (p.get('t')) setTournament(p.get('t')!);
+  }, []);
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (mode === 'tournament') {
+      p.set('mode', 'tournament');
+      if (year) p.set('year', year);
+      if (tournament) p.set('t', tournament);
+    } else if (day !== today()) p.set('day', day);
+    const qs = p.toString();
+    window.history.replaceState(null, '', qs ? `/admin/daily?${qs}` : '/admin/daily');
+  }, [mode, day, year, tournament]);
 
   const summary = useCached<DailySummary>('/daily/summary');
   const years = summary.data?.years || [];
