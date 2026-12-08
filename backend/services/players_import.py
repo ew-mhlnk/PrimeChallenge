@@ -52,3 +52,103 @@ def load_dictionary_rows() -> list[list[str]]:
     if not client:
         raise RuntimeError("Нет доступа к Google-таблице")
     return client.open_by_key(GOOGLE_SHEET_ID).worksheet("DICTIONARY").get_all_values()
+
+
+# ---------- порядок в справочнике ----------
+
+def _norm(name: str | None) -> str:
+    """'Félix Auger-Aliassime' -> 'felix auger aliassime'."""
+    import unicodedata
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFKD", name)
+    s = "".join(ch for ch in s if not unicodedata.combining(ch)).lower().replace("ё", "е")
+    s = "".join(ch if ch.isalnum() else " " for ch in s)
+    return " ".join(s.split())
+
+
+def duplicate_groups(players: list[Player]) -> list[list[Player]]:
+    """Группы записей, похожих на одного человека: совпадает нормализованное EN-имя
+    (регистр, диакритика, дефисы, порядок слов) или русское имя."""
+    parent = {p.id: p.id for p in players}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        parent[find(a)] = find(b)
+
+    seen: dict[str, int] = {}
+    for p in players:
+        keys = {"en:" + " ".join(sorted(_norm(p.name_en).split()))}
+        if p.name_ru and _norm(p.name_ru):
+            keys.add("ru:" + _norm(p.name_ru))
+        for k in keys:
+            if k in seen:
+                union(p.id, seen[k])
+            else:
+                seen[k] = p.id
+    groups: dict[int, list[Player]] = {}
+    for p in players:
+        groups.setdefault(find(p.id), []).append(p)
+    return sorted([sorted(g, key=lambda p: p.id) for g in groups.values() if len(g) > 1],
+                  key=lambda g: g[0].name_en.lower())
+
+
+def _tag_tour(tag: str | None, name: str | None) -> str | None:
+    text = f"{tag or ''} {name or ''}".upper()
+    if "WTA" in text:
+        return "WTA"
+    if "ATP" in text:
+        return "ATP"
+    return None
+
+
+def guess_tours(db: Session) -> int:
+    """Тур (ATP/WTA) для игроков без него: по тегам турниров, где игрок встречался
+    (новые сетки по ID, архивные сетки и Daily по имени). Берётся тур, который встречается чаще."""
+    from collections import Counter, defaultdict
+
+    from database.models import BracketMatch, DailyMatch, Tournament, TrueDraw
+
+    todo = db.query(Player).filter(Player.tour.is_(None)).all()
+    if not todo:
+        return 0
+    by_name: dict[str, Player] = {}
+    for p in todo:
+        for n in (p.name_en, p.name_ru):
+            if n and _norm(n):
+                by_name.setdefault(_norm(n), p)
+    votes: dict[int, Counter] = defaultdict(Counter)
+    tours = {t.id: _tag_tour(t.tag, t.name) for t in db.query(Tournament).all()}
+
+    for m in db.query(BracketMatch).all():
+        tour = tours.get(m.tournament_id)
+        for pid in (m.player1_id, m.player2_id):
+            if tour and pid:
+                votes[pid][tour] += 1
+    for r in db.query(TrueDraw.tournament_id, TrueDraw.player1, TrueDraw.player2).all():
+        tour = tours.get(r[0])
+        for name in r[1:]:
+            p = by_name.get(_norm(name))
+            if tour and p:
+                votes[p.id][tour] += 1
+    for m in db.query(DailyMatch).filter(DailyMatch.hidden.is_(False)).all():
+        tour = _tag_tour(None, m.tournament)
+        if not tour:
+            continue
+        for pid, name in ((m.player1_id, m.player1), (m.player2_id, m.player2)):
+            p_id = pid or (by_name.get(_norm(name)).id if by_name.get(_norm(name)) else None)
+            if p_id:
+                votes[p_id][tour] += 1
+
+    changed = 0
+    for p in todo:
+        c = votes.get(p.id)
+        if c:
+            p.tour = c.most_common(1)[0][0]
+            changed += 1
+    return changed

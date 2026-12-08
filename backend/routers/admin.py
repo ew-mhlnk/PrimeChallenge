@@ -50,7 +50,7 @@ def _snapshot(obj, fields) -> dict:
     return {f: _jsonable(getattr(obj, f)) for f in fields}
 
 
-PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url")
+PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url", "tour")
 TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "month",
                      "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion",
                      "start_date", "end_date")
@@ -62,7 +62,7 @@ def _player_out(p: Optional[Player]) -> Optional[dict]:
     if p is None:
         return None
     return {"id": p.id, "external_key": p.external_key, "name_en": p.name_en, "name_ru": p.name_ru,
-            "country": p.country, "photo_url": p.photo_url}
+            "country": p.country, "photo_url": p.photo_url, "tour": p.tour}
 
 
 # Весь архив из Google-таблицы — это сезон 2026; у части турниров год в датах не записан.
@@ -152,6 +152,7 @@ class PlayerIn(BaseModel):
     country: Optional[str] = None
     photo_url: Optional[str] = None
     external_key: Optional[str] = None
+    tour: Optional[str] = Field(default=None, pattern="^(ATP|WTA)$")
 
 
 class PlayerPatch(BaseModel):
@@ -160,20 +161,80 @@ class PlayerPatch(BaseModel):
     country: Optional[str] = None
     photo_url: Optional[str] = None
     external_key: Optional[str] = None
+    tour: Optional[str] = Field(default=None, pattern="^(ATP|WTA)$")
+
+
+def _season_player_ids(db: Session):
+    """ID игроков, которые есть в сетках турниров из админки или в матчах Daily."""
+    from database.models import DailyMatch
+    ids = set()
+    for col in (BracketMatch.player1_id, BracketMatch.player2_id):
+        ids |= {r[0] for r in db.query(col).filter(col.isnot(None)).distinct()}
+    for col in (DailyMatch.player1_id, DailyMatch.player2_id):
+        ids |= {r[0] for r in db.query(col).filter(col.isnot(None), DailyMatch.hidden.is_(False)).distinct()}
+    return ids
 
 
 @router.get("/players")
-def list_players(q: Optional[str] = None, missing_ru: bool = False, limit: int = Query(50, le=500),
-                 offset: int = 0, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_photo: bool = False,
+                 tour: Optional[str] = Query(None, pattern="^(ATP|WTA|none)$"), country: Optional[str] = None,
+                 in_season: bool = False, sort: str = Query("name", pattern="^(name|name_ru|newest)$"),
+                 limit: int = Query(50, le=500), offset: int = 0,
+                 _: int = Depends(require_admin), db: Session = Depends(get_db)):
     query = db.query(Player)
     if q:
         like = f"%{q.strip()}%"
         query = query.filter(or_(Player.name_en.ilike(like), Player.name_ru.ilike(like)))
     if missing_ru:
         query = query.filter(or_(Player.name_ru.is_(None), Player.name_ru == ""))
+    if missing_photo:
+        query = query.filter(or_(Player.photo_url.is_(None), Player.photo_url == ""))
+    if tour == "none":
+        query = query.filter(Player.tour.is_(None))
+    elif tour:
+        query = query.filter(Player.tour == tour)
+    if country:
+        query = query.filter(Player.country == country)
+    if in_season:
+        query = query.filter(Player.id.in_(_season_player_ids(db) or {-1}))
+    order = {"name": Player.name_en, "name_ru": Player.name_ru.asc().nullslast(), "newest": Player.id.desc()}[sort]
     total = query.count()
-    items = query.order_by(Player.name_en).offset(offset).limit(limit).all()
+    items = query.order_by(order).offset(offset).limit(limit).all()
     return {"total": total, "items": [_player_out(p) for p in items]}
+
+
+@router.get("/players/facets")
+def player_facets(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Цифры для фильтров: сколько игроков по турам и странам, сколько без перевода и без фото."""
+    countries = (db.query(Player.country, func.count()).filter(Player.country.isnot(None), Player.country != "")
+                 .group_by(Player.country).order_by(func.count().desc()).all())
+    tours = dict(db.query(Player.tour, func.count()).group_by(Player.tour).all())
+    return {
+        "total": db.query(Player).count(),
+        "tours": {"ATP": tours.get("ATP", 0), "WTA": tours.get("WTA", 0), "none": tours.get(None, 0)},
+        "countries": [{"country": c, "count": n} for c, n in countries],
+        "missing_ru": db.query(Player).filter(or_(Player.name_ru.is_(None), Player.name_ru == "")).count(),
+        "missing_photo": db.query(Player).filter(or_(Player.photo_url.is_(None), Player.photo_url == "")).count(),
+        "in_season": len(_season_player_ids(db)),
+    }
+
+
+@router.get("/players/duplicates")
+def player_duplicates(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Похожие записи: одинаковое имя без учёта регистра, диакритики и дефисов, либо одинаковое русское имя."""
+    from services.players_import import duplicate_groups
+    return [[_player_out(p) for p in g] for g in duplicate_groups(db.query(Player).all())]
+
+
+@router.post("/players/guess-tour")
+def guess_tour(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Проставить ATP/WTA тем, у кого тур не указан, по тегам турниров, где игрок встречался."""
+    from services.players_import import guess_tours
+    changed = guess_tours(db)
+    if changed:
+        _audit(db, admin_id, "import", "player", None, after={"tour_guessed": changed})
+    db.commit()
+    return {"updated": changed}
 
 
 @router.post("/players", status_code=201)
@@ -229,6 +290,9 @@ def merge_players(source_id: int, target_id: int, admin_id: int = Depends(requir
         db.query(BracketMatch).filter(col == source_id).update({col: target_id}, synchronize_session=False)
     db.query(BracketPick).filter(BracketPick.player_id == source_id).update(
         {BracketPick.player_id: target_id}, synchronize_session=False)
+    from database.models import DailyMatch
+    for col in (DailyMatch.player1_id, DailyMatch.player2_id):
+        db.query(DailyMatch).filter(col == source_id).update({col: target_id}, synchronize_session=False)
     for f in PLAYER_FIELDS:  # заполняем пустые поля target данными source
         if not getattr(dst, f) and getattr(src, f):
             value = getattr(src, f)

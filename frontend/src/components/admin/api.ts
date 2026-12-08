@@ -13,6 +13,7 @@ export type Player = {
   name_ru: string | null;
   country: string | null;
   photo_url: string | null;
+  tour?: 'ATP' | 'WTA' | null;
 };
 
 export type Tournament = {

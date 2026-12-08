@@ -53,3 +53,28 @@ def test_legacy_draw(client, admin_headers):
     assert [m["position"] for m in d["rounds"][0]["matches"]] == [1, 2]
     assert d["rounds"][0]["matches"][1]["score"] == "6-3 6-4"
     assert d["champion"] == "A"
+
+
+def test_player_filters_duplicates_and_tour(client, admin_headers):
+    h = admin_headers
+    a = client.post("/admin/players", json={"name_en": "Felix Auger-Aliassime", "name_ru": "Оже-Альяссим", "country": "CAN"}, headers=h).json()
+    b = client.post("/admin/players", json={"name_en": "Félix Auger Aliassime"}, headers=h).json()
+    c = client.post("/admin/players", json={"name_en": "Aryna Sabalenka", "name_ru": "Соболенко", "tour": "WTA",
+                                            "photo_url": "x"}, headers=h).json()
+    d = client.post("/admin/players", json={"name_en": "A. Sabalenka", "name_ru": "Соболенко"}, headers=h).json()
+    assert client.get("/admin/players?tour=WTA", headers=h).json()["total"] == 1
+    assert client.get("/admin/players?tour=none", headers=h).json()["total"] == 3
+    assert client.get("/admin/players?country=CAN", headers=h).json()["items"][0]["id"] == a["id"]
+    assert client.get("/admin/players?missing_photo=true", headers=h).json()["total"] == 3
+    f = client.get("/admin/players/facets", headers=h).json()
+    assert f["tours"] == {"ATP": 0, "WTA": 1, "none": 3} and f["missing_ru"] == 1
+    groups = client.get("/admin/players/duplicates", headers=h).json()
+    assert sorted(sorted(p["id"] for p in g) for g in groups) == sorted([sorted([a["id"], b["id"]]), sorted([c["id"], d["id"]])])
+
+    # тур по тегу турнира, где игрок есть в сетке
+    t = client.post("/admin/tournaments", json={"name": "Montreal", "tag": "ATP", "draw_size": 8}, headers=h).json()
+    m = client.get(f"/admin/tournaments/{t['id']}/draw", headers=h).json()["rounds"][0]["matches"][0]
+    client.patch(f"/admin/matches/{m['id']}", json={"player1_id": a["id"]}, headers=h)
+    assert client.post("/admin/players/guess-tour", headers=h).json()["updated"] == 1
+    assert client.get(f"/admin/players?tour=ATP", headers=h).json()["items"][0]["id"] == a["id"]
+    assert client.get("/admin/players?in_season=true", headers=h).json()["total"] == 1

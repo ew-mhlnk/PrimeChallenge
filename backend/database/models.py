@@ -196,6 +196,7 @@ class Player(Base):
     name_ru = Column(String, nullable=True, index=True)
     country = Column(String, nullable=True)
     photo_url = Column(String, nullable=True)
+    tour = Column(String, nullable=True, index=True)  # ATP | WTA
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
