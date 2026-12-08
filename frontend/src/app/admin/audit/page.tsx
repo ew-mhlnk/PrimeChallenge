@@ -15,12 +15,13 @@ const ACTIONS: Record<string, { label: string; variant: 'success' | 'secondary' 
   result: { label: 'результат', variant: 'outline' },
   merge: { label: 'слияние', variant: 'warning' },
   role: { label: 'роль', variant: 'destructive' },
+  import: { label: 'импорт', variant: 'success' },
 };
 const ENTITIES: Record<string, string> = { tournament: 'Турнир', draw: 'Сетка', match: 'Матч', player: 'Игрок', user: 'Пользователь' };
 const FIELDS: Record<string, string> = {
   name: 'название', name_en: 'имя EN', name_ru: 'имя RU', country: 'страна', photo_url: 'фото', status: 'статус',
   player1_id: 'игрок 1', player2_id: 'игрок 2', winner_id: 'победитель', score: 'счёт', seed1: 'посев 1', seed2: 'посев 2',
-  locked: 'ручная правка', picks_close_at: 'прогнозы до', draw_size: 'сетка', role: 'роль',
+  locked: 'ручная правка', created: 'добавлено', updated: 'дополнено', unchanged: 'без изменений', total: 'всего', picks_close_at: 'прогнозы до', draw_size: 'сетка', role: 'роль',
 };
 
 function fmt(v: unknown): string {

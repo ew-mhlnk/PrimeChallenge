@@ -117,3 +117,23 @@ def test_env_admin_ids_formats(monkeypatch, name, value):
     monkeypatch.delenv("ADMIN_ID", raising=False)
     monkeypatch.setenv(name, value)
     assert 777 in env_admin_ids()
+
+
+def test_import_players_from_dictionary(client, admin_headers, monkeypatch):
+    from services import players_import
+    rows = [
+        ["Full", "x", "x", "Short", "x", "Flag", "", "", "", "RU"],
+        ["Jannik Sinner", "", "", "J. Sinner", "", "🇮🇹", "", "", "", "Янник Синнер"],
+        ["Carlos Alcaraz", "", "", "C. Alcaraz", "", "🇪🇸", "", "", "", ""],
+        ["jannik sinner", "", "", "", "", "", "", "", "", "дубль"],
+        ["", "", "", "", "", "", "", "", "", ""],
+    ]
+    monkeypatch.setattr(players_import, "load_dictionary_rows", lambda: rows)
+    client.post("/admin/players", json={"name_en": "Carlos Alcaraz"}, headers=admin_headers)
+    r = client.post("/admin/players/import-dictionary", headers=admin_headers).json()
+    assert r == {"created": 1, "updated": 1, "unchanged": 0, "total": 2}
+    players = client.get("/admin/players?q=sinner", headers=admin_headers).json()["items"]
+    assert players[0]["name_ru"] == "Янник Синнер" and players[0]["country"] == "🇮🇹"
+    # повторный импорт ничего не ломает
+    r2 = client.post("/admin/players/import-dictionary", headers=admin_headers).json()
+    assert r2["created"] == 0 and r2["unchanged"] == 2
