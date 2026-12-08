@@ -592,6 +592,51 @@ def update_match(mid: int, body: MatchPatch, admin_id: int = Depends(require_adm
     return _draw_out(db, db.get(Tournament, m.tournament_id))
 
 
+class ReplaceIn(BaseModel):
+    side: int = Field(ge=1, le=2)
+    new_player_id: int
+    transfer_picks: bool = True  # прогнозы на снявшегося переходят к заменившему
+    seed: Optional[str] = None  # например LL или Q
+
+
+@router.post("/matches/{mid}/replace")
+def replace_player(mid: int, body: ReplaceIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Игрок снялся после закрытия прогнозов, на его место встал LL/Q. Меняем его во всей сетке турнира
+    по ID; прогнозы участников на него переходят к новому игроку (как замена в боте), очки пересчитываются."""
+    m = _get_match(db, mid)
+    old_id = m.player1_id if body.side == 1 else m.player2_id
+    if old_id is None:
+        raise HTTPException(400, "На этом месте нет игрока, просто выбери его в поле «Игрок»")
+    _get_player(db, body.new_player_id)
+    if body.new_player_id == old_id:
+        raise HTTPException(400, "Это тот же игрок")
+    tid = m.tournament_id
+    in_draw = db.query(BracketMatch.id).filter(
+        BracketMatch.tournament_id == tid,
+        or_(BracketMatch.player1_id == body.new_player_id, BracketMatch.player2_id == body.new_player_id)).first()
+    if in_draw:
+        raise HTTPException(409, "Новый игрок уже есть в сетке этого турнира")
+    slots = 0
+    for col in (BracketMatch.player1_id, BracketMatch.player2_id, BracketMatch.winner_id):
+        slots += db.query(BracketMatch).filter(BracketMatch.tournament_id == tid, col == old_id).update(
+            {col: body.new_player_id}, synchronize_session=False)
+    picks = 0
+    if body.transfer_picks:
+        picks = db.query(BracketPick).filter(BracketPick.tournament_id == tid, BracketPick.player_id == old_id).update(
+            {BracketPick.player_id: body.new_player_id}, synchronize_session=False)
+    db.refresh(m)
+    if body.seed is not None:
+        setattr(m, f"seed{body.side}", body.seed.strip() or None)
+    m.locked, m.source = True, "manual"
+    _audit(db, admin_id, "update", "match", mid, {"replaced_player_id": old_id},
+           {"player_id": body.new_player_id, "slots": slots, "picks_moved": picks, "seed": body.seed})
+    db.flush()
+    t = db.get(Tournament, tid)
+    bracket_v2_public.recalc_scores(db, t)
+    db.commit()
+    return _draw_out(db, t) | {"replaced": {"slots": slots, "picks_moved": picks}}
+
+
 @router.post("/matches/{mid}/result")
 def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(require_admin),
                      db: Session = Depends(get_db)):
