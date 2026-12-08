@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from database.db import get_db
 from database.models import (
     AdminAuditLog,
+    FinalsDraw,
     BracketMatch,
     BracketPick,
     Player,
@@ -598,6 +599,52 @@ def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(requir
 LEGACY_ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
 
 
+@router.post("/tournaments/legacy/sync-draws")
+def sync_legacy_draws(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Перечитать с листов Google-таблицы сетки всех архивных турниров, в любом статусе (и со скрытых листов).
+    Итоговые турниры читаются своим парсером. По каждому турниру отвечаем, что получилось."""
+    import os
+    from database.db import engine
+    from services import finals_service
+    from services.sync_service import get_google_sheets_client, legacy_draw_size, sync_one_legacy_draw
+    from utils.score_calculator import update_tournament_leaderboard
+    try:
+        sheet = get_google_sheets_client().open_by_key(os.getenv("GOOGLE_SHEET_ID"))
+    except Exception as e:
+        raise HTTPException(502, f"Нет доступа к Google-таблице: {e}")
+
+    results = []
+    for t in db.query(Tournament).filter(Tournament.bracket_mode == "legacy").order_by(Tournament.id).all():
+        item = {"id": t.id, "name": t.name, "sheet_name": t.sheet_name}
+        sheet_name = (t.sheet_name or "").strip()
+        if not sheet_name:
+            results.append(item | {"ok": False, "reason": "в таблице tournaments у турнира не указан лист"})
+            continue
+        try:
+            if finals_service.is_finals(t):
+                rows = sheet.worksheet(sheet_name).get_all_values()
+                finals_service.apply_finals_sheet(t, rows, db)
+                db.commit()
+                stages = db.query(FinalsDraw).filter(FinalsDraw.tournament_id == t.id).count()
+                results.append(item | {"ok": True, "finals_stages": stages})
+                continue
+            with engine.connect() as conn:
+                res = sync_one_legacy_draw(conn, sheet, t.id, sheet_name,
+                                           legacy_draw_size(t.starting_round, t.type, t.tag))
+            if res["ok"] and not res["matches"]:
+                res = {"ok": False, "reason": f"на листе «{sheet_name}» нет игроков в колонках кругов (R32, R16, QF…)"}
+            if res["ok"]:
+                update_tournament_leaderboard(t.id, db)
+            results.append(item | {k: v for k, v in res.items() if k != "champion"})
+        except Exception as e:
+            db.rollback()
+            results.append(item | {"ok": False, "reason": str(e) or e.__class__.__name__})
+    _audit(db, admin_id, "import", "tournament", None,
+           after={"legacy_draws": {"ok": sum(r["ok"] for r in results), "failed": sum(not r["ok"] for r in results)}})
+    db.commit()
+    return results
+
+
 @router.get("/tournaments/{tid}/legacy-draw")
 def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Сетка архивного турнира (таблица true_draw), только для просмотра."""
@@ -617,7 +664,11 @@ def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends
             "score": " ".join(s for s in (r.set1, r.set2, r.set3, r.set4, r.set5) if s and s.strip()),
         } for r in items]})
     champion = next((r.player1 or r.winner for r in by_round.get("Champion", [])), None)
-    return {"rounds": rounds, "champion": champion}
+    finals = [{"stage": f.stage, "title": f.title, "players": f.players or [], "winners": f.winners or []}
+              for f in sorted(db.query(FinalsDraw).filter(FinalsDraw.tournament_id == tid).all(),
+                              key=lambda f: ["GROUP_A", "GROUP_B", "SF", "F"].index(f.stage)
+                              if f.stage in ("GROUP_A", "GROUP_B", "SF", "F") else 9)]
+    return {"rounds": rounds, "champion": champion, "finals": finals}
 
 
 class ImageUpload(BaseModel):

@@ -10,6 +10,7 @@ import { useCached } from '@/components/admin/useCached';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import DateRangeFields from '@/components/admin/DateRangeFields';
+import LegacyDrawSync from '@/components/admin/LegacyDrawSync';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Textarea } from '@/components/ui/textarea';
@@ -196,6 +197,7 @@ export default function TournamentsPage() {
         <Card><p className="p-6 text-sm text-muted-foreground">Архив пуст</p></Card>
       ) : (
         <div className="grid gap-6">
+          <LegacyDrawSync />
           {archiveByYear.map(([year, list]) => (
             <section key={year}>
               <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold">

@@ -43,6 +43,8 @@ export type Tournament = {
 export type LegacyDraw = {
   rounds: { label: string; matches: { position: number; player1: string | null; player2: string | null; winner: string | null; score: string }[] }[];
   champion: string | null;
+  // итоговые турниры: группы, полуфиналы и финал (лист читает свой парсер)
+  finals?: { stage: string; title: string | null; players: string[]; winners: string[] }[];
 };
 
 export type DrawMatch = {

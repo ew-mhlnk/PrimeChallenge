@@ -94,6 +94,8 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
   );
 }
 
+const FINALS_STAGE: Record<string, string> = { GROUP_A: 'Группа A', GROUP_B: 'Группа B', SF: 'Полуфиналы', F: 'Финал' };
+
 export default function TournamentPage() {
   const { id } = useParams<{ id: string }>();
   const [t, setT] = useState<Tournament | null>(null);
@@ -104,6 +106,7 @@ export default function TournamentPage() {
   const [newSize, setNewSize] = useState('64');
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [legacyDraw, setLegacyDraw] = useState<Draw | null>(null);
+  const [finals, setFinals] = useState<NonNullable<LegacyDraw['finals']>>([]);
 
   const load = useCallback(async () => {
     // Сначала показываем то, что уже открывали (без крутилки), потом подтягиваем свежее.
@@ -113,7 +116,10 @@ export default function TournamentPage() {
       const cd = readCache<Draw>(`/tournaments/${id}/draw`);
       if (cd && cachedT.bracket_mode === 'v2') setDraw(cd);
       const cl = readCache<LegacyDraw>(`/tournaments/${id}/legacy-draw`);
-      if (cl && cachedT.bracket_mode === 'legacy') setLegacyDraw(legacyToDraw(cl, cachedT));
+      if (cl && cachedT.bracket_mode === 'legacy') {
+        setLegacyDraw(legacyToDraw(cl, cachedT));
+        setFinals(cl.finals || []);
+      }
       setLoaded(true);
     }
     const get = async <T,>(path: string) => {
@@ -128,7 +134,9 @@ export default function TournamentPage() {
       });
       setT(found);
       if (found?.bracket_mode === 'legacy') {
-        setLegacyDraw(legacyToDraw(await get<LegacyDraw>(`/tournaments/${id}/legacy-draw`), found));
+        const ld = await get<LegacyDraw>(`/tournaments/${id}/legacy-draw`);
+        setLegacyDraw(legacyToDraw(ld, found));
+        setFinals(ld.finals || []);
       } else if (found?.draw_size) setDraw(await get<Draw>(`/tournaments/${id}/draw`));
     } catch (e) {
       toast.error((e as Error).message);
@@ -191,8 +199,26 @@ export default function TournamentPage() {
 
       {legacy ? (
         <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
-          {!legacyDraw || legacyDraw.rounds.length === 0 ? (
-            <Card><CardContent className="p-6 text-sm text-muted-foreground">У этого архивного турнира нет сохранённой сетки.</CardContent></Card>
+          {(!legacyDraw || legacyDraw.rounds.length === 0) && finals.length > 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {finals.map((f) => (
+                <Card key={f.stage}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">{f.title || FINALS_STAGE[f.stage] || f.stage}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid gap-1 text-sm">
+                    {f.players.map((p) => (
+                      <span key={p} className={f.winners.includes(p) ? 'font-medium text-success' : 'text-muted-foreground'}>{p}</span>
+                    ))}
+                    {f.players.length === 0 && <span className="text-muted-foreground">Игроки ещё не известны</span>}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : !legacyDraw || legacyDraw.rounds.length === 0 ? (
+            <Card><CardContent className="p-6 text-sm text-muted-foreground">
+              У этого архивного турнира нет сохранённой сетки. Нажми «Обновить сетки архива из таблицы» на вкладке «Архив»: там будет видно, что не так с его листом.
+            </CardContent></Card>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-3">

@@ -107,6 +107,131 @@ def get_match_rows(round_name: str, draw_size: int):
 # 1. СИНХРОНИЗАЦИЯ ТУРНИРОВ (BRACKET)
 # ==========================================
 
+def legacy_draw_size(s_round: str, t_type: str, tag: str) -> int:
+    s_round_clean = (s_round or "").strip().upper()
+    if s_round_clean == "R128": return 128
+    if s_round_clean == "R64": return 64
+    if s_round_clean == "R32": return 32
+    t_type_lower = (t_type or "").lower()
+    if "1000" in t_type_lower: return 64
+    if "slam" in t_type_lower or "тбш" in (tag or "").lower(): return 128
+    return 32
+
+
+def sync_one_legacy_draw(conn, sheet, tid: int, sheet_name: str, draw_size: int) -> dict:
+    """Перенести сетку одного турнира с его листа в true_draw. Скрытые листы читаются так же, как обычные."""
+    try:
+        ws = sheet.worksheet(sheet_name)
+        data = ws.get_all_values()
+    except Exception:
+        logger.warning(f"Sheet {sheet_name} not found for T{tid}")
+        return {"ok": False, "reason": f"лист «{sheet_name}» не найден в таблице"}
+
+    if len(data) < 10:
+        logger.warning(f"🛑 SAFETY BRAKE: Sheet '{sheet_name}' (T{tid}) is too small. Skipping.")
+        return {"ok": False, "reason": f"лист «{sheet_name}» почти пустой ({len(data)} строк)"}
+
+    headers = data[0]
+    cols = {h.strip(): i for i, h in enumerate(headers) if h.strip()}
+    rounds_order = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
+
+    champion = None
+    if "Champion" in cols and len(data) > 1:
+        champ_col = cols["Champion"]
+        for r_idx in range(1, len(data)):
+            if champ_col < len(data[r_idx]):
+                raw_val = data[r_idx][champ_col]
+                val = clean_sheet_value(raw_val) 
+                if val: 
+                    champion = val
+                    break
+
+    with conn.begin_nested():
+        for round_name in rounds_order:
+            if round_name not in cols: continue
+            col_idx = cols[round_name]
+            row_indices = get_match_rows(round_name, draw_size)
+
+            for i, r_idx in enumerate(row_indices):
+                match_number = i + 1
+                if r_idx + 1 >= len(data): continue
+                row1 = data[r_idx]; row2 = data[r_idx+1]
+
+                raw_p1 = row1[col_idx] if col_idx < len(row1) else ""
+                raw_p2 = row2[col_idx] if col_idx < len(row2) else ""
+
+                p1 = clean_sheet_value(raw_p1) or ""
+                p2 = clean_sheet_value(raw_p2) or ""
+
+                winner = None
+
+                if p1 and p2:
+                    if p2.lower() == "bye": winner = p1
+                    elif p1.lower() == "bye": winner = p2
+                    elif round_name != "F":
+                        curr_r_idx_list = rounds_order.index(round_name)
+                        next_round_name = None
+                        for k in range(curr_r_idx_list + 1, len(rounds_order)):
+                            if rounds_order[k] in cols: next_round_name = rounds_order[k]; break
+
+                        if next_round_name:
+                            next_col = cols[next_round_name]
+                            next_round_indices = get_match_rows(next_round_name, draw_size)
+                            target_match_idx = i // 2
+                            if target_match_idx < len(next_round_indices):
+                                next_r_start = next_round_indices[target_match_idx]
+                                candidates = []
+                                if next_r_start < len(data) and next_col < len(data[next_r_start]): 
+                                    candidates.append(clean_sheet_value(data[next_r_start][next_col]))
+                                if next_r_start + 1 < len(data) and next_col < len(data[next_r_start+1]): 
+                                    candidates.append(clean_sheet_value(data[next_r_start+1][next_col]))
+
+                                for cand in candidates:
+                                    if not cand: continue
+                                    if is_same_player(p1, cand): winner = p1; break
+                                    elif is_same_player(p2, cand): winner = p2; break
+
+                if round_name == "F" and champion:
+                    if p1 and is_same_player(p1, champion): winner = p1
+                    elif p2 and is_same_player(p2, champion): winner = p2
+
+                scores = []
+                for s_off in range(1, 6):
+                    sc_idx = col_idx + s_off
+                    if sc_idx >= len(row1): scores.append(None); continue
+                    if sc_idx < len(headers) and headers[sc_idx].strip() in rounds_order: scores.append(None); continue
+                    s1_val = clean_sheet_value(row1[sc_idx])
+                    s2_val = clean_sheet_value(row2[sc_idx])
+                    if s1_val and s2_val: scores.append(f"{s1_val}-{s2_val}")
+                    else: scores.append(None)
+                s1, s2, s3, s4, s5 = (scores + [None]*5)[:5]
+
+                conn.execute(text("""
+                    INSERT INTO true_draw (tournament_id, round, match_number, player1, player2, winner, set1, set2, set3, set4, set5)
+                    VALUES (:tid, :rnd, :mn, :p1, :p2, :win, :s1, :s2, :s3, :s4, :s5)
+                    ON CONFLICT (tournament_id, round, match_number) DO UPDATE
+                    SET player1=EXCLUDED.player1, player2=EXCLUDED.player2, winner=EXCLUDED.winner,
+                        set1=EXCLUDED.set1, set2=EXCLUDED.set2, set3=EXCLUDED.set3, set4=EXCLUDED.set4, set5=EXCLUDED.set5
+                """), {
+                    "tid": tid, "rnd": round_name, "mn": match_number, 
+                    "p1": p1, "p2": p2, "win": winner, 
+                    "s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5
+                })
+        if champion:
+            conn.execute(text("""
+                INSERT INTO true_draw (tournament_id, round, match_number, player1, player2, winner)
+                VALUES (:tid, 'Champion', 1, :name, NULL, :name)
+                ON CONFLICT (tournament_id, round, match_number) DO UPDATE
+                SET winner=EXCLUDED.winner, player1=EXCLUDED.player1
+            """), {"tid": tid, "name": champion})
+
+    conn.commit()
+    matches = conn.execute(text("SELECT count(*) FROM true_draw WHERE tournament_id = :tid AND round <> 'Champion' "
+                           "AND COALESCE(player1, '') <> ''"),
+                           {"tid": tid}).scalar()
+    return {"ok": True, "matches": matches, "champion": champion}
+
+
 def _sync_tournaments_logic(engine: Engine) -> None:
     try:
         client = get_google_sheets_client()
@@ -187,15 +312,7 @@ def _sync_tournaments_logic(engine: Engine) -> None:
                         "mc": matches_count, "month": month_val, "img": img_url
                     })
                     
-                    draw_size = 32
-                    s_round_clean = s_round.strip().upper()
-                    if s_round_clean == "R128": draw_size = 128
-                    elif s_round_clean == "R64": draw_size = 64
-                    elif s_round_clean == "R32": draw_size = 32
-                    else:
-                        t_type_lower = t_type.lower()
-                        if "1000" in t_type_lower: draw_size = 64
-                        elif "slam" in t_type_lower or "тбш" in tag.lower(): draw_size = 128
+                    draw_size = legacy_draw_size(s_round, t_type, tag)
                     
                     # Итоговые турниры читает и считает services/finals_service.py
                     if status in ["ACTIVE", "CLOSED"] and t_type.strip().upper() != "FINALS":
@@ -207,113 +324,9 @@ def _sync_tournaments_logic(engine: Engine) -> None:
 
         for tid, sheet_name, draw_size, status in tournaments_to_sync:
              try:
-                try:
-                    ws = sheet.worksheet(sheet_name)
-                    data = ws.get_all_values()
-                except: 
-                    logger.warning(f"Sheet {sheet_name} not found for T{tid}")
+                res = sync_one_legacy_draw(conn, sheet, tid, sheet_name, draw_size)
+                if not res["ok"]:
                     continue
-                
-                if len(data) < 10:
-                    logger.warning(f"🛑 SAFETY BRAKE: Sheet '{sheet_name}' (T{tid}) is too small. Skipping.")
-                    continue
-
-                if len(data) < 2: continue
-                headers = data[0]
-                cols = {h.strip(): i for i, h in enumerate(headers) if h.strip()}
-                rounds_order = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
-                
-                champion = None
-                if "Champion" in cols and len(data) > 1:
-                    champ_col = cols["Champion"]
-                    for r_idx in range(1, len(data)):
-                        if champ_col < len(data[r_idx]):
-                            raw_val = data[r_idx][champ_col]
-                            val = clean_sheet_value(raw_val) 
-                            if val: 
-                                champion = val
-                                break
-                
-                with conn.begin_nested():
-                    for round_name in rounds_order:
-                        if round_name not in cols: continue
-                        col_idx = cols[round_name]
-                        row_indices = get_match_rows(round_name, draw_size)
-                        
-                        for i, r_idx in enumerate(row_indices):
-                            match_number = i + 1
-                            if r_idx + 1 >= len(data): continue
-                            row1 = data[r_idx]; row2 = data[r_idx+1]
-                            
-                            raw_p1 = row1[col_idx] if col_idx < len(row1) else ""
-                            raw_p2 = row2[col_idx] if col_idx < len(row2) else ""
-                            
-                            p1 = clean_sheet_value(raw_p1) or ""
-                            p2 = clean_sheet_value(raw_p2) or ""
-                            
-                            winner = None
-                            
-                            if p1 and p2:
-                                if p2.lower() == "bye": winner = p1
-                                elif p1.lower() == "bye": winner = p2
-                                elif round_name != "F":
-                                    curr_r_idx_list = rounds_order.index(round_name)
-                                    next_round_name = None
-                                    for k in range(curr_r_idx_list + 1, len(rounds_order)):
-                                        if rounds_order[k] in cols: next_round_name = rounds_order[k]; break
-                                    
-                                    if next_round_name:
-                                        next_col = cols[next_round_name]
-                                        next_round_indices = get_match_rows(next_round_name, draw_size)
-                                        target_match_idx = i // 2
-                                        if target_match_idx < len(next_round_indices):
-                                            next_r_start = next_round_indices[target_match_idx]
-                                            candidates = []
-                                            if next_r_start < len(data) and next_col < len(data[next_r_start]): 
-                                                candidates.append(clean_sheet_value(data[next_r_start][next_col]))
-                                            if next_r_start + 1 < len(data) and next_col < len(data[next_r_start+1]): 
-                                                candidates.append(clean_sheet_value(data[next_r_start+1][next_col]))
-                                            
-                                            for cand in candidates:
-                                                if not cand: continue
-                                                if is_same_player(p1, cand): winner = p1; break
-                                                elif is_same_player(p2, cand): winner = p2; break
-                            
-                            if round_name == "F" and champion:
-                                if p1 and is_same_player(p1, champion): winner = p1
-                                elif p2 and is_same_player(p2, champion): winner = p2
-                            
-                            scores = []
-                            for s_off in range(1, 6):
-                                sc_idx = col_idx + s_off
-                                if sc_idx >= len(row1): scores.append(None); continue
-                                if sc_idx < len(headers) and headers[sc_idx].strip() in rounds_order: scores.append(None); continue
-                                s1_val = clean_sheet_value(row1[sc_idx])
-                                s2_val = clean_sheet_value(row2[sc_idx])
-                                if s1_val and s2_val: scores.append(f"{s1_val}-{s2_val}")
-                                else: scores.append(None)
-                            s1, s2, s3, s4, s5 = (scores + [None]*5)[:5]
-                            
-                            conn.execute(text("""
-                                INSERT INTO true_draw (tournament_id, round, match_number, player1, player2, winner, set1, set2, set3, set4, set5)
-                                VALUES (:tid, :rnd, :mn, :p1, :p2, :win, :s1, :s2, :s3, :s4, :s5)
-                                ON CONFLICT (tournament_id, round, match_number) DO UPDATE
-                                SET player1=EXCLUDED.player1, player2=EXCLUDED.player2, winner=EXCLUDED.winner,
-                                    set1=EXCLUDED.set1, set2=EXCLUDED.set2, set3=EXCLUDED.set3, set4=EXCLUDED.set4, set5=EXCLUDED.set5
-                            """), {
-                                "tid": tid, "rnd": round_name, "mn": match_number, 
-                                "p1": p1, "p2": p2, "win": winner, 
-                                "s1": s1, "s2": s2, "s3": s3, "s4": s4, "s5": s5
-                            })
-                    if champion:
-                        conn.execute(text("""
-                            INSERT INTO true_draw (tournament_id, round, match_number, player1, player2, winner)
-                            VALUES (:tid, 'Champion', 1, :name, NULL, :name)
-                            ON CONFLICT (tournament_id, round, match_number) DO UPDATE
-                            SET winner=EXCLUDED.winner, player1=EXCLUDED.player1
-                        """), {"tid": tid, "name": champion})
-                
-                conn.commit()
                 # Пересчет очков БРЕКЕТА (отдельная утилита)
                 from utils.score_calculator import update_tournament_leaderboard as update_bracket_scores
                 db_session = SessionLocal()
