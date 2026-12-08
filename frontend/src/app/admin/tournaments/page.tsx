@@ -1,13 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Tournament } from '@/components/admin/api';
 import { Field, formatDateTime, fromLocalInput } from '@/components/admin/Field';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
+import DateRangeFields from '@/components/admin/DateRangeFields';
+import ImageField from '@/components/admin/ImageField';
+import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -16,13 +20,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-const EMPTY = { name: '', dates: '', type: '', tag: '', surface: '', month: '', image_url: '', picks_close_at: '', draw_size: '64' };
+const EMPTY = {
+  name: '', start_date: '', end_date: '', type: '', tag: '', surface: '', image_url: '', description: '', picks_close_at: '', draw_size: '64',
+};
 
 function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const router = useRouter();
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
 
   const create = async () => {
     setSaving(true);
@@ -31,12 +37,13 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
         method: 'POST',
         body: {
           name: form.name.trim(),
-          dates: form.dates || null,
-          type: form.type || null,
+          start_date: form.start_date || null,
+          end_date: form.end_date || null,
+          type: form.type.trim() || null,
           tag: form.tag || null,
-          surface: form.surface || null,
-          month: form.month || null,
-          image_url: form.image_url || null,
+          surface: form.surface.trim() || null,
+          image_url: form.image_url.trim() || null,
+          description: form.description.trim() || null,
           picks_close_at: fromLocalInput(form.picks_close_at),
           draw_size: Number(form.draw_size),
         },
@@ -51,7 +58,7 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Новый турнир</DialogTitle>
           <DialogDescription>Сетка создастся пустой, игроков добавишь на следующем шаге.</DialogDescription>
@@ -60,6 +67,10 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           <div className="sm:col-span-2">
             <Field label="Название"><Input autoFocus value={form.name} onChange={set('name')} placeholder="Australian Open" /></Field>
           </div>
+          <div className="sm:col-span-2">
+            <Field label="Тег"><TagPicker value={form.tag} onChange={(v) => setForm({ ...form, tag: v })} /></Field>
+          </div>
+          <DateRangeFields start={form.start_date} end={form.end_date} onChange={(a, b) => setForm({ ...form, start_date: a, end_date: b })} />
           <Field label="Размер сетки">
             <Select value={form.draw_size} onValueChange={(v) => setForm({ ...form, draw_size: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -69,12 +80,16 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
             </Select>
           </Field>
           <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at} onChange={set('picks_close_at')} /></Field>
-          <Field label="Даты"><Input value={form.dates} onChange={set('dates')} placeholder="12–26 января" /></Field>
-          <Field label="Месяц"><Input value={form.month} onChange={set('month')} placeholder="Январь" /></Field>
           <Field label="Категория"><Input value={form.type} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
-          <Field label="Тег"><Input value={form.tag} onChange={set('tag')} placeholder="ATP / WTA / ТБШ" /></Field>
           <Field label="Покрытие"><Input value={form.surface} onChange={set('surface')} placeholder="Хард" /></Field>
-          <Field label="Картинка (ссылка)"><Input value={form.image_url} onChange={set('image_url')} placeholder="https://…" /></Field>
+          <div className="sm:col-span-2">
+            <Field label="Картинка"><ImageField value={form.image_url} onChange={(v) => setForm({ ...form, image_url: v })} /></Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Описание" hint="Показывается игрокам на странице турнира">
+              <Textarea rows={3} value={form.description} onChange={set('description')} placeholder="Первый турнир Большого шлема в сезоне…" />
+            </Field>
+          </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Отмена</Button>
@@ -85,8 +100,43 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   );
 }
 
-export default function TournamentsPage() {
+function TournamentTable({ items, legacy }: { items: Tournament[]; legacy: boolean }) {
   const router = useRouter();
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="w-14">ID</TableHead>
+          <TableHead>Название</TableHead>
+          <TableHead>Даты</TableHead>
+          <TableHead>Тег</TableHead>
+          {!legacy && <TableHead>Сетка</TableHead>}
+          {!legacy && <TableHead>Прогнозы до</TableHead>}
+          <TableHead>Статус</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((t) => (
+          <TableRow key={t.id} className="cursor-pointer" onClick={() => router.push(`/admin/tournaments/${t.id}`)}>
+            <TableCell className="text-muted-foreground">{t.id}</TableCell>
+            <TableCell className="font-medium">{t.name}</TableCell>
+            <TableCell className="whitespace-nowrap text-muted-foreground">{t.dates || '—'}</TableCell>
+            <TableCell><TagBadge tag={t.tag} /></TableCell>
+            {!legacy && <TableCell className="text-muted-foreground">{t.draw_size || '—'}</TableCell>}
+            {!legacy && <TableCell className="text-muted-foreground">{formatDateTime(t.picks_close_at)}</TableCell>}
+            <TableCell><StatusBadge t={t} /></TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function Count({ n }: { n: number | null }) {
+  return n === null ? <span className="inline-block h-3 w-5 animate-pulse rounded bg-muted-foreground/20" /> : <span className="text-muted-foreground">{n}</span>;
+}
+
+export default function TournamentsPage() {
   const [items, setItems] = useState<Tournament[] | null>(null);
   const [tab, setTab] = useState<'v2' | 'legacy'>('v2');
   const [creating, setCreating] = useState(false);
@@ -96,59 +146,61 @@ export default function TournamentsPage() {
   }, []);
   useEffect(load, [load]);
 
-  const visible = (items || []).filter((t) => t.bracket_mode === tab);
-  const counts = { v2: (items || []).filter((t) => t.bracket_mode === 'v2').length, legacy: (items || []).filter((t) => t.bracket_mode === 'legacy').length };
+  const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
+  const archive = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'legacy'), [items]);
+  const archiveByYear = useMemo(() => {
+    const groups = new Map<string, Tournament[]>();
+    for (const t of archive) {
+      const k = t.year ? String(t.year) : 'Без года';
+      groups.set(k, [...(groups.get(k) || []), t]);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) => (a === 'Без года' ? 1 : b === 'Без года' ? -1 : Number(b) - Number(a)));
+  }, [archive]);
 
   return (
     <>
-      <PageHeader title="Турниры" description="Турниры сезона ведутся здесь. Старые остаются в архиве из Google-таблицы.">
+      <PageHeader title="Турниры" description="Турниры сезона ведутся здесь. Прошлые сезоны лежат в архиве.">
         <Button onClick={() => setCreating(true)}><Plus /> Новый турнир</Button>
       </PageHeader>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as 'v2' | 'legacy')} className="mb-4">
         <TabsList>
-          <TabsTrigger value="v2">Сезон <span className="text-muted-foreground">{counts.v2}</span></TabsTrigger>
-          <TabsTrigger value="legacy">Архив <span className="text-muted-foreground">{counts.legacy}</span></TabsTrigger>
+          <TabsTrigger value="v2" className="gap-1.5">Сезон <Count n={items ? season.length : null} /></TabsTrigger>
+          <TabsTrigger value="legacy" className="gap-1.5">Архив <Count n={items ? archive.length : null} /></TabsTrigger>
         </TabsList>
       </Tabs>
 
-      <Card>
-        {items === null ? (
-          <p className="p-6 text-sm text-muted-foreground">Загрузка…</p>
-        ) : visible.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 p-12 text-center">
-            <p className="text-muted-foreground">Турниров сезона пока нет</p>
-            <Button variant="outline" onClick={() => setCreating(true)}><Plus /> Создать первый</Button>
+      {items === null ? (
+        <Card>
+          <div className="grid gap-3 p-6">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-6 animate-pulse rounded bg-muted" />)}
           </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="w-14">ID</TableHead>
-                <TableHead>Название</TableHead>
-                <TableHead>Даты</TableHead>
-                <TableHead>Тег</TableHead>
-                <TableHead>Сетка</TableHead>
-                <TableHead>Прогнозы до</TableHead>
-                <TableHead>Статус</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((t) => (
-                <TableRow key={t.id} className="cursor-pointer" onClick={() => router.push(`/admin/tournaments/${t.id}`)}>
-                  <TableCell className="text-muted-foreground">{t.id}</TableCell>
-                  <TableCell className="font-medium">{t.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{t.dates || '—'}</TableCell>
-                  <TableCell className="text-muted-foreground">{t.tag || '—'}</TableCell>
-                  <TableCell className="text-muted-foreground">{t.draw_size || '—'}</TableCell>
-                  <TableCell className="text-muted-foreground">{formatDateTime(t.picks_close_at)}</TableCell>
-                  <TableCell><StatusBadge t={t} /></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+        </Card>
+      ) : tab === 'v2' ? (
+        <Card>
+          {season.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 p-12 text-center">
+              <p className="text-muted-foreground">Турниров сезона пока нет</p>
+              <Button variant="outline" onClick={() => setCreating(true)}><Plus /> Создать первый</Button>
+            </div>
+          ) : (
+            <TournamentTable items={season} legacy={false} />
+          )}
+        </Card>
+      ) : archive.length === 0 ? (
+        <Card><p className="p-6 text-sm text-muted-foreground">Архив пуст</p></Card>
+      ) : (
+        <div className="grid gap-6">
+          {archiveByYear.map(([year, list]) => (
+            <section key={year}>
+              <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold">
+                {year} <span className="text-sm font-normal text-muted-foreground">{list.length}</span>
+              </h2>
+              <Card><TournamentTable items={list} legacy /></Card>
+            </section>
+          ))}
+        </div>
+      )}
 
       <CreateDialog open={creating} onOpenChange={setCreating} />
     </>

@@ -8,7 +8,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from database.db import init_db, engine
 
 # Импорты Роутеров
-from routers import auth, tournaments, picks, users, leaderboard, daily, finals, admin
+from routers import auth, tournaments, picks, users, leaderboard, daily, finals, admin, images
 
 # Импорты Сервисов Синхронизации
 # 1. Читают из Гугл Таблицы в БД (Bracket + Daily)
@@ -87,6 +87,7 @@ app.include_router(leaderboard.router, prefix="/leaderboard", tags=["leaderboard
 app.include_router(daily.router, prefix="/daily", tags=["daily"])
 app.include_router(finals.router, prefix="/finals", tags=["finals"])
 app.include_router(admin.router, prefix="/admin", tags=["admin"])
+app.include_router(images.router, prefix="/images", tags=["images"])
 
 # === ПЛАНИРОВЩИК (SCHEDULER) ===
 # На Render планировщик работал внутри API. В Coolify он запускается отдельным

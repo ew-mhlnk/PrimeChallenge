@@ -1,7 +1,8 @@
 """API админки: турниры, сетка v2, игроки, журнал. Всё можно вести руками, без Google Sheet."""
 from __future__ import annotations
 
-from datetime import datetime
+import base64
+from datetime import date, datetime
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,11 +16,14 @@ from database.models import (
     BracketMatch,
     BracketPick,
     Player,
+    Image,
     Tournament,
     TournamentStatus,
+    TrueDraw,
     User,
 )
 from services import bracket_v2
+from services.tournament_meta import format_dates, month_label, tournament_year
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
 
 router = APIRouter()
@@ -35,7 +39,7 @@ def _audit(db: Session, admin_id: int, action: str, entity: str, entity_id: Any,
 
 
 def _jsonable(v):
-    if isinstance(v, datetime):
+    if isinstance(v, (datetime, date)):
         return v.isoformat()
     if isinstance(v, TournamentStatus):
         return v.value
@@ -48,7 +52,8 @@ def _snapshot(obj, fields) -> dict:
 
 PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url")
 TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "month",
-                     "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion")
+                     "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion",
+                     "start_date", "end_date")
 MATCH_FIELDS = ("player1_id", "player2_id", "seed1", "seed2", "winner_id", "score", "status",
                 "scheduled_at", "locked")
 
@@ -62,8 +67,16 @@ def _player_out(p: Optional[Player]) -> Optional[dict]:
 
 def _tournament_out(t: Tournament) -> dict:
     out = {"id": t.id, **_snapshot(t, TOURNAMENT_FIELDS)}
-    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size})
+    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size,
+                "year": tournament_year(t.start_date, t.start, t.dates)})
     return out
+
+
+def _apply_dates(t: Tournament) -> None:
+    """dates и month для мини-аппа считаются из start_date/end_date."""
+    if t.start_date:
+        t.dates = format_dates(t.start_date, t.end_date)
+        t.month = month_label(t.start_date)
 
 
 def _get_tournament(db: Session, tid: int) -> Tournament:
@@ -239,6 +252,8 @@ class TournamentIn(BaseModel):
     picks_close_at: Optional[datetime] = None
     external_key: Optional[str] = None
     defending_champion: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
     draw_size: Optional[int] = None
 
 
@@ -255,6 +270,8 @@ class TournamentPatch(BaseModel):
     picks_close_at: Optional[datetime] = None
     external_key: Optional[str] = None
     defending_champion: Optional[str] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
 
 
 @router.get("/tournaments")
@@ -272,6 +289,7 @@ def create_tournament(body: TournamentIn, admin_id: int = Depends(require_admin)
     # id задаём сами: старые турниры из таблицы заносились с явными id, sequence мог отстать.
     next_id = (db.query(func.max(Tournament.id)).scalar() or 0) + 1
     t = Tournament(id=next_id, status=TournamentStatus.PLANNED, bracket_mode="v2", **data)
+    _apply_dates(t)
     db.add(t)
     db.flush()
     if draw_size:
@@ -293,6 +311,7 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
     before = _tournament_out(t)
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(t, k, v)
+    _apply_dates(t)
     _audit(db, admin_id, "update", "tournament", tid, before, _tournament_out(t))
     db.commit()
     return _tournament_out(t)
@@ -412,6 +431,55 @@ def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(requir
     _audit(db, admin_id, "result", "match", mid, before, _snapshot(m, MATCH_FIELDS))
     db.commit()
     return _draw_out(db, db.get(Tournament, m.tournament_id))
+
+
+LEGACY_ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
+
+
+@router.get("/tournaments/{tid}/legacy-draw")
+def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Сетка архивного турнира (таблица true_draw), только для просмотра."""
+    _get_tournament(db, tid)
+    rows = db.query(TrueDraw).filter(TrueDraw.tournament_id == tid).all()
+    by_round: dict[str, list] = {}
+    for r in rows:
+        by_round.setdefault((r.round or "").strip(), []).append(r)
+    rounds = []
+    for label in LEGACY_ROUNDS:
+        items = sorted(by_round.get(label, []), key=lambda r: r.match_number or 0)
+        if not items:
+            continue
+        rounds.append({"label": label, "matches": [{
+            "position": r.match_number,
+            "player1": r.player1, "player2": r.player2, "winner": r.winner,
+            "score": " ".join(s for s in (r.set1, r.set2, r.set3, r.set4, r.set5) if s and s.strip()),
+        } for r in items]})
+    champion = next((r.player1 or r.winner for r in by_round.get("Champion", [])), None)
+    return {"rounds": rounds, "champion": champion}
+
+
+class ImageUpload(BaseModel):
+    content_type: str = Field(pattern="^image/(png|jpeg|webp|gif|svg\\+xml)$")
+    data_base64: str
+
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+
+@router.post("/images", status_code=201)
+def upload_image(body: ImageUpload, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        raw = base64.b64decode(body.data_base64, validate=True)
+    except Exception:
+        raise HTTPException(400, "Bad image data")
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Картинка больше 5 МБ")
+    img = Image(content_type=body.content_type, data=raw)
+    db.add(img)
+    db.flush()
+    _audit(db, admin_id, "create", "image", img.id, after={"bytes": len(raw), "content_type": body.content_type})
+    db.commit()
+    return {"id": img.id, "path": f"/images/{img.id}"}
 
 
 # ---------- users / audit ----------

@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { Draw, DrawMatch, Player } from './api';
+import { Draw, DrawMatch, LegacyDraw, Player, Tournament } from './api';
 
 const SLOT = 76; // высота слота первого показанного круга, px
 
@@ -23,7 +23,35 @@ function parseScore(score: string | null): [string, string][] | null {
   return out;
 }
 
-function MatchBox({ m, warn, onClick }: { m: DrawMatch; warn: boolean; onClick: () => void }) {
+/** Архивная сетка (имена строками) в формате обычной сетки, чтобы показать её тем же видом. */
+export function legacyToDraw(ld: LegacyDraw, t: Tournament): Draw {
+  const ids = new Map<string, number>();
+  const player = (name: string | null): Player | null => {
+    const n = (name || '').trim();
+    if (!n || n.toLowerCase() === 'bye') return null;
+    if (!ids.has(n)) ids.set(n, ids.size + 1);
+    return { id: ids.get(n)!, external_key: null, name_en: n, name_ru: null, country: null, photo_url: null };
+  };
+  let mid = 0;
+  const rounds = ld.rounds.map((r, ri) => ({
+    round_no: ri + 1,
+    label: r.label,
+    matches: r.matches.map((m) => {
+      const p1 = player(m.player1);
+      const p2 = player(m.player2);
+      const w = player(m.winner);
+      return {
+        id: ++mid, position: m.position, player1: p1, seed1: null, player2: p2, seed2: null,
+        winner_id: w ? w.id : null, score: m.score || null,
+        status: (w ? 'finished' : 'scheduled') as DrawMatch['status'],
+        scheduled_at: null, locked: false, source: 'sheet',
+      };
+    }),
+  }));
+  return { tournament: t, rounds, champion: player(ld.champion), issues: [] };
+}
+
+function MatchBox({ m, warn, onClick }: { m: DrawMatch; warn: boolean; onClick?: () => void }) {
   const sets = parseScore(m.score);
   const row = (side: 0 | 1) => {
     const p = side === 0 ? m.player1 : m.player2;
@@ -54,8 +82,10 @@ function MatchBox({ m, warn, onClick }: { m: DrawMatch; warn: boolean; onClick: 
   return (
     <button
       onClick={onClick}
+      disabled={!onClick}
       className={cn(
-        'relative w-full overflow-hidden rounded-md border bg-card text-left shadow-sm transition-colors hover:border-foreground/40',
+        'relative w-full overflow-hidden rounded-md border bg-card text-left shadow-sm transition-colors',
+        onClick ? 'hover:border-foreground/40' : 'cursor-default',
         warn && 'border-warning/70',
       )}
     >
@@ -75,7 +105,7 @@ export default function BracketView({
   draw: Draw;
   fromRound: number;
   warnIds: Set<number>;
-  onSelect: (m: DrawMatch) => void;
+  onSelect?: (m: DrawMatch) => void;
 }) {
   const rounds = draw.rounds.filter((r) => r.round_no >= fromRound);
   return (
@@ -97,7 +127,7 @@ export default function BracketView({
                       <span className={cn('absolute right-0 border-r', i % 2 === 0 ? 'top-1/2 bottom-0' : 'top-0 bottom-1/2')} />
                     </>
                   )}
-                  <MatchBox m={m} warn={warnIds.has(m.id)} onClick={() => onSelect(m)} />
+                  <MatchBox m={m} warn={warnIds.has(m.id)} onClick={onSelect ? () => onSelect(m) : undefined} />
                 </div>
               ))}
             </div>

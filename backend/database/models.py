@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, Boolean, BigInteger, JSON, Text, Index
+from sqlalchemy import Column, Integer, String, Enum, ForeignKey, DateTime, Boolean, BigInteger, JSON, Text, Index, Date, LargeBinary
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from sqlalchemy.schema import UniqueConstraint
@@ -35,6 +35,8 @@ class Tournament(Base):
     draw_size = Column(Integer, nullable=True)  # 16/32/64/128
     picks_close_at = Column(DateTime(timezone=True), nullable=True)
     external_key = Column(String, nullable=True)  # ID турнира у источника данных (если будет)
+    start_date = Column(Date, nullable=True)  # из них автоматически считаются dates и month
+    end_date = Column(Date, nullable=True)
 
     true_draws = relationship("TrueDraw", back_populates="tournament")
     user_picks = relationship("UserPick", back_populates="tournament")
@@ -251,3 +253,12 @@ class AdminAuditLog(Base):
     before = Column(JSON, nullable=True)
     after = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class Image(Base):
+    """Картинки, загруженные из админки (обложки турниров). Отдаются по /images/{id}."""
+    __tablename__ = "images"
+    id = Column(Integer, primary_key=True)
+    content_type = Column(String, nullable=False)
+    data = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
