@@ -71,3 +71,12 @@ export function useCached<T>(path: string | null) {
 
   return { data, setData: set, reload, refreshing };
 }
+
+export function dropCache(path: string) {
+  memory.delete(path);
+  try {
+    sessionStorage.removeItem(KEY(path));
+  } catch {
+    /* пусто */
+  }
+}
