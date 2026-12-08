@@ -303,7 +303,7 @@ def _sync_tournaments_logic(engine: Engine) -> None:
                         surface=EXCLUDED.surface, defending_champion=EXCLUDED.defending_champion,
                         description=EXCLUDED.description, matches_count=EXCLUDED.matches_count,
                         month=EXCLUDED.month, image_url=EXCLUDED.image_url
-                        WHERE tournaments.bracket_mode = 'legacy'
+                        WHERE tournaments.bracket_mode = 'legacy' AND NOT tournaments.card_locked
                     """), {
                         "id": tid, "name": name, "dates": dates, "status": status, 
                         "sheet": sheet_name, "sr": s_round, "type": t_type, 

@@ -36,9 +36,10 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
   }, [t]);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
 
+  const legacy = t.bracket_mode === 'legacy';
   const save = async () => {
     try {
-      const body: Record<string, unknown> = { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
+      const body: Record<string, unknown> = legacy ? {} : { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
       TEXT_FIELDS.forEach((k) => (body[k] = form[k]?.trim() || null));
       onSaved(await api<Tournament>(`/tournaments/${t.id}`, { method: 'PATCH', body }));
       toast.success('Сохранено');
@@ -49,6 +50,20 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {legacy ? (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Архивный турнир</CardTitle>
+          <CardDescription>
+            Здесь правится только карточка: название, даты, картинка, описание. Сетка, прогнозы и очки участников остаются как были.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2 text-sm text-muted-foreground">
+          <p>Категорию и тег можно поправить, только если очки за круг не меняются (например, ATP → WTA можно, ATP 250 → ТБШ нельзя).</p>
+          <p>После сохранения таблица больше не перезаписывает карточку этого турнира.</p>
+        </CardContent>
+      </Card>
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Статус и прогнозы</CardTitle>
@@ -66,6 +81,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
           <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
         </CardContent>
       </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Карточка турнира</CardTitle>
@@ -198,6 +214,12 @@ export default function TournamentPage() {
       />
 
       {legacy ? (
+        <Tabs defaultValue="draw">
+          <TabsList>
+            <TabsTrigger value="draw">Сетка</TabsTrigger>
+            <TabsTrigger value="settings">Настройки</TabsTrigger>
+          </TabsList>
+          <TabsContent value="draw">
         <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
           {(!legacyDraw || legacyDraw.rounds.length === 0) && finals.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -238,6 +260,14 @@ export default function TournamentPage() {
             </>
           )}
         </div>
+          </TabsContent>
+          <TabsContent value="settings">
+            <div className="grid gap-6">
+              <SettingsForm t={t} onSaved={setT} />
+              <DeleteTournament t={t} />
+            </div>
+          </TabsContent>
+        </Tabs>
       ) : (
         <Tabs defaultValue="draw">
           <TabsList>
@@ -317,7 +347,6 @@ export default function TournamentPage() {
           </TabsContent>
         </Tabs>
       )}
-      {legacy && <div className="mt-6"><DeleteTournament t={t} /></div>}
 
       <MatchSheet
         match={selected?.match || null}
