@@ -33,6 +33,14 @@ export type Tournament = {
   defending_champion: string | null;
   bracket_mode: 'legacy' | 'v2';
   draw_size: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  year: number | null;
+};
+
+export type LegacyDraw = {
+  rounds: { label: string; matches: { position: number; player1: string | null; player2: string | null; winner: string | null; score: string }[] }[];
+  champion: string | null;
 };
 
 export type DrawMatch = {
@@ -147,3 +155,32 @@ export const ISSUE_LABELS: Record<string, string> = {
   finished_without_winner: 'Матч завершён без победителя',
   player_without_ru_name: 'Игрок без русского имени',
 };
+
+/** Загружает картинку на бэкенд и возвращает её постоянную ссылку. */
+export async function uploadImage(file: File): Promise<string> {
+  if (file.size > 5 * 1024 * 1024) throw new Error('Картинка больше 5 МБ');
+  const data_base64 = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    r.readAsDataURL(file);
+  });
+  const res = await api<{ id: number; path: string }>('/images', { method: 'POST', body: { content_type: file.type, data_base64 } });
+  return `${window.location.origin}/api${res.path}`;
+}
+
+const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+/** То же, что считает бэкенд: "12–26 января" и "Январь" из дат вида YYYY-MM-DD. */
+export function previewDates(start: string, end: string): { dates: string; month: string } | null {
+  if (!start) return null;
+  const [, sm, sd] = start.split('-').map(Number);
+  const month = MONTHS_NOM[sm - 1];
+  if (!end || end === start) return { dates: `${sd} ${MONTHS_GEN[sm - 1]}`, month };
+  const [, em, ed] = end.split('-').map(Number);
+  const dates = sm === em ? `${sd}–${ed} ${MONTHS_GEN[sm - 1]}` : `${sd} ${MONTHS_GEN[sm - 1]} – ${ed} ${MONTHS_GEN[em - 1]}`;
+  return { dates, month };
+}
+
+export const TAGS = ['ATP', 'WTA', 'ТБШ'] as const;

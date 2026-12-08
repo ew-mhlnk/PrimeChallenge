@@ -5,8 +5,11 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, Draw, DrawMatch, ISSUE_LABELS, STATUS_LABELS, Tournament } from '@/components/admin/api';
-import BracketView from '@/components/admin/BracketView';
+import { api, Draw, DrawMatch, ISSUE_LABELS, LegacyDraw, STATUS_LABELS, Tournament } from '@/components/admin/api';
+import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
+import DateRangeFields from '@/components/admin/DateRangeFields';
+import ImageField from '@/components/admin/ImageField';
+import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
 import MatchSheet from '@/components/admin/MatchSheet';
 import PageHeader from '@/components/admin/PageHeader';
@@ -18,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-const TEXT_FIELDS = ['name', 'dates', 'type', 'tag', 'surface', 'month', 'image_url', 'description', 'defending_champion'] as const;
+const TEXT_FIELDS = ['name', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date'] as const;
 
 function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) => void }) {
   const [form, setForm] = useState<Record<string, string>>({});
@@ -68,14 +71,18 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><Field label="Название"><Input value={form.name || ''} onChange={set('name')} /></Field></div>
-          <Field label="Даты"><Input value={form.dates || ''} onChange={set('dates')} /></Field>
-          <Field label="Месяц"><Input value={form.month || ''} onChange={set('month')} /></Field>
-          <Field label="Категория"><Input value={form.type || ''} onChange={set('type')} /></Field>
-          <Field label="Тег"><Input value={form.tag || ''} onChange={set('tag')} /></Field>
-          <Field label="Покрытие"><Input value={form.surface || ''} onChange={set('surface')} /></Field>
-          <Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={set('defending_champion')} /></Field>
-          <div className="sm:col-span-2"><Field label="Картинка (ссылка)"><Input value={form.image_url || ''} onChange={set('image_url')} /></Field></div>
-          <div className="sm:col-span-2"><Field label="Описание"><Textarea rows={3} value={form.description || ''} onChange={set('description')} /></Field></div>
+          <DateRangeFields
+            start={form.start_date || ''}
+            end={form.end_date || ''}
+            onChange={(a, b) => setForm({ ...form, start_date: a, end_date: b })}
+            fallback={{ dates: t.dates, month: t.month }}
+          />
+          <div className="sm:col-span-2"><Field label="Тег"><TagPicker value={form.tag || ''} onChange={(v) => setForm({ ...form, tag: v })} /></Field></div>
+          <Field label="Категория"><Input value={form.type || ''} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
+          <Field label="Покрытие"><Input value={form.surface || ''} onChange={set('surface')} placeholder="Хард" /></Field>
+          <div className="sm:col-span-2"><Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={set('defending_champion')} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Картинка"><ImageField value={form.image_url || ''} onChange={(v) => setForm({ ...form, image_url: v })} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Описание" hint="Показывается игрокам на странице турнира"><Textarea rows={4} value={form.description || ''} onChange={set('description')} /></Field></div>
         </CardContent>
       </Card>
       <div className="lg:col-span-2 flex justify-end">
@@ -94,13 +101,16 @@ export default function TournamentPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [newSize, setNewSize] = useState('64');
   const [onlyIssues, setOnlyIssues] = useState(false);
+  const [legacyDraw, setLegacyDraw] = useState<Draw | null>(null);
 
   const load = useCallback(async () => {
     try {
       const list = await api<Tournament[]>('/tournaments');
       const found = list.find((x) => String(x.id) === id) || null;
       setT(found);
-      if (found?.draw_size) setDraw(await api<Draw>(`/tournaments/${id}/draw`));
+      if (found?.bracket_mode === 'legacy') {
+        setLegacyDraw(legacyToDraw(await api<LegacyDraw>(`/tournaments/${id}/legacy-draw`), found));
+      } else if (found?.draw_size) setDraw(await api<Draw>(`/tournaments/${id}/draw`));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -152,11 +162,37 @@ export default function TournamentPage() {
       </Link>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-3">{t.name} <StatusBadge t={t} /></span>}
-        description={[t.dates, t.tag, t.draw_size && `сетка ${t.draw_size}`].filter(Boolean).join(' · ')}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {t.tag && <TagBadge tag={t.tag} />}
+            {[t.dates, t.year, t.draw_size && `сетка ${t.draw_size}`].filter(Boolean).join(' · ')}
+          </span>
+        }
       />
 
       {legacy ? (
-        <Card><CardContent className="p-6 text-sm text-muted-foreground">Этот турнир из Google-таблицы. Он хранится в архиве и правится там, как раньше.</CardContent></Card>
+        <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
+          {!legacyDraw || legacyDraw.rounds.length === 0 ? (
+            <Card><CardContent className="p-6 text-sm text-muted-foreground">У этого архивного турнира нет сохранённой сетки.</CardContent></Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm text-muted-foreground">Показать с круга:</span>
+                <Tabs value={String(fromRound)} onValueChange={(v) => setFromRound(Number(v))}>
+                  <TabsList>
+                    {legacyDraw.rounds.map((r) => (
+                      <TabsTrigger key={r.round_no} value={String(r.round_no)}>{r.label}</TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+                <span className="ml-auto text-xs text-muted-foreground">Архив прошлого сезона, только просмотр</span>
+              </div>
+              <Card className="p-4">
+                <BracketView draw={legacyDraw} fromRound={fromRound} warnIds={new Set()} />
+              </Card>
+            </>
+          )}
+        </div>
       ) : (
         <Tabs defaultValue="draw">
           <TabsList>
