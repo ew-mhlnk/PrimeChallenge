@@ -14,6 +14,7 @@ import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
 import { readCache, writeCache } from '@/components/admin/useCached';
 import MatchSheet from '@/components/admin/MatchSheet';
+import LegacyMatchSheet, { LegacySel } from '@/components/admin/LegacyMatchSheet';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -123,6 +124,8 @@ export default function TournamentPage() {
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [legacyDraw, setLegacyDraw] = useState<Draw | null>(null);
   const [finals, setFinals] = useState<NonNullable<LegacyDraw['finals']>>([]);
+  const [rawLegacy, setRawLegacy] = useState<LegacyDraw | null>(null);
+  const [legacySel, setLegacySel] = useState<LegacySel | null>(null);
 
   const load = useCallback(async () => {
     // Сначала показываем то, что уже открывали (без крутилки), потом подтягиваем свежее.
@@ -134,6 +137,7 @@ export default function TournamentPage() {
       const cl = readCache<LegacyDraw>(`/tournaments/${id}/legacy-draw`);
       if (cl && cachedT.bracket_mode === 'legacy') {
         setLegacyDraw(legacyToDraw(cl, cachedT));
+        setRawLegacy(cl);
         setFinals(cl.finals || []);
       }
       setLoaded(true);
@@ -152,6 +156,7 @@ export default function TournamentPage() {
       if (found?.bracket_mode === 'legacy') {
         const ld = await get<LegacyDraw>(`/tournaments/${id}/legacy-draw`);
         setLegacyDraw(legacyToDraw(ld, found));
+        setRawLegacy(ld);
         setFinals(ld.finals || []);
       } else if (found?.draw_size) setDraw(await get<Draw>(`/tournaments/${id}/draw`));
     } catch (e) {
@@ -252,10 +257,34 @@ export default function TournamentPage() {
                     ))}
                   </TabsList>
                 </Tabs>
-                <span className="ml-auto text-xs text-muted-foreground">Архив прошлого сезона, только просмотр</span>
+                <span className="ml-auto text-xs text-muted-foreground">Нажми на матч, чтобы поправить игроков, победителя или счёт</span>
               </div>
+              {t.draw_locked && (
+                <div className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm text-muted-foreground">
+                  Сетка поправлена в админке, таблица её больше не перезаписывает.
+                  <Button variant="ghost" size="sm" onClick={async () => {
+                    try {
+                      setT(await api<Tournament>(`/tournaments/${t.id}/legacy-draw/unlock`, { method: 'POST' }));
+                      toast.success('Сетка снова берётся из таблицы');
+                    } catch (e) { toast.error((e as Error).message); }
+                  }}>Снова брать из таблицы</Button>
+                </div>
+              )}
               <Card className="p-4">
-                <BracketView draw={legacyDraw} fromRound={fromRound} warnIds={new Set()} />
+                <BracketView
+                  draw={legacyDraw}
+                  fromRound={fromRound}
+                  warnIds={new Set(legacyDraw.rounds.flatMap((r) => r.matches.filter((m) => m.player1 && m.player2 && !m.winner_id).map((m) => m.id)))}
+                  onSelect={(m) => {
+                    const ri = legacyDraw.rounds.findIndex((r) => r.matches.some((x) => x.id === m.id));
+                    const raw = rawLegacy?.rounds[ri]?.matches.find((x) => x.position === m.position);
+                    if (!raw || ri < 0) return;
+                    setLegacySel({
+                      round: rawLegacy!.rounds[ri].label, position: raw.position, player1: raw.player1 || '',
+                      player2: raw.player2 || '', winner: raw.winner || '', score: raw.score || '',
+                    });
+                  }}
+                />
               </Card>
             </>
           )}
@@ -348,6 +377,17 @@ export default function TournamentPage() {
         </Tabs>
       )}
 
+      <LegacyMatchSheet
+        tid={t.id}
+        sel={legacySel}
+        onClose={() => setLegacySel(null)}
+        onSaved={(d) => {
+          writeCache(`/tournaments/${t.id}/legacy-draw`, d);
+          setRawLegacy(d);
+          setLegacyDraw(legacyToDraw(d, t));
+          setT({ ...t, draw_locked: true });
+        }}
+      />
       <MatchSheet
         match={selected?.match || null}
         roundLabel={selected?.label || ''}

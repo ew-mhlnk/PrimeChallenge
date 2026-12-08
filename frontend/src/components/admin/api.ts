@@ -34,6 +34,7 @@ export type Tournament = {
   external_key: string | null;
   defending_champion: string | null;
   bracket_mode: 'legacy' | 'v2';
+  draw_locked?: boolean;
   draw_size: number | null;
   start_date: string | null;
   end_date: string | null;

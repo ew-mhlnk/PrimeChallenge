@@ -1,25 +1,31 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Check, SearchCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { api } from './api';
+import { readCache, writeCache } from './useCached';
 
 type Issue = { issue: string; label: string; round: string | null; match: number | null; player1?: string | null; player2?: string | null; winner?: string | null };
 type Gap = { id: number; name: string; dates: string | null; issues: Issue[] };
 
+const CACHE = '/ui/legacy-gaps';
+
 // Где в архивных сетках не хватает победителей, игроков или чемпиона.
 export default function LegacyGaps() {
   const [busy, setBusy] = useState(false);
+  // результат проверки живёт в кэше вкладки: после «назад» из турнира список на месте
   const [gaps, setGaps] = useState<Gap[] | null>(null);
 
-  const run = async () => {
-    setBusy(true);
+  const run = async (quiet = false) => {
+    if (!quiet) setBusy(true);
     try {
-      setGaps(await api<Gap[]>('/tournaments/legacy/gaps'));
+      const g = await api<Gap[]>('/tournaments/legacy/gaps');
+      writeCache(CACHE, g);
+      setGaps(g);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -27,10 +33,20 @@ export default function LegacyGaps() {
     }
   };
 
+  // вернулись после правки: тихо обновляем список
+  useEffect(() => {
+    const cached = readCache<Gap[]>(CACHE);
+    if (cached) {
+      setGaps(cached);
+      run(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" disabled={busy} onClick={run}><SearchCheck /> Найти пробелы в сетках</Button>
+        <Button variant="outline" disabled={busy} onClick={() => run()}><SearchCheck /> Найти пробелы в сетках</Button>
         <span className="text-sm text-muted-foreground">
           {gaps ? (gaps.length ? `Турниров с пробелами: ${gaps.length}` : '') : 'Матчи без победителя, пустые места, нет чемпиона'}
         </span>
