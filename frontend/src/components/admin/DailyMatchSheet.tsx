@@ -89,6 +89,20 @@ export default function DailyMatchSheet({
     }
   };
 
+  const release = async () => {
+    setBusy(true);
+    try {
+      const m = await api<DailyMatch>(`/daily/matches/${encodeURIComponent(match.id)}/release`, { method: 'POST' });
+      toast.success('Матч снова обновляется из API');
+      onSaved(m);
+      onClose();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const winnerBtn = (side: 1 | 2, s: Side) => (
     <button
       type="button"
@@ -117,6 +131,8 @@ export default function DailyMatchSheet({
           <SheetDescription>
             {[match.tournament, match.round].filter(Boolean).join(' · ')} · прогнозов: {match.picks}
             {match.source === 'sheet' && ' · пришёл из таблицы, после правки таблица его больше не меняет'}
+            {match.source === 'api' && ' · обновляется из API, после правки парсер его больше не меняет'}
+            {match.source === 'admin' && !match.id.startsWith('adm-') && ' · правится вручную, парсер его не трогает'}
           </SheetDescription>
         </SheetHeader>
 
@@ -158,6 +174,10 @@ export default function DailyMatchSheet({
           <Button variant="outline" disabled={busy} onClick={() => save()}>Сохранить матч</Button>
 
           <Separator />
+
+          {match.source === 'admin' && !match.id.startsWith('adm-') && (
+            <Button variant="outline" disabled={busy} onClick={release}>Вернуть парсеру</Button>
+          )}
 
           {confirmDelete ? (
             <div className="grid gap-2 rounded-md border border-destructive/50 p-3 text-sm">

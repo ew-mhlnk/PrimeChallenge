@@ -58,11 +58,35 @@ MATCH_FIELDS = ("player1_id", "player2_id", "seed1", "seed2", "winner_id", "scor
                 "scheduled_at", "locked")
 
 
-def _player_out(p: Optional[Player]) -> Optional[dict]:
+def _player_out(p: Optional[Player], aliases: Optional[list[str]] = None) -> Optional[dict]:
     if p is None:
         return None
-    return {"id": p.id, "external_key": p.external_key, "name_en": p.name_en, "name_ru": p.name_ru,
-            "country": p.country, "photo_url": p.photo_url, "tour": p.tour}
+    out = {"id": p.id, "external_key": p.external_key, "name_en": p.name_en, "name_ru": p.name_ru,
+           "country": p.country, "photo_url": p.photo_url, "tour": p.tour}
+    if aliases is not None:
+        out["aliases"] = aliases
+    return out
+
+
+def _aliases_map(db: Session, ids: list[int]) -> dict[int, list[str]]:
+    from database.models import PlayerAlias
+    out: dict[int, list[str]] = {i: [] for i in ids}
+    if ids:
+        for pid, alias in (db.query(PlayerAlias.player_id, PlayerAlias.alias)
+                           .filter(PlayerAlias.player_id.in_(ids)).order_by(PlayerAlias.alias)):
+            out[pid].append(alias)
+    return out
+
+
+def _sync_daily_names(db: Session, p: Player) -> None:
+    """Имя в матчах Daily хранится текстом: после правки игрока обновляем его там, где он записан по ID."""
+    from database.models import DailyMatch
+    from services.daily_admin import display_name
+    name = display_name(p)
+    db.query(DailyMatch).filter(DailyMatch.player1_id == p.id).update({DailyMatch.player1: name},
+                                                                      synchronize_session=False)
+    db.query(DailyMatch).filter(DailyMatch.player2_id == p.id).update({DailyMatch.player2: name},
+                                                                      synchronize_session=False)
 
 
 # Весь архив из Google-таблицы — это сезон 2026; у части турниров год в датах не записан.
@@ -153,6 +177,7 @@ class PlayerIn(BaseModel):
     photo_url: Optional[str] = None
     external_key: Optional[str] = None
     tour: Optional[str] = Field(default=None, pattern="^(ATP|WTA)$")
+    aliases: list[str] = []
 
 
 class PlayerPatch(BaseModel):
@@ -162,6 +187,8 @@ class PlayerPatch(BaseModel):
     photo_url: Optional[str] = None
     external_key: Optional[str] = None
     tour: Optional[str] = Field(default=None, pattern="^(ATP|WTA)$")
+    # другие написания имени ('J. Sinner'); список целиком заменяет старый
+    aliases: Optional[list[str]] = None
 
 
 def _season_player_ids(db: Session):
@@ -184,7 +211,9 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_phot
     query = db.query(Player)
     if q:
         like = f"%{q.strip()}%"
-        query = query.filter(or_(Player.name_en.ilike(like), Player.name_ru.ilike(like)))
+        from database.models import PlayerAlias
+        by_alias = db.query(PlayerAlias.player_id).filter(PlayerAlias.alias.ilike(like))
+        query = query.filter(or_(Player.name_en.ilike(like), Player.name_ru.ilike(like), Player.id.in_(by_alias)))
     if missing_ru:
         query = query.filter(or_(Player.name_ru.is_(None), Player.name_ru == ""))
     if missing_photo:
@@ -200,7 +229,8 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_phot
     order = {"name": Player.name_en, "name_ru": Player.name_ru.asc().nullslast(), "newest": Player.id.desc()}[sort]
     total = query.count()
     items = query.order_by(order).offset(offset).limit(limit).all()
-    return {"total": total, "items": [_player_out(p) for p in items]}
+    aliases = _aliases_map(db, [p.id for p in items])
+    return {"total": total, "items": [_player_out(p, aliases[p.id]) for p in items]}
 
 
 @router.get("/players/facets")
@@ -241,9 +271,14 @@ def guess_tour(admin_id: int = Depends(require_admin), db: Session = Depends(get
 def create_player(body: PlayerIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     if body.external_key and db.query(Player).filter_by(external_key=body.external_key).first():
         raise HTTPException(409, "Player with this external_key already exists")
-    p = Player(**{k: (v.strip() or None) if isinstance(v, str) else v for k, v in body.model_dump().items()})
+    data = body.model_dump()
+    aliases = data.pop("aliases")
+    p = Player(**{k: (v.strip() or None) if isinstance(v, str) else v for k, v in data.items()})
     db.add(p)
     db.flush()
+    from services.players_import import add_alias
+    for al in aliases:
+        add_alias(db, p, al)
     _audit(db, admin_id, "create", "player", p.id, after=_snapshot(p, PLAYER_FIELDS))
     db.commit()
     return _player_out(p)
@@ -255,12 +290,30 @@ def update_player(pid: int, body: PlayerPatch, admin_id: int = Depends(require_a
     p = db.get(Player, pid)
     if p is None:
         raise HTTPException(404, "Player not found")
-    before = _snapshot(p, PLAYER_FIELDS)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    from database.models import PlayerAlias
+    from services.players_import import add_alias, aliases_of
+    before = _snapshot(p, PLAYER_FIELDS) | {"aliases": aliases_of(db, pid)}
+    data = body.model_dump(exclude_unset=True)
+    new_aliases = data.pop("aliases", None)
+    for k, v in data.items():
         setattr(p, k, (v.strip() or None) if isinstance(v, str) else v)
-    _audit(db, admin_id, "update", "player", pid, before, _snapshot(p, PLAYER_FIELDS))
+    db.flush()
+    if new_aliases is not None:
+        db.query(PlayerAlias).filter(PlayerAlias.player_id == pid).delete(synchronize_session=False)
+        taken = []
+        for a in new_aliases:
+            if not add_alias(db, p, a) and db.query(PlayerAlias).filter(
+                    PlayerAlias.alias == " ".join(a.strip().lower().split()), PlayerAlias.player_id != pid).first():
+                taken.append(a)
+        if taken:
+            db.rollback()
+            raise HTTPException(409, f"Уже записано за другим игроком: {', '.join(taken)}")
+    if "name_ru" in data or "name_en" in data:
+        _sync_daily_names(db, p)
+    after = _snapshot(p, PLAYER_FIELDS) | {"aliases": aliases_of(db, pid)}
+    _audit(db, admin_id, "update", "player", pid, before, after)
     db.commit()
-    return _player_out(p)
+    return _player_out(p, after["aliases"])
 
 
 @router.post("/players/import-dictionary")
@@ -293,6 +346,13 @@ def merge_players(source_id: int, target_id: int, admin_id: int = Depends(requir
     from database.models import DailyMatch
     for col in (DailyMatch.player1_id, DailyMatch.player2_id):
         db.query(DailyMatch).filter(col == source_id).update({col: target_id}, synchronize_session=False)
+    # написания имени дубля теперь ведут на target: парсер больше не заведёт его заново
+    from database.models import PlayerAlias
+    from services.players_import import add_alias
+    src_names = [src.name_en, src.name_ru] + [a for (a,) in db.query(PlayerAlias.alias)
+                                               .filter(PlayerAlias.player_id == source_id)]
+    db.query(PlayerAlias).filter(PlayerAlias.player_id == source_id).delete(synchronize_session=False)
+    db.flush()
     for f in PLAYER_FIELDS:  # заполняем пустые поля target данными source
         if not getattr(dst, f) and getattr(src, f):
             value = getattr(src, f)
@@ -303,6 +363,11 @@ def merge_players(source_id: int, target_id: int, admin_id: int = Depends(requir
     _audit(db, admin_id, "merge", "player", target_id, before=_snapshot(src, PLAYER_FIELDS) | {"id": source_id},
            after=_snapshot(dst, PLAYER_FIELDS))
     db.delete(src)
+    db.flush()
+    for n in src_names:
+        if n:
+            add_alias(db, dst, n)
+    _sync_daily_names(db, dst)
     db.commit()
     return _player_out(dst)
 

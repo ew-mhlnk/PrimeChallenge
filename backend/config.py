@@ -15,9 +15,5 @@ TENNIS_API_KEY = os.getenv("TENNIS_API_KEY")
 
 if not TELEGRAM_BOT_TOKEN:
     raise RuntimeError("TELEGRAM_BOT_TOKEN is required")
-if not GOOGLE_SHEET_ID:
-    raise RuntimeError("GOOGLE_SHEET_ID is required")
-
-if not GOOGLE_CREDENTIALS:
-    # Выводим подсказку, что именно не найдено
-    raise RuntimeError("GOOGLE_CREDENTIALS (or GOOGLE_SHEETS_CREDENTIALS) is required in Environment Variables")
+# Google-таблица больше не обязательна: Daily может идти из API (DAILY_API_SYNC), турниры ведутся в админке.
+# Без этих переменных просто не работают старые синки из таблицы.

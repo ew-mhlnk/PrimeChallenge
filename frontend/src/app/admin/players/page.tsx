@@ -20,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-type Form = { name_en: string; name_ru: string; country: string; photo_url: string; external_key: string; tour: string };
+type Form = { name_en: string; name_ru: string; country: string; photo_url: string; external_key: string; tour: string; aliases: string };
 const toForm = (p?: Player | null): Form => ({
   name_en: p?.name_en || '',
   name_ru: p?.name_ru || '',
@@ -28,6 +28,7 @@ const toForm = (p?: Player | null): Form => ({
   photo_url: p?.photo_url || '',
   external_key: p?.external_key || '',
   tour: p?.tour || '',
+  aliases: (p?.aliases || []).join(', '),
 });
 
 function EditDialog({ player, open, onOpenChange, onSaved }: { player: Player | null; open: boolean; onOpenChange: (v: boolean) => void; onSaved: () => void }) {
@@ -37,7 +38,8 @@ function EditDialog({ player, open, onOpenChange, onSaved }: { player: Player | 
 
   const save = async () => {
     try {
-      const body = { ...form, external_key: form.external_key || null, tour: form.tour || null };
+      const aliases = form.aliases.split(',').map((a) => a.trim()).filter(Boolean);
+      const body = { ...form, external_key: form.external_key || null, tour: form.tour || null, aliases };
       if (player) await api(`/players/${player.id}`, { method: 'PATCH', body });
       else await api('/players', { method: 'POST', body });
       toast.success(player ? 'Сохранено' : 'Игрок добавлен');
@@ -60,6 +62,11 @@ function EditDialog({ player, open, onOpenChange, onSaved }: { player: Player | 
           <Field label="Имя (RU)"><Input value={form.name_ru} onChange={set('name_ru')} placeholder="Янник Синнер" /></Field>
           <Field label="Страна"><Input value={form.country} onChange={set('country')} placeholder="ITA" /></Field>
           <Field label="Внешний ID" hint="ID у источника данных, если есть"><Input value={form.external_key} onChange={set('external_key')} /></Field>
+          <div className="sm:col-span-2">
+            <Field label="Другие написания" hint="Через запятую: так имя может прийти из API или из старых данных, например J. Sinner">
+              <Input value={form.aliases} onChange={set('aliases')} placeholder="J. Sinner, Sinner J." />
+            </Field>
+          </div>
           <div className="sm:col-span-2"><Field label="Тур"><TourPicker value={form.tour} onChange={(v) => setForm({ ...form, tour: v })} /></Field></div>
           <div className="sm:col-span-2"><Field label="Фото"><ImageField value={form.photo_url} onChange={(v) => setForm({ ...form, photo_url: v })} /></Field></div>
         </div>
@@ -283,7 +290,7 @@ export default function PlayersPage() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Имя EN или RU" />
+              <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Имя EN, RU или другое написание" />
             </div>
             <Select value={tour} onValueChange={setTour}>
               <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>

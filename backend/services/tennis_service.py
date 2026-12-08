@@ -106,7 +106,7 @@ def format_set_score(val):
 
 def build_score(match):
     sets = []
-    scores_arr = match.get("scores", [])
+    scores_arr = match.get("scores") or []
     if scores_arr:
         for s in scores_arr:
             s1 = format_set_score(s.get("score_first"))
@@ -158,81 +158,85 @@ def fetch_live_data():
         logger.error(f"Live API Request failed: {e}")
         return []
 
+def normalize_match(m):
+    """Один матч из API -> словарь в нашем виде, или None, если матч нам не нужен
+    (квалификация, пары, челленджеры, командные турниры)."""
+    q_field = str(m.get("event_qualification", "")).lower()
+    if q_field in ["true", "1"]: return None
+    r_raw = str(m.get("tournament_round", "")).lower()
+    if "qual" in r_raw or "prelim" in r_raw: return None
+
+    t_raw_name = str(m.get("tournament_name", "")).lower()
+    e_type_raw = str(m.get("event_type_type", "")).lower()
+    if any(ex in t_raw_name for ex in EXCLUDED_TOURNAMENTS): return None
+    if any(ex in e_type_raw for ex in EXCLUDED_TOURNAMENTS): return None
+
+    etype_title = str(m.get("event_type_type", "")).title()
+    if any(b in etype_title for b in INVALID_TYPES): return None
+    is_singles = "Singles" in etype_title or "United Cup" in etype_title
+    is_major = any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
+    if not (is_singles and is_major): return None
+
+    p1_raw = m.get("event_first_player") or ""
+    if "/" in p1_raw: return None
+
+    t_clean = (m.get("tournament_name") or "").replace(" Singles", "").strip()
+    tour = None
+    if "Wta" in etype_title:
+        tour = "WTA"
+        if "WTA" not in t_clean: t_clean = f"WTA {t_clean}"
+    elif "Atp" in etype_title:
+        tour = "ATP"
+        if "ATP" not in t_clean: t_clean = f"ATP {t_clean}"
+
+    st_raw = str(m.get("event_status", "")).lower()
+    status = "PLANNED"
+    is_api_live = str(m.get("event_live", "0")) == "1"
+    if any(x in st_raw for x in ["can", "int", "walk", "w/o"]): status = "CANCELLED"
+    elif any(x in st_raw for x in ["fin", "aft", "ret"]): status = "COMPLETED"
+    elif is_api_live or any(x in st_raw for x in ["live", "set", "game"]): status = "LIVE"
+
+    score_str = build_score(m)
+    if status == "PLANNED" and score_str:
+        if any(c.isdigit() for c in score_str) and score_str.strip() != "0-0":
+            status = "LIVE"
+
+    winner = None
+    if status == "COMPLETED":
+        w = m.get("event_winner") or ""
+        if "First" in w or "Home" in w: winner = 1
+        elif "Second" in w or "Away" in w: winner = 2
+
+    d_part = m.get("event_date", "")
+    t_part = m.get("event_time", "")
+    time_str = f"{d_part} {t_part}"
+    start_dt = None
+    try:
+        start_dt = datetime.strptime(f"{d_part} {t_part}", "%Y-%m-%d %H:%M")
+        time_str = start_dt.strftime("%d.%m.%Y %H:%M")
+    except Exception:
+        pass
+
+    return {
+        "id": str(m.get("event_key")), "tournament": t_clean, "tour": tour, "status": status,
+        "round": clean_round(m.get("tournament_round")), "time_str": time_str, "start_time": start_dt,
+        "p1": p1_raw.strip(), "p2": (m.get("event_second_player") or "").strip(),
+        "p1_key": str(m.get("first_player_key") or "") or None,
+        "p2_key": str(m.get("second_player_key") or "") or None,
+        "score": score_str, "winner": winner,
+    }
+
+
 def process_matches(matches):
     processed = []
     seen = set()
     for m in matches:
-        m_id = str(m.get("event_key"))
-        
-        # 1. Фильтр квалификаций
-        q_field = str(m.get("event_qualification", "")).lower()
-        if q_field in ["true", "1"]: continue
-        r_raw = str(m.get("tournament_round", "")).lower()
-        if "qual" in r_raw or "prelim" in r_raw: continue
-
-        # 2. Фильтр по НАЗВАНИЮ и ТИПУ (Усиленный)
-        t_raw_name = str(m.get("tournament_name", "")).lower()
-        e_type_raw = str(m.get("event_type_type", "")).lower()
-        
-        # Проверяем на запрещенные слова
-        if any(ex in t_raw_name for ex in EXCLUDED_TOURNAMENTS):
+        d = normalize_match(m)
+        if d is None or d["id"] in seen:
             continue
-        if any(ex in e_type_raw for ex in EXCLUDED_TOURNAMENTS):
-            continue
-
-        # 3. Фильтр по ТИПУ (Challenger, ITF и т.д.)
-        etype_title = str(m.get("event_type_type", "")).title()
-        if any(b in etype_title for b in INVALID_TYPES): continue
-        
-        # 4. Проверка на одиночный разряд / Мейджоры
-        is_singles = "Singles" in etype_title or "United Cup" in etype_title
-        is_major = any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
-        
-        if not (is_singles and is_major): continue
-        
-        # 5. Проверка на парный разряд (имя с палкой)
-        p1_raw = m.get("event_first_player", "")
-        if "/" in p1_raw: continue
-
-        if m_id in seen: continue
-        seen.add(m_id)
-
-        t_clean = (m.get("tournament_name") or "").replace(" Singles", "").strip()
-        if "Wta" in etype_title and "WTA" not in t_clean: t_clean = f"WTA {t_clean}"
-        elif "Atp" in etype_title and "ATP" not in t_clean: t_clean = f"ATP {t_clean}"
-        
-        st_raw = str(m.get("event_status", "")).lower()
-        status = "PLANNED"
-        is_api_live = str(m.get("event_live", "0")) == "1"
-        
-        if any(x in st_raw for x in ["can", "int", "walk", "w/o"]): status = "CANCELLED"
-        elif any(x in st_raw for x in ["fin", "aft", "ret"]): status = "COMPLETED"
-        elif is_api_live or any(x in st_raw for x in ["live", "set", "game"]): status = "LIVE"
-        
-        score_str = build_score(m)
-        
-        # Детектор лайва
-        if status == "PLANNED" and score_str:
-            has_digits = any(c.isdigit() for c in score_str)
-            is_not_zero = score_str.strip() != "0-0"
-            if has_digits and is_not_zero:
-                status = "LIVE"
-
-        winner = None
-        if status == "COMPLETED":
-            w = m.get("event_winner", "")
-            if "First" in w or "Home" in w: winner = 1
-            elif "Second" in w or "Away" in w: winner = 2
-
-        d_part = m.get("event_date", "")
-        t_part = m.get("event_time", "")
-        time_str = f"{d_part} {t_part}"
-        try:
-            dt = datetime.strptime(f"{d_part} {t_part}", "%Y-%m-%d %H:%M")
-            time_str = dt.strftime("%d.%m.%Y %H:%M")
-        except: pass
-
-        processed.append([m_id, t_clean, status, clean_round(m.get("tournament_round")), time_str, translate(p1_raw), translate(m.get("event_second_player")), score_str, winner])
+        seen.add(d["id"])
+        processed.append([d["id"], d["tournament"], d["status"], d["round"], d["time_str"],
+                          translate(d["p1"]), translate(d["p2"]), d["score"], d["winner"]])
     return processed
 
 # =========================================================

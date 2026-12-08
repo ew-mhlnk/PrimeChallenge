@@ -1,5 +1,6 @@
 import asyncio
 import os
+from datetime import datetime
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import logging
@@ -107,15 +108,22 @@ async def recalc_v2_scores() -> None:
     await asyncio.get_running_loop().run_in_executor(None, run)
 
 
-def _flag(name: str) -> bool:
-    """Переменная окружения-выключатель: по умолчанию включено, false/0/no/off выключает."""
-    return os.getenv(name, "true").strip().lower() not in ("false", "0", "no", "off")
+def _flag(name: str, default: bool = True) -> bool:
+    """Переменная окружения-выключатель: false/0/no/off выключает, true/1/yes/on включает."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() not in ("false", "0", "no", "off")
 
 
 def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
-    # Daily Sync (Google Sheet -> DB) раз в 2 минуты. DAILY_SHEET_SYNC=false выключает,
-    # когда Daily полностью ведётся в админке.
-    if _flag("DAILY_SHEET_SYNC"):
+    # Daily: DAILY_API_SYNC=true берёт матчи из API прямо в базу (таблица не нужна, отдельный parser_service тоже).
+    # Тогда синк из таблицы выключается сам. Иначе по-старому: таблица -> база, пока DAILY_SHEET_SYNC не false.
+    if _flag("DAILY_API_SYNC", default=False):
+        from services.daily_feed import sync_daily_feed
+        scheduler.add_job(sync_daily_feed, "interval", minutes=2, max_instances=1,
+                          next_run_time=datetime.now())
+    elif _flag("DAILY_SHEET_SYNC"):
         scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
     # Bracket Sync (архивные турниры из таблицы) раз в 5 минут. LEGACY_SHEET_SYNC=false выключает:
     # архив уже лежит в базе, новые турниры ведутся в админке.
@@ -125,7 +133,7 @@ def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
     scheduler.add_job(recalc_v2_scores, "interval", minutes=10, max_instances=1)
     # Итоговые турниры (WTA/ATP Finals): свой лист и свой подсчет очков
     scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
-    # Парсер (API -> Google Sheet) работает отдельным сервисом parser_service.
+    # Старый парсер (API -> Google Sheet) работает отдельным сервисом parser_service; с DAILY_API_SYNC он не нужен.
 
 
 scheduler = AsyncIOScheduler()

@@ -1,0 +1,116 @@
+from datetime import datetime
+
+from database.db import SessionLocal
+from database.models import DailyLeaderboard, DailyMatch, DailyPick, Player, PlayerAlias, User
+from services.daily_feed import apply_feed
+from services.tennis_service import normalize_match
+
+
+def _api(key, p1, p2, k1, k2, status="", winner=None, date="2027-01-20", time="12:00", **extra):
+    return {"event_key": key, "event_date": date, "event_time": time, "event_first_player": p1,
+            "event_second_player": p2, "first_player_key": k1, "second_player_key": k2,
+            "event_status": status, "event_winner": winner, "event_type_type": "Atp Singles",
+            "tournament_name": "Australian Open", "tournament_round": "Australian Open - 1/8-finals",
+            "scores": [{"score_first": "6", "score_second": "4"}] if status == "Finished" else None, **extra}
+
+
+def test_normalize_match_filters_and_shapes():
+    it = normalize_match(_api(1, "J. Sinner", "T. Fritz", 11, 22, status="Finished", winner="First Player"))
+    assert it["id"] == "1" and it["tournament"] == "ATP Australian Open" and it["tour"] == "ATP"
+    assert it["round"] == "R16" and it["status"] == "COMPLETED" and it["winner"] == 1 and it["score"] == "6-4"
+    assert it["start_time"] == datetime(2027, 1, 20, 12, 0) and it["p1_key"] == "11"
+    assert normalize_match(_api(2, "A / B", "C / D", 1, 2)) is None
+    assert normalize_match(_api(3, "A", "B", 1, 2, event_type_type="Challenger Men Singles")) is None
+
+
+def test_feed_resolves_players_and_keeps_manual(client, admin_headers):
+    h = admin_headers
+    db = SessionLocal()
+    sinner = Player(name_en="Jannik Sinner", name_ru="Синнер")
+    fritz = Player(name_en="Taylor Fritz", name_ru="Фриц")
+    db.add_all([sinner, fritz, User(user_id=5, username="u5")])
+    db.flush()
+    db.add(PlayerAlias(player_id=fritz.id, alias="t. fritz"))
+    # старая строка из таблицы, на неё есть прогноз
+    db.add(DailyMatch(id="1", tournament="AO", status="PLANNED", start_time=datetime(2027, 1, 20, 12), player1="?",
+                      player2="?", source="sheet"))
+    db.add(DailyMatch(id="2", tournament="AO", status="PLANNED", start_time=datetime(2027, 1, 20, 14), player1="Руками",
+                      player2="Тоже", source="admin"))
+    db.add(DailyMatch(id="gone", tournament="AO", status="PLANNED", start_time=datetime(2027, 1, 20, 9), player1="a",
+                      player2="b", source="api"))
+    db.add(DailyMatch(id="gone-picked", tournament="AO", status="PLANNED", start_time=datetime(2027, 1, 20, 9),
+                      player1="a", player2="b", source="api"))
+    db.flush()
+    db.add_all([DailyPick(user_id=5, match_id="1", predicted_winner=1),
+                DailyPick(user_id=5, match_id="gone-picked", predicted_winner=1)])
+    db.commit()
+
+    raw = [_api(1, "J. Sinner", "T. Fritz", 11, 22, status="Finished", winner="First Player"),
+           _api(2, "J. Sinner", "T. Fritz", 11, 22, time="14:00"),
+           _api(3, "C. Alcaraz", "J. Sinner", 33, 11, time="16:00")]
+    items = [normalize_match(r) for r in raw]
+    res = apply_feed(db, items, {"2027-01-20"})
+    db.commit()
+    assert res["created"] == 1 and res["updated"] == 1 and res["skipped_manual"] == 1 and res["removed"] == 1
+    assert res["new_players"] == ["C. Alcaraz"]
+
+    m1 = db.get(DailyMatch, "1")
+    assert (m1.player1, m1.player2, m1.player1_id, m1.player2_id) == ("Синнер", "Фриц", sinner.id, fritz.id)
+    assert m1.source == "api" and m1.status == "COMPLETED" and m1.winner == 1
+    assert db.get(DailyMatch, "2").player1 == "Руками"  # ручной матч не тронут
+    assert db.get(DailyMatch, "gone") is None and db.get(DailyMatch, "gone-picked") is not None
+    db.refresh(sinner)
+    assert sinner.external_key == "apitennis:11"
+    assert db.query(PlayerAlias).filter_by(alias="j. sinner").one().player_id == sinner.id
+    lb = db.get(DailyLeaderboard, 5)
+    assert lb.total_points == 1
+
+    # новый игрок без перевода: даём русское имя в админке, оно появляется в Daily
+    alc = db.query(Player).filter_by(name_en="C. Alcaraz").one()
+    assert alc.external_key == "apitennis:33" and alc.tour == "ATP"
+    assert db.get(DailyMatch, "3").player1 == "C. Alcaraz"
+    client.patch(f"/admin/players/{alc.id}", json={"name_ru": "Алькарас"}, headers=h)
+    db.expire_all()
+    assert db.get(DailyMatch, "3").player1 == "Алькарас"
+
+    # дубль: настоящий Carlos Alcaraz вливает в себя запись из API, и написание из API остаётся за ним
+    real = client.post("/admin/players", json={"name_en": "Carlos Alcaraz"}, headers=h).json()
+    client.post(f"/admin/players/{alc.id}/merge-into/{real['id']}", headers=h)
+    db.expire_all()
+    assert db.get(DailyMatch, "3").player1_id == real["id"]
+    assert db.get(DailyMatch, "3").player1 == "Алькарас"
+    listed = client.get("/admin/players?q=c.%20alc", headers=h).json()["items"]
+    assert [p["id"] for p in listed] == [real["id"]] and "c. alcaraz" in listed[0]["aliases"]
+    # повторный прогон ничего не плодит
+    apply_feed(db, items, {"2027-01-20"})
+    db.commit()
+    assert db.query(Player).filter(Player.name_en.ilike("%alcaraz%")).count() == 1
+    db.close()
+
+
+def test_player_aliases_patch(client, admin_headers):
+    h = admin_headers
+    a = client.post("/admin/players", json={"name_en": "Daniil Medvedev"}, headers=h).json()
+    b = client.post("/admin/players", json={"name_en": "Alex de Minaur"}, headers=h).json()
+    r = client.patch(f"/admin/players/{a['id']}", json={"aliases": ["D. Medvedev", " Медведев Д. "]}, headers=h)
+    assert r.status_code == 200 and r.json()["aliases"] == ["d. medvedev", "медведев д."]
+    r = client.patch(f"/admin/players/{b['id']}", json={"aliases": ["D. Medvedev"]}, headers=h)
+    assert r.status_code == 409
+    r = client.patch(f"/admin/players/{a['id']}", json={"aliases": []}, headers=h)
+    assert r.json()["aliases"] == []
+
+
+def test_release_match_back_to_parser(client, admin_headers):
+    db = SessionLocal()
+    db.add(DailyMatch(id="777", tournament="AO", status="PLANNED", player1="a", player2="b", source="admin", hidden=True))
+    db.commit()
+    r = client.post("/admin/daily/matches/777/release", headers=admin_headers)
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r["source"] == "api"
+    db.expire_all()
+    assert db.get(DailyMatch, "777").hidden is False
+    adm = client.post("/admin/daily/matches", json={"tournament": "AO", "player1": "x", "player2": "y"},
+                      headers=admin_headers).json()
+    assert client.post(f"/admin/daily/matches/{adm['id']}/release", headers=admin_headers).status_code == 400
+    db.close()

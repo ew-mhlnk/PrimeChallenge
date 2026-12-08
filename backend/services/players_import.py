@@ -20,18 +20,55 @@ def parse_dictionary_rows(rows: list[list[str]]) -> list[dict]:
         if not name_en or name_en.lower() in seen:
             continue
         seen.add(name_en.lower())
-        out.append({"name_en": name_en, "name_ru": cell(9) or None, "country": cell(5) or None})
+        item = {"name_en": name_en, "name_ru": cell(9) or None, "country": cell(5) or None}
+        short = cell(3)
+        if short and alias_key(short) != alias_key(name_en):
+            item["aliases"] = [short]  # 'J. Sinner': так имя приходит из API
+        out.append(item)
     return out
+
+
+# ---------- другие написания имени ----------
+
+def alias_key(name: str | None) -> str:
+    return " ".join((name or "").strip().lower().split())
+
+
+def add_alias(db: Session, player: Player, name: str) -> bool:
+    """Запомнить написание имени за игроком. Если оно уже чьё-то или совпадает с основным именем, ничего не делаем."""
+    from database.models import PlayerAlias
+    key = alias_key(name)
+    if not key or key in (alias_key(player.name_en), alias_key(player.name_ru)):
+        return False
+    if db.query(PlayerAlias.id).filter(PlayerAlias.alias == key).first():
+        return False
+    db.add(PlayerAlias(player_id=player.id, alias=key))
+    db.flush()
+    return True
+
+
+def aliases_of(db: Session, player_id: int) -> list[str]:
+    from database.models import PlayerAlias
+    return [a for (a,) in db.query(PlayerAlias.alias).filter(PlayerAlias.player_id == player_id)
+            .order_by(PlayerAlias.alias)]
 
 
 def import_players(db: Session, items: list[dict]) -> dict:
     created = updated = unchanged = 0
     for it in items:
+        it = dict(it)
+        aliases = it.pop("aliases", [])
         p = db.query(Player).filter(func.lower(Player.name_en) == it["name_en"].lower()).first()
         if p is None:
-            db.add(Player(**it))
+            p = Player(**it)
+            db.add(p)
+            db.flush()
+            for a in aliases:
+                add_alias(db, p, a)
             created += 1
             continue
+        for a in aliases:
+            add_alias(db, p, a)
         changed = False
         for k in ("name_ru", "country"):
             if it.get(k) and not getattr(p, k):
