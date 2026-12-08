@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 import time
 from typing import Optional
 
@@ -43,8 +44,12 @@ def _jwt_secret() -> str:
 
 
 def env_admin_ids() -> set[int]:
-    raw = os.getenv("ADMIN_IDS", "")
-    return {int(x) for x in raw.replace(" ", "").split(",") if x.strip().lstrip("-").isdigit()}
+    """ID админов из ADMIN_IDS или ADMIN_ID (так переменная называется у бота).
+
+    Понимаем запятые, точки с запятой, пробелы и кавычки: "123, 456" или '123;456'.
+    """
+    raw = ",".join(os.getenv(name, "") for name in ("ADMIN_IDS", "ADMIN_ID"))
+    return {int(x) for x in re.findall(r"-?\d+", raw)}
 
 
 def is_admin(db: Session, user_id: int) -> bool:

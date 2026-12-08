@@ -130,7 +130,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         const msg = (e as Error).message;
         setLoginError(
           msg === 'Admins only'
-            ? 'У этого аккаунта нет доступа к админке. Проверь ADMIN_IDS у backend.'
+            ? `У аккаунта с Telegram ID ${user.id} нет доступа. Этот ID должен быть в переменной ADMIN_IDS у backend.`
             : msg === 'Invalid Telegram login'
               ? 'Telegram не подтвердил вход, попробуй ещё раз'
               : `Не получилось войти: ${msg}`,
