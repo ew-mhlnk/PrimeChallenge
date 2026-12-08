@@ -659,6 +659,27 @@ def sync_legacy_draws(admin_id: int = Depends(require_admin), db: Session = Depe
     return results
 
 
+@router.get("/tournaments/legacy/gaps")
+def legacy_gaps(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Пробелы в сетках архива: по каждому турниру с проблемами список матчей и что не так.
+    Итоговые турниры (Finals) не проверяются: у них не сетка, а группы."""
+    from services import finals_service
+    from services.legacy_check import ISSUE_LABELS, draw_gaps
+    rows_by_t: dict[int, list] = {}
+    for r in db.query(TrueDraw).all():
+        rows_by_t.setdefault(r.tournament_id, []).append(r)
+    out = []
+    for t in db.query(Tournament).filter(Tournament.bracket_mode == "legacy").order_by(Tournament.id).all():
+        if finals_service.is_finals(t):
+            continue
+        issues = draw_gaps(rows_by_t.get(t.id, []))
+        if issues:
+            for i in issues:
+                i["label"] = ISSUE_LABELS[i["issue"]]
+            out.append({"id": t.id, "name": t.name, "dates": t.dates, "issues": issues})
+    return out
+
+
 @router.get("/tournaments/{tid}/legacy-draw")
 def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Сетка архивного турнира (таблица true_draw), только для просмотра."""

@@ -11,6 +11,7 @@ import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import DateRangeFields from '@/components/admin/DateRangeFields';
 import LegacyDrawSync from '@/components/admin/LegacyDrawSync';
+import LegacyGaps from '@/components/admin/LegacyGaps';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Textarea } from '@/components/ui/textarea';
@@ -198,6 +199,7 @@ export default function TournamentsPage() {
       ) : (
         <div className="grid gap-6">
           <LegacyDrawSync />
+          <LegacyGaps />
           {archiveByYear.map(([year, list]) => (
             <section key={year}>
               <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold">
