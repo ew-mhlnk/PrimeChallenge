@@ -13,17 +13,37 @@ from database.models import Player
 
 
 def parse_dictionary_rows(rows: list[list[str]]) -> list[dict]:
+    """Кроме основных колонок берём все варианты имени из строки (у ATP, WTA и API игрок пишется по-разному).
+    Вариантом считается ячейка с буквами, кроме флага (F) и русского имени (J), которая встречается
+    только в одной строке: значения вроде 'ATP' или страны повторяются у многих и в варианты не попадают."""
+    def cells(row):
+        return [c.strip() if c else "" for c in row]
+
+    seen_in = {}
+    for n, row in enumerate(rows[1:]):
+        for v in {alias_key(c) for c in cells(row) if c}:
+            seen_in.setdefault(v, set()).add(n)
+
     out, seen = [], set()
-    for row in rows[1:]:
-        cell = lambda i: row[i].strip() if len(row) > i and row[i] else ""  # noqa: E731
+    for n, row in enumerate(rows[1:]):
+        c = cells(row)
+        cell = lambda i: c[i] if len(c) > i else ""  # noqa: E731
         name_en = cell(0) or cell(3)
         if not name_en or name_en.lower() in seen:
             continue
         seen.add(name_en.lower())
         item = {"name_en": name_en, "name_ru": cell(9) or None, "country": cell(5) or None}
-        short = cell(3)
-        if short and alias_key(short) != alias_key(name_en):
-            item["aliases"] = [short]  # 'J. Sinner': так имя приходит из API
+        variants = []
+        for i, v in enumerate(c):
+            k = alias_key(v)
+            if i in (5, 9) or not v or k == alias_key(name_en) or len(k) < 4:
+                continue
+            if not any(ch.isalpha() for ch in v) or len(seen_in.get(k, ())) > 1:
+                continue
+            if k not in {alias_key(x) for x in variants}:
+                variants.append(v)
+        if variants:
+            item["aliases"] = variants
         out.append(item)
     return out
 
@@ -42,6 +62,9 @@ def add_alias(db: Session, player: Player, name: str) -> bool:
         return False
     if db.query(PlayerAlias.id).filter(PlayerAlias.alias == key).first():
         return False
+    if db.query(Player.id).filter(Player.id != player.id, (func.lower(Player.name_en) == key)
+                                  | (func.lower(Player.name_ru) == key)).first():
+        return False  # так зовут другого игрока
     db.add(PlayerAlias(player_id=player.id, alias=key))
     db.flush()
     return True

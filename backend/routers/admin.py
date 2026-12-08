@@ -458,6 +458,23 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
     return _tournament_out(t)
 
 
+@router.delete("/tournaments/{tid}")
+def delete_tournament(tid: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Удалить турнир целиком: сетку, прогнозы, очки и таблицу лидеров по нему. Восстановить нельзя,
+    в журнале правок остаётся снимок карточки турнира и сколько всего удалено."""
+    from sqlalchemy import text as sql
+    t = _get_tournament(db, tid)
+    before = _tournament_out(t)
+    removed = {}
+    for table in ("bracket_picks", "bracket_matches", "user_picks", "true_draw", "user_scores", "leaderboard",
+                  "finals_picks", "finals_draw"):
+        removed[table] = db.execute(sql(f"DELETE FROM {table} WHERE tournament_id = :tid"), {"tid": tid}).rowcount
+    db.execute(sql("DELETE FROM tournaments WHERE id = :tid"), {"tid": tid})
+    _audit(db, admin_id, "delete", "tournament", tid, before, {"removed": removed})
+    db.commit()
+    return {"ok": True, "removed": removed}
+
+
 # ---------- draw ----------
 
 class DrawCreate(BaseModel):

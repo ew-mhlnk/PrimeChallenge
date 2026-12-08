@@ -96,7 +96,7 @@ def feed_dates(now: Optional[datetime] = None) -> list[str]:
     return [(now + timedelta(days=d)).strftime("%Y-%m-%d") for d in (-2, -1, 0, 1)]
 
 
-def fetch_feed(dates: list[str]) -> tuple[list[dict], set[str]]:
+def fetch_feed(dates: list[str], live: bool = True, stats: Optional[dict] = None) -> tuple[list[dict], set[str]]:
     """Матчи из API в нашем виде. dates_with_data: дни, по которым API что-то вернул
     (только по ним можно чистить исчезнувшие матчи)."""
     from services.tennis_service import fetch_from_api, fetch_live_data, normalize_match
@@ -104,13 +104,16 @@ def fetch_feed(dates: list[str]) -> tuple[list[dict], set[str]]:
     items: dict[str, dict] = {}
     dates_with_data: set[str] = set()
     for d in dates:
-        for raw in fetch_from_api(d) or []:
+        raws = fetch_from_api(d) or []
+        if stats is not None:
+            stats[d] = len(raws)
+        for raw in raws:
             it = normalize_match(raw)
             if it:
                 items[it["id"]] = it
                 dates_with_data.add(d)
     try:
-        for raw in fetch_live_data() or []:
+        for raw in (fetch_live_data() or []) if live else []:
             it = normalize_match(raw)
             if it:
                 items[it["id"]] = it

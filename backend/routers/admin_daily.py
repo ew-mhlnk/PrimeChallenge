@@ -276,3 +276,25 @@ def release_match(mid: str, admin_id: int = Depends(require_admin), db: Session 
     recalc_daily(db)
     db.commit()
     return _out(m, _picks_count(db, [m.id]).get(m.id, 0))
+
+
+class FetchIn(BaseModel):
+    day: Optional[date] = None  # пусто: как по расписанию, позавчера..завтра и live
+
+
+@router.post("/fetch")
+def fetch_from_api(body: FetchIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Подтянуть матчи из API-tennis прямо сейчас, не дожидаясь расписания."""
+    from config import TENNIS_API_KEY
+    from services.daily_feed import apply_feed, feed_dates, fetch_feed
+    if not TENNIS_API_KEY:
+        raise HTTPException(400, "Не задан TENNIS_API_KEY в переменных окружения backend")
+    dates = [body.day.isoformat()] if body.day else feed_dates()
+    raw_counts: dict[str, int] = {}
+    items, with_data = fetch_feed(dates, live=body.day is None, stats=raw_counts)
+    result = apply_feed(db, items, with_data) if items else {"created": 0, "updated": 0, "skipped_manual": 0,
+                                                             "removed": 0, "new_players": []}
+    db.add(AdminAuditLog(admin_user_id=admin_id, action="import", entity="daily_match", entity_id=None,
+                         after={"dates": dates, **result}))
+    db.commit()
+    return {"dates": dates, "api_total": sum(raw_counts.values()), "matches": len(items), **result}

@@ -114,3 +114,47 @@ def test_release_match_back_to_parser(client, admin_headers):
                       headers=admin_headers).json()
     assert client.post(f"/admin/daily/matches/{adm['id']}/release", headers=admin_headers).status_code == 400
     db.close()
+
+
+def test_dictionary_variants_become_aliases():
+    from services.players_import import parse_dictionary_rows
+    rows = [["full", "b", "c", "short", "e", "flag", "g", "h", "i", "ru"],
+            ["Jannik Sinner", "SINNER Jannik", "ATP", "J. Sinner", "", "ITA", "", "", "", "Синнер"],
+            ["Iga Swiatek", "Swiatek I.", "WTA", "I. Swiatek", "", "POL", "Iga Świątek", "", "", "Швёнтек"],
+            ["Daniil Medvedev", "", "ATP", "D. Medvedev", "", "", "", "", "", "Медведев"]]
+    items = {i["name_en"]: i for i in parse_dictionary_rows(rows)}
+    assert items["Jannik Sinner"]["aliases"] == ["SINNER Jannik", "J. Sinner"]
+    assert items["Iga Swiatek"]["aliases"] == ["Swiatek I.", "I. Swiatek", "Iga Świątek"]
+    assert items["Iga Swiatek"]["name_ru"] == "Швёнтек" and items["Iga Swiatek"]["country"] == "POL"
+
+
+def test_fetch_now_from_admin(client, admin_headers, monkeypatch):
+    import config
+    import services.tennis_service as ts
+    monkeypatch.setattr(config, "TENNIS_API_KEY", "")
+    assert client.post("/admin/daily/fetch", json={}, headers=admin_headers).status_code == 400
+    monkeypatch.setattr(config, "TENNIS_API_KEY", "k")
+    monkeypatch.setattr(ts, "fetch_from_api", lambda d: [_api(5, "J. Sinner", "T. Fritz", 1, 2, date=d)])
+    monkeypatch.setattr(ts, "fetch_live_data", lambda: [])
+    r = client.post("/admin/daily/fetch", json={"day": "2027-01-20"}, headers=admin_headers).json()
+    assert r["dates"] == ["2027-01-20"] and r["api_total"] == 1 and r["created"] == 1
+    assert len(client.get("/admin/daily/matches?day=2027-01-20", headers=admin_headers).json()) == 1
+
+
+def test_delete_tournament(client, admin_headers):
+    from database.models import Tournament, TrueDraw, UserPick
+    h = admin_headers
+    t = client.post("/admin/tournaments", json={"name": "Удалить меня"}, headers=h).json()
+    db = SessionLocal()
+    db.add(User(user_id=9, username="u9"))
+    db.flush()
+    db.add(TrueDraw(tournament_id=t["id"], round="R32", match_number=1, player1="a", player2="b"))
+    db.add(UserPick(user_id=9, tournament_id=t["id"], round="R32", match_number=1, player1="a", player2="b",
+                    predicted_winner="a"))
+    db.commit()
+    r = client.delete(f"/admin/tournaments/{t['id']}", headers=h).json()
+    assert r["removed"]["true_draw"] == 1 and r["removed"]["user_picks"] == 1
+    db.expire_all()
+    assert db.get(Tournament, t["id"]) is None
+    assert client.delete(f"/admin/tournaments/{t['id']}", headers=h).status_code == 404
+    db.close()
