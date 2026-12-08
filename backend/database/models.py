@@ -201,6 +201,16 @@ class Player(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class PlayerAlias(Base):
+    """Другие написания имени игрока: 'J. Sinner' из API, старые варианты из таблицы.
+    alias хранится в нижнем регистре с одиночными пробелами, поиск по нему точный."""
+    __tablename__ = "player_aliases"
+    id = Column(Integer, primary_key=True)
+    player_id = Column(Integer, ForeignKey("players.id", name="fk_player_aliases_player", ondelete="CASCADE"),
+                       nullable=False, index=True)
+    alias = Column(String, nullable=False, unique=True)
+
+
 class BracketMatch(Base):
     """Матч сетки. Раунд считается от номера (1 = первый круг), а не берётся из источника.
 

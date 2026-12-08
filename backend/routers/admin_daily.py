@@ -258,3 +258,21 @@ def delete_match(mid: str, admin_id: int = Depends(require_admin), db: Session =
     recalc_daily(db)
     db.commit()
     return {"ok": True, "picks_removed": removed}
+
+
+@router.post("/matches/{mid}/release")
+def release_match(mid: str, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Вернуть матч парсеру: дальше счёт и статус снова обновляются из API (как /unblock в боте).
+    Скрытый матч тоже возвращается в игру."""
+    m = db.get(DailyMatch, mid)
+    if m is None:
+        raise HTTPException(404, "Матч не найден")
+    if mid.startswith("adm-"):
+        raise HTTPException(400, "Матч создан в админке, у парсера его нет")
+    before = _snap(m)
+    m.source, m.hidden = "api", False
+    _audit(db, admin_id, "update", m.id, before, _snap(m))
+    db.flush()
+    recalc_daily(db)
+    db.commit()
+    return _out(m, _picks_count(db, [m.id]).get(m.id, 0))

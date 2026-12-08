@@ -156,15 +156,35 @@ async def cmd_admin(message: types.Message):
     await message.answer(
         f"Админ-панель открыта.\n\n"
         f"Управление матчами (Daily):\n"
-        f"`/block ID` - удалить матч (X)\n"
-        f"`/manual ID` - ручной режим (M)\n"
-        f"`/unblock ID` - вернуть парсеру",
+        f"`/block ID` - скрыть матч из игры\n"
+        f"`/manual ID` - ручной режим (правка в админке)\n"
+        f"`/unblock ID` - вернуть в игру и парсеру",
         reply_markup=kb
     )
 
 # ==========================================
-# УПРАВЛЕНИЕ МАТЧАМИ (GOOGLE SHEETS)
+# УПРАВЛЕНИЕ МАТЧАМИ DAILY (прямо в базе)
 # ==========================================
+# /block   скрыть матч из игры (прогнозы сохраняются, в очки не идут)
+# /manual  ручной режим: парсер матч больше не обновляет, правится в админке
+# /unblock вернуть матч в игру и парсеру
+
+DAILY_ACTIONS = {
+    "X": ("UPDATE daily_matches SET hidden = true WHERE id = :id", "❌", "скрыт из игры"),
+    "M": ("UPDATE daily_matches SET source = 'admin' WHERE id = :id", "🛠", "в ручном режиме, парсер его не трогает"),
+    "": ("UPDATE daily_matches SET hidden = false, source = 'api' WHERE id = :id", "✅", "снова в игре и у парсера"),
+}
+
+# Та же формула, что services/daily_admin.recalc_daily (бот собирается отдельно и backend не импортирует)
+RECALC_DAILY_LEADERBOARD = [
+    "DELETE FROM daily_leaderboard",
+    """INSERT INTO daily_leaderboard (user_id, total_points, correct_picks, total_picks)
+       SELECT dp.user_id, COALESCE(SUM(dp.points), 0), COUNT(CASE WHEN dp.is_correct THEN 1 END), COUNT(*)
+       FROM daily_picks dp JOIN daily_matches dm ON dm.id = dp.match_id
+       WHERE NOT dm.hidden
+       GROUP BY dp.user_id""",
+]
+
 
 async def update_sheet_block(message: types.Message, block_type: str, icon: str):
     if message.from_user.id not in ADMIN_IDS: return
@@ -172,24 +192,22 @@ async def update_sheet_block(message: types.Message, block_type: str, icon: str)
     if len(parts) < 2:
         await message.answer("⚠️ Формат: `/block ID_МАТЧА`")
         return
+    if not engine:
+        await message.answer("❌ Нет подключения к базе.")
+        return
 
     m_id = parts[1].strip()
-    await message.answer("⏳ Подключаюсь к Гугл Таблице...")
-
+    sql, icon, label = DAILY_ACTIONS[block_type]
     try:
-        client = get_google_client()
-        if not client:
-            await message.answer("❌ Ошибка доступа к Google Sheets (проверь ключи).")
-            return
-
-        ws = client.open_by_key(GOOGLE_SHEET_ID).worksheet("DAILY_MATCHES")
-        cell = ws.find(m_id, in_column=1)
-
-        if cell:
-            ws.update_cell(cell.row, 10, block_type)
-            await message.answer(f"{icon} Матчу `{m_id}` присвоен статус **{block_type or 'ПУСТО'}**.")
-        else:
-            await message.answer(f"❌ Матч `{m_id}` не найден в таблице.")
+        with engine.begin() as conn:
+            row = conn.execute(text("SELECT player1, player2 FROM daily_matches WHERE id = :id"), {"id": m_id}).first()
+            if not row:
+                await message.answer(f"❌ Матч `{m_id}` не найден.")
+                return
+            conn.execute(text(sql), {"id": m_id})
+            for q in RECALC_DAILY_LEADERBOARD:
+                conn.execute(text(q))
+        await message.answer(f"{icon} {row[0]} — {row[1]} (`{m_id}`): {label}.")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 

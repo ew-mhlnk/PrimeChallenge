@@ -14,6 +14,7 @@ export type Player = {
   country: string | null;
   photo_url: string | null;
   tour?: 'ATP' | 'WTA' | null;
+  aliases?: string[];
 };
 
 export type Tournament = {
@@ -198,7 +199,7 @@ export type DailyMatch = {
   player2_id: number | null;
   score: string | null;
   winner: number | null;
-  source: 'sheet' | 'admin' | string;
+  source: 'sheet' | 'api' | 'admin' | string;
   picks: number;
 };
 

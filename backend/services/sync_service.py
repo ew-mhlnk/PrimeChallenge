@@ -388,7 +388,7 @@ def _sync_daily_logic(engine: Engine) -> None:
                 status_raw = "COMPLETED"
 
             match = session.query(DailyMatch).filter(DailyMatch.id == m_id).first()
-            if match is not None and match.source != "sheet":
+            if match is not None and match.source == "admin":
                 continue  # матч ведётся в админке, таблица его больше не трогает
             if not match:
                 match = DailyMatch(
