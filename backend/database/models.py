@@ -38,6 +38,9 @@ class Tournament(Base):
     external_key = Column(String, nullable=True)  # ID турнира у источника данных (если будет)
     start_date = Column(Date, nullable=True)  # из них автоматически считаются dates и month
     end_date = Column(Date, nullable=True)
+    # Карточку архивного турнира поправили в админке: синк из таблицы её больше не перезаписывает
+    # (сетка с листа при этом продолжает читаться).
+    card_locked = Column(Boolean, nullable=False, default=False, server_default=sa_false())
 
     true_draws = relationship("TrueDraw", back_populates="tournament")
     user_picks = relationship("UserPick", back_populates="tournament")

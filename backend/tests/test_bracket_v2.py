@@ -96,12 +96,13 @@ def test_telegram_login_widget(client, monkeypatch):
     assert client.post("/admin/auth/telegram", json=other).status_code == 403
 
 
-def test_legacy_tournament_is_read_only(client, admin_headers):
+def test_legacy_draw_is_read_only(client, admin_headers):
+    # карточку архивного турнира править можно (test_legacy_draws), а сетку — нет
     from sqlalchemy import text
     from database.db import engine
     with engine.begin() as conn:
         conn.execute(text("INSERT INTO tournaments (id, name) VALUES (50, 'Old')"))
-    r = client.patch("/admin/tournaments/50", json={"name": "x"}, headers=admin_headers)
+    r = client.post("/admin/tournaments/50/draw", json={"draw_size": 32}, headers=admin_headers)
     assert r.status_code == 409
 
 

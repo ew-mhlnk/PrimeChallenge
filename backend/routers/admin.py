@@ -446,15 +446,29 @@ def create_tournament(body: TournamentIn, admin_id: int = Depends(require_admin)
 def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(require_admin),
                       db: Session = Depends(get_db)):
     t = _get_tournament(db, tid)
-    if t.bracket_mode == "legacy":
-        raise HTTPException(409, "Legacy tournament is managed by Google Sheet")
+    data = body.model_dump(exclude_unset=True)
+    legacy = t.bracket_mode == "legacy"
+    if legacy:
+        # Архив: правим только карточку. Сетка, прогнозы и очки участников не трогаются,
+        # поэтому категорию, от которой зависят очки за круг, менять нельзя.
+        from utils.score_calculator import get_tournament_weights
+        data.pop("status", None)
+        data.pop("picks_close_at", None)
+        weights_before = get_tournament_weights(t)
+        probe = type("T", (), {"type": data.get("type", t.type), "tag": data.get("tag", t.tag)})()
+        if get_tournament_weights(probe) != weights_before:
+            raise HTTPException(409, "У архивного турнира нельзя менять категорию так, чтобы изменились очки "
+                                     "за круг: результаты участников пересчитались бы")
     before = _tournament_out(t)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    for k, v in data.items():
         setattr(t, k, v)
     _apply_dates(t)
+    if legacy:
+        t.card_locked = True  # таблица больше не перезапишет карточку
     _audit(db, admin_id, "update", "tournament", tid, before, _tournament_out(t))
     db.flush()
-    bracket_v2_public.recalc_scores(db, t)  # категория турнира влияет на очки за круг
+    if not legacy:
+        bracket_v2_public.recalc_scores(db, t)  # категория турнира влияет на очки за круг
     db.commit()
     return _tournament_out(t)
 
