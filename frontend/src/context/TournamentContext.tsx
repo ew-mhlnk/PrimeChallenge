@@ -32,6 +32,13 @@ interface ApiTournament {
 
 const TournamentContext = createContext<TournamentContextType | undefined>(undefined);
 
+// Месяц турнира для календаря: 'M.YYYY'. В старой таблице встречаются '01.2026' и '1.2026', из админки приходит '01.2026'.
+function normalizeMonth(m: string | null | undefined): string | null {
+  if (!m) return null;
+  const [mm, yy] = m.split('.').map(Number);
+  return mm && yy ? `${mm}.${yy}` : m;
+}
+
 export const TournamentProvider = ({ children }: { children: ReactNode }) => {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -77,7 +84,7 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
         defending_champion: item.defending_champion,
         description: item.description,
         matches_count: item.matches_count,
-        month: item.month,
+        month: normalizeMonth(item.month),
         image_url: item.image_url, // <--- 2: Переносим URL изображения турнира
         true_draws: [],
         user_picks: [],

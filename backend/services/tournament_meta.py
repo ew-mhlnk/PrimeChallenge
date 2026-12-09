@@ -23,7 +23,8 @@ def format_dates(start: Optional[date], end: Optional[date]) -> Optional[str]:
 
 
 def month_label(start: Optional[date]) -> Optional[str]:
-    return MONTHS_NOM[start.month - 1] if start else None
+    """Месяц в формате календаря мини-аппа: 'MM.YYYY' (как в колонке month старой таблицы)."""
+    return f"{start.month:02d}.{start.year}" if start else None
 
 
 def tournament_year(start_date: Optional[date], start: Optional[str], dates: Optional[str]) -> Optional[int]:
