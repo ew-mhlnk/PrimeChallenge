@@ -251,11 +251,14 @@ def _sync_tournaments_logic(engine: Engine) -> None:
 
         tournaments_to_sync = []
         now = datetime.now(pytz.UTC)
+        # Турниры, удалённые в админке, таблица обратно не заводит (строка в листе tournaments могла остаться).
+        deleted = {str(x) for x in conn.execute(text(
+            "SELECT entity_id FROM admin_audit_log WHERE action = 'delete' AND entity = 'tournament'")).scalars()}
 
         for row in rows[1:]:
             if len(row) < 1: continue
             tid_str = str(row[0]).strip()
-            if not tid_str.isdigit(): continue
+            if not tid_str.isdigit() or str(int(tid_str)) in deleted: continue
             row += [""] * (16 - len(row))
 
             with conn.begin_nested():
