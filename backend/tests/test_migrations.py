@@ -33,4 +33,4 @@ def test_legacy_db_is_stamped_then_upgraded():
     with engine.connect() as conn:
         assert conn.execute(text("SELECT bracket_mode FROM tournaments WHERE id=7")).scalar() == "legacy"
         assert conn.execute(text("SELECT role FROM users WHERE user_id=5")).scalar() == "user"
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008_draw_locked"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0009_user_created_at"
