@@ -32,11 +32,12 @@ interface ApiTournament {
 
 const TournamentContext = createContext<TournamentContextType | undefined>(undefined);
 
-// Месяц турнира для календаря: 'M.YYYY'. В старой таблице встречаются '01.2026' и '1.2026', из админки приходит '01.2026'.
+// Месяц турнира для календаря: 'MM.YYYY' (так же его собирает выбор месяца в календаре).
+// В старой таблице встречаются '01.2026' и '1.2026', из админки приходит '01.2026'.
 function normalizeMonth(m: string | null | undefined): string | null {
   if (!m) return null;
   const [mm, yy] = m.split('.').map(Number);
-  return mm && yy ? `${mm}.${yy}` : m;
+  return mm && yy ? `${String(mm).padStart(2, '0')}.${yy}` : m;
 }
 
 export const TournamentProvider = ({ children }: { children: ReactNode }) => {
