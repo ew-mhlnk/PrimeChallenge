@@ -10,7 +10,7 @@ def test_format_dates():
     assert format_dates(date(2027, 1, 12), date(2027, 1, 26)) == "12–26 января"
     assert format_dates(date(2026, 12, 29), date(2027, 1, 5)) == "29 декабря – 5 января"
     assert format_dates(date(2027, 3, 4), None) == "4 марта"
-    assert month_label(date(2027, 1, 12)) == "Январь"
+    assert month_label(date(2027, 1, 12)) == "01.2027"
     assert tournament_year(None, "12.01.2025 10:00", None) == 2025
 
 
@@ -18,10 +18,10 @@ def test_create_with_dates_sets_month_and_year(client, admin_headers):
     t = client.post("/admin/tournaments", json={"name": "AO", "start_date": "2027-01-12",
                                                 "end_date": "2027-01-26", "description": "Шлем"},
                     headers=admin_headers).json()
-    assert t["dates"] == "12–26 января" and t["month"] == "Январь" and t["year"] == 2027
+    assert t["dates"] == "12–26 января" and t["month"] == "01.2027" and t["year"] == 2027
     t = client.patch(f"/admin/tournaments/{t['id']}", json={"start_date": "2027-02-02", "end_date": "2027-02-08"},
                      headers=admin_headers).json()
-    assert t["dates"] == "2–8 февраля" and t["month"] == "Февраль"
+    assert t["dates"] == "2–8 февраля" and t["month"] == "02.2027"
 
 
 def test_image_upload_and_serve(client, admin_headers):

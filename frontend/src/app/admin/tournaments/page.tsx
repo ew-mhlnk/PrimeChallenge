@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const EMPTY = {
-  name: '', start_date: '', end_date: '', type: '', tag: '', surface: '', image_url: '', description: '', picks_close_at: '', draw_size: '64',
+  name: '', start_date: '', end_date: '', type: '', tag: '', surface: '', image_url: '', description: '', defending_champion: '', picks_close_at: '', draw_size: '64',
 };
 
 function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -47,6 +47,7 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           surface: form.surface.trim() || null,
           image_url: form.image_url.trim() || null,
           description: form.description.trim() || null,
+          defending_champion: form.defending_champion.trim() || null,
           picks_close_at: fromLocalInput(form.picks_close_at),
           draw_size: Number(form.draw_size),
         },
@@ -85,6 +86,9 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at} onChange={set('picks_close_at')} /></Field>
           <Field label="Категория"><Input value={form.type} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
           <Field label="Покрытие"><Input value={form.surface} onChange={set('surface')} placeholder="Хард" /></Field>
+          <div className="sm:col-span-2">
+            <Field label="Действующий чемпион"><Input value={form.defending_champion} onChange={set('defending_champion')} placeholder="Я. Синнер" /></Field>
+          </div>
           <div className="sm:col-span-2">
             <Field label="Картинка"><ImageField value={form.image_url} onChange={(v) => setForm({ ...form, image_url: v })} /></Field>
           </div>
