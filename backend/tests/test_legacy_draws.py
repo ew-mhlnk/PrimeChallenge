@@ -152,3 +152,21 @@ def test_edit_legacy_match_in_admin(client, admin_headers, monkeypatch):
     assert db.query(TrueDraw).filter_by(tournament_id=401, round="SF", match_number=1).one().player1 == "A"
     assert client.post(f"{url}/unlock", headers=h).json()["draw_locked"] is False
     db.close()
+
+
+def test_deleted_tournament_not_recreated_from_sheet(client, admin_headers, monkeypatch):
+    import services.sync_service as ss
+    from database.db import engine
+    db = SessionLocal()
+    db.add(Tournament(id=131, name="Удалить", sheet_name="", bracket_mode="legacy"))
+    db.commit()
+    assert client.delete("/admin/tournaments/131", headers=admin_headers).status_code == 200
+    row = ["131", "Удалить", "", "COMPLETED", "", "R32", "ATP"] + [""] * 9
+    other = ["132", "Новый из таблицы", "", "COMPLETED", "", "R32", "ATP"] + [""] * 9
+    sheet = _Sheet({"tournaments": [["id"], row, other]})
+    monkeypatch.setattr(ss, "get_google_sheets_client", lambda: type("C", (), {"open_by_key": lambda self, k: sheet})())
+    ss._sync_tournaments_logic(engine)
+    db.expire_all()
+    assert db.get(Tournament, 131) is None
+    assert db.get(Tournament, 132) is not None
+    db.close()

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { api, Tournament } from './api';
-import { readCache, writeCache } from './useCached';
+import { dropCache, readCache, writeCache } from './useCached';
 
 // Удаление навсегда: сетка, прогнозы участников, очки и таблица лидеров по турниру.
 // Чтобы не нажать случайно, нужно вписать название турнира.
@@ -26,6 +26,10 @@ export default function DeleteTournament({ t }: { t: Tournament }) {
       const picks = (r.removed.bracket_picks || 0) + (r.removed.user_picks || 0);
       const list = readCache<Tournament[]>('/tournaments');
       if (list) writeCache('/tournaments', list.filter((x) => x.id !== t.id));
+      // Сохранённые результаты проверок архива могли ссылаться на этот турнир
+      dropCache('/ui/legacy-gaps');
+      dropCache('/ui/legacy-sync');
+      dropCache(`/tournaments/${t.id}`);
       toast.success(`Турнир удалён${picks ? `, прогнозов: ${picks}` : ''}`);
       router.push(back);
     } catch (e) {
