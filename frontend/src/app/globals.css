@@ -193,3 +193,7 @@ body {
 :where(.admin) *, :where(.admin) *::before, :where(.admin) *::after {
   border-color: hsl(var(--border));
 }
+
+/* Шрифты из пакетов @fontsource (см. app/layout.tsx и components/finals/shared/font.ts) */
+.font-inter { font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; }
+.font-finals { font-family: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif; }

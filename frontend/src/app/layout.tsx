@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/inter/wght.css";
 import localFont from 'next/font/local';
 import "./globals.css";
 import Navigation from '@/components/Navigation';
@@ -9,8 +9,8 @@ import { ProfileProvider } from '@/context/ProfileContext';
 import { Suspense } from "react"; 
 import { YandexMetrica } from "@/components/YandexMetrica";
 
-// Стандартный шрифт
-const inter = Inter({ subsets: ["latin"] });
+// Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
+const inter = { className: "font-inter" };
 
 // --- КАСТОМНЫЕ ШРИФТЫ ---
 // Убедитесь, что файлы лежат в public/fonts/
