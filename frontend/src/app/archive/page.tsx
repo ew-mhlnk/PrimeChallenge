@@ -137,19 +137,26 @@ function TournamentsContent() {
   // 2. Инициализация года
   useEffect(() => {
       if (!selectedYear && years.length > 0) {
-          const currentYear = new Date().getFullYear();
-          const startYear = years.includes(currentYear) ? currentYear : years[0];
+          // Год ближайшего месяца с турнирами: текущий или следующий за ним (в декабре это уже январь нового года)
+          const now = new Date();
+          const nowVal = now.getFullYear() * 100 + now.getMonth() + 1;
+          const upcoming = months.find(m => parseMonth(m).sortVal >= nowVal);
+          const startYear = upcoming ? parseMonth(upcoming).year : years[years.length - 1];
           setSelectedYear(startYear);
           setPickerYear(startYear);
       }
-  }, [years, selectedYear]);
+  }, [years, months, selectedYear]);
 
   // 3. Авто-выбор месяца
   useEffect(() => {
       if (selectedYear && months.length > 0) {
           const currentMonthYear = selectedMonth ? parseMonth(selectedMonth).year : -1;
           if (currentMonthYear !== selectedYear) {
-              const firstMonthOfYear = months.find(m => parseMonth(m).year === selectedYear);
+              const now = new Date();
+              const nowVal = now.getFullYear() * 100 + now.getMonth() + 1;
+              const ofYear = months.filter(m => parseMonth(m).year === selectedYear);
+              // Внутри года — текущий или ближайший следующий месяц с турнирами, иначе первый
+              const firstMonthOfYear = ofYear.find(m => parseMonth(m).sortVal >= nowVal) || ofYear[0];
               if (firstMonthOfYear) {
                   setSelectedMonth(firstMonthOfYear);
                   updateUrl(selectedTag, firstMonthOfYear);

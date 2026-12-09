@@ -452,8 +452,7 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
         # Архив: правим только карточку. Сетка, прогнозы и очки участников не трогаются,
         # поэтому категорию, от которой зависят очки за круг, менять нельзя.
         from utils.score_calculator import get_tournament_weights
-        data.pop("status", None)
-        data.pop("picks_close_at", None)
+        data.pop("picks_close_at", None)  # статус менять можно: на очки он не влияет
         weights_before = get_tournament_weights(t)
         probe = type("T", (), {"type": data.get("type", t.type), "tag": data.get("tag", t.tag)})()
         if get_tournament_weights(probe) != weights_before:

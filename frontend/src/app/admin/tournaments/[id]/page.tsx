@@ -40,7 +40,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
   const legacy = t.bracket_mode === 'legacy';
   const save = async () => {
     try {
-      const body: Record<string, unknown> = legacy ? {} : { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
+      const body: Record<string, unknown> = legacy ? { status: form.status } : { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
       TEXT_FIELDS.forEach((k) => (body[k] = form[k]?.trim() || null));
       onSaved(await api<Tournament>(`/tournaments/${t.id}`, { method: 'PATCH', body }));
       toast.success('Сохранено');
@@ -60,6 +60,14 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2 text-sm text-muted-foreground">
+          <Field label="Статус" hint="«Открыт» и «Закрыт» показываются на главной приложения, «Завершён» — только в календаре и архиве.">
+            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(STATUS_LABELS).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
           <p>Категорию и тег можно поправить, только если очки за круг не меняются (например, ATP → WTA можно, ATP 250 → ТБШ нельзя).</p>
           <p>После сохранения таблица больше не перезаписывает карточку этого турнира.</p>
         </CardContent>
