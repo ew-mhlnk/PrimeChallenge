@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Stats = {
-  totals: { users: number; ever_played: number; active_7d: number; active_30d: number; daily_picks_7d: number };
+  totals: { users: number; new_7d: number; ever_played: number; active_7d: number; active_30d: number; daily_picks_7d: number };
   weekly: Week[];
   tournaments: { id: number; name: string; mode: string; year: number | null; type: string | null;
                  participants: number; avg_score: number | null; max_score: number | null; leader: string | null }[];
@@ -51,7 +51,7 @@ export default function StatsPage() {
       <PageHeader title="Статистика" description="Активность считается по прогнозам: сетки, итоговые турниры и Daily." />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Пользователей" value={s?.totals.users} hint="заходили в бота" />
+        <Tile label="Пользователей" value={s?.totals.users} hint={s ? `+${s.totals.new_7d} за 7 дней` : undefined} />
         <Tile label="Играли хоть раз" value={s?.totals.ever_played} hint="сделали прогноз" />
         <Tile label="Играли за 7 дней" value={s?.totals.active_7d} />
         <Tile label="Играли за 30 дней" value={s?.totals.active_30d} />
@@ -61,7 +61,7 @@ export default function StatsPage() {
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="text-base">Игроки по неделям</CardTitle>
-          <CardDescription>Сколько человек сделали хоть один прогноз за неделю. Наведи на столбик, чтобы увидеть, сколько из них пришли впервые.</CardDescription>
+          <CardDescription>Сколько человек сделали хоть один прогноз за неделю. Наведи на столбик, чтобы увидеть, сколько человек зарегистрировалось за эту неделю.</CardDescription>
         </CardHeader>
         <CardContent>{s ? <WeeklyChart weeks={s.weekly} /> : <div className="h-40 animate-pulse rounded bg-muted" />}</CardContent>
       </Card>

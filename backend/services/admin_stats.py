@@ -33,15 +33,14 @@ def build_stats(db: Session, today: date | None = None, weeks: int = 26, days: i
                                   {"since": now - timedelta(days=d)}).scalar() or 0
     ever = db.execute(text(f"SELECT count(DISTINCT user_id) FROM {act}")).scalar() or 0
 
-    # Недели с понедельника. «Новые» = первая активность пришлась на эту неделю (даты регистрации в базе нет).
+    # Недели с понедельника. «Новые» = зарегистрировались на этой неделе (у старых — неделя первого прогноза).
     today_d = now.date() - timedelta(days=1)
     monday = today_d - timedelta(days=today_d.weekday())
     start = datetime.combine(monday - timedelta(weeks=weeks - 1), datetime.min.time())
     weekly_active = dict(q(f"SELECT date_trunc('week', ts)::date, count(DISTINCT user_id) FROM {act} "
                            "WHERE ts >= :s GROUP BY 1", s=start))
-    weekly_new = dict(q(f"SELECT date_trunc('week', f)::date, count(*) FROM "
-                        f"(SELECT user_id, min(ts) AS f FROM {act} GROUP BY user_id) x WHERE f >= :s GROUP BY 1",
-                        s=start))
+    weekly_new = dict(q("SELECT date_trunc('week', created_at::timestamp)::date, count(*) FROM users "
+                        "WHERE created_at >= :s GROUP BY 1", s=start))
     weekly = []
     w = start.date()
     while w <= monday:
@@ -94,7 +93,9 @@ def build_stats(db: Session, today: date | None = None, weeks: int = 26, days: i
         ORDER BY d.total_points DESC, d.correct_picks DESC LIMIT 10""")]
 
     return {
-        "totals": {"users": users, "ever_played": ever, "active_7d": active(7), "active_30d": active(30),
+        "totals": {"users": users,
+                   "new_7d": db.execute(text("SELECT count(*) FROM users WHERE created_at >= :s"),
+                                        {"s": now - timedelta(days=7)}).scalar() or 0, "ever_played": ever, "active_7d": active(7), "active_30d": active(30),
                    "daily_picks_7d": db.execute(text("SELECT count(*) FROM daily_picks WHERE created_at >= :s"),
                                                 {"s": now - timedelta(days=7)}).scalar() or 0},
         "weekly": weekly,

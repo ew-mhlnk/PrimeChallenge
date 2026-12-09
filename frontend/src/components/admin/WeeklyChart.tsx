@@ -49,7 +49,7 @@ export default function WeeklyChart({ weeks }: { weeks: Week[] }) {
             >
               <div className="text-muted-foreground">неделя с {label(h.week)}</div>
               <div><b>{h.active}</b> играли</div>
-              <div><b>{h.new}</b> впервые</div>
+              <div><b>{h.new}</b> новых</div>
             </div>
           )}
         </div>
@@ -62,7 +62,7 @@ export default function WeeklyChart({ weeks }: { weeks: Week[] }) {
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Таблицей</summary>
         <table className="mt-2 w-full text-xs">
-          <thead><tr className="text-muted-foreground"><th className="text-left font-normal">Неделя с</th><th className="text-right font-normal">Играли</th><th className="text-right font-normal">Впервые</th></tr></thead>
+          <thead><tr className="text-muted-foreground"><th className="text-left font-normal">Неделя с</th><th className="text-right font-normal">Играли</th><th className="text-right font-normal">Новых</th></tr></thead>
           <tbody>
             {[...weeks].reverse().map((w) => (
               <tr key={w.week} className="border-t border-border/50"><td className="py-1">{label(w.week)}</td><td className="text-right">{w.active}</td><td className="text-right">{w.new}</td></tr>

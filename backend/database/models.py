@@ -74,6 +74,8 @@ class User(Base):
     last_name = Column(String, nullable=True)
     username = Column(String, nullable=True)
     role = Column(String, nullable=False, server_default="user")  # user | admin
+    # Когда пользователь появился в базе. У старых — дата первого прогноза, если он был (миграция 0009).
+    created_at = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
 
     user_picks = relationship("UserPick", back_populates="user")
     scores = relationship("UserScore", back_populates="user")

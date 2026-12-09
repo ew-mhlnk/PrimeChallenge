@@ -6,7 +6,9 @@ from database.models import DailyLeaderboard, DailyMatch, DailyPick, Leaderboard
 
 def test_stats(client, admin_headers):
     with SessionLocal() as db:
-        db.add_all([User(user_id=901, first_name="Аня"), User(user_id=902, username="bob"), User(user_id=903)])
+        db.add_all([User(user_id=901, first_name="Аня", created_at=datetime(2026, 12, 1, 8)),
+                    User(user_id=902, username="bob", created_at=datetime(2026, 12, 8, 8)),
+                    User(user_id=903, created_at=datetime(2026, 11, 2, 8))])
         db.add(Tournament(id=951, name="Архивный", bracket_mode="legacy"))
         db.flush()
         db.add_all([
@@ -28,6 +30,7 @@ def test_stats(client, admin_headers):
     assert s["totals"]["users"] >= 3 and s["totals"]["active_7d"] == 2 and s["totals"]["ever_played"] == 2
     assert [w["week"] for w in s["weekly"]] == ["2026-11-23", "2026-11-30", "2026-12-07"]
     assert [(w["active"], w["new"]) for w in s["weekly"]] == [(0, 0), (1, 1), (2, 1)]
+    assert s["totals"]["new_7d"] >= 1
     t = next(x for x in s["tournaments"] if x["id"] == 951)
     assert t["participants"] == 2 and t["avg_score"] == 30 and t["max_score"] == 40 and t["leader"] == "Аня"
     day = next(d for d in s["daily"]["days"] if d["date"] == "2026-12-08")
