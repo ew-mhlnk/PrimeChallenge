@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from database.models import BracketMatch, BracketPick, Leaderboard, Player, Tournament, UserScore
+from database.models import BracketMatch, BracketPick, Leaderboard, Player, Tournament, TournamentStatus, UserScore
 from services.bracket_v2 import round_label, rounds_count
 from utils.score_calculator import get_tournament_weights
 
@@ -186,14 +186,24 @@ def recalc_scores(db: Session, t: Tournament) -> int:
     Возвращает число пользователей. Коммит делает вызывающий."""
     if not is_v2(t) or not t.draw_size:
         return 0
+    from utils.score_calculator import lock_scores
+    lock_scores(db, t.id)
     weights = get_tournament_weights(t)
-    winners = {(m.round_no, m.position): m.winner_id for m in _matches(db, t) if m.winner_id}
+    # Считаем в базе: на шлеме это сотни тысяч прогнозов, грузить их в Python долго
     totals: dict[int, list[int]] = {}
-    for p in db.query(BracketPick).filter(BracketPick.tournament_id == t.id).all():
-        acc = totals.setdefault(p.user_id, [0, 0])
-        if winners.get((p.round_no, p.position)) == p.player_id:
-            acc[0] += weights.get(round_label(t.draw_size, p.round_no), 0)
-            acc[1] += 1
+    rows = db.execute(text("""
+        SELECT bp.user_id, bp.round_no, COUNT(bm.id) AS hits
+        FROM bracket_picks bp
+        LEFT JOIN bracket_matches bm
+          ON bm.tournament_id = bp.tournament_id AND bm.round_no = bp.round_no
+         AND bm.position = bp.position AND bm.winner_id = bp.player_id
+        WHERE bp.tournament_id = :tid
+        GROUP BY bp.user_id, bp.round_no
+    """), {"tid": t.id}).all()
+    for uid, round_no, hits in rows:
+        acc = totals.setdefault(uid, [0, 0])
+        acc[0] += hits * weights.get(round_label(t.draw_size, round_no), 0)
+        acc[1] += hits
     ranked = sorted(totals.items(), key=lambda kv: (kv[1][0], kv[1][1]), reverse=True)
     now = datetime.now()
     rows, scores, rank = [], [], 1
@@ -213,8 +223,10 @@ def recalc_scores(db: Session, t: Tournament) -> int:
 
 
 def recalc_all(db: Session) -> None:
-    """Страховка для воркера: пересчитать все v2-турниры, по которым ещё идёт игра."""
-    for t in db.query(Tournament).filter(Tournament.bracket_mode == "v2", Tournament.draw_size.isnot(None)).all():
+    """Страховка для воркера: пересчитать v2-турниры, по которым ещё идёт игра.
+    Завершённые не трогаем: их очки пересчитываются сразу при правке в админке."""
+    for t in db.query(Tournament).filter(Tournament.bracket_mode == "v2", Tournament.draw_size.isnot(None),
+                                         Tournament.status != TournamentStatus.COMPLETED).all():
         try:
             recalc_scores(db, t)
             db.commit()

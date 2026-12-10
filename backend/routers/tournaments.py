@@ -1,27 +1,29 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from typing import List
 import logging
 
-from database.db import get_db
+from database.db import get_db, releases_db
 from database import models
 from schemas import Tournament, TrueDraw, UserPick
 from utils.auth import get_current_user
 from utils.bracket import generate_bracket
 from utils.bracket_status import enrich_bracket_with_status, reconstruct_fantasy_bracket
 from services import bracket_v2_public as v2
+from utils import cache, fastjson
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
 @router.get("/tournaments", response_model=List[dict])
-def get_tournaments(db: Session = Depends(get_db)):
+@releases_db
+def get_tournaments(request: Request, db: Session = Depends(get_db)):
     logger.info("Fetching all tournaments")
     # Сортировка: Старые (1) -> Новые (100)
-    tournaments = db.query(models.Tournament).order_by(models.Tournament.id.asc()).all()
-    
-    return [_card(t) for t in tournaments]
+    # Короткий TTL: статус v2-турнира сам меняется на CLOSED в момент закрытия прогнозов
+    return cache.cached_json("tournaments", "all", 20, lambda: [
+        _card(t) for t in db.query(models.Tournament).order_by(models.Tournament.id.asc()).all()], request=request)
 
 
 def _card(t: models.Tournament) -> dict:
@@ -67,6 +69,7 @@ def _load(db: Session, tournament: models.Tournament, user_id: int):
 
 
 @router.get("/tournament/{id}", response_model=dict)
+@releases_db
 def get_tournament_by_id(
     id: int,
     db: Session = Depends(get_db),
@@ -144,17 +147,18 @@ def get_tournament_by_id(
         scores=None
     )
     
-    return {
+    return fastjson.response({
         **tournament_data.dict(),
         "rounds": rounds,
         "bracket": bracket,
         "has_picks": has_picks,
         "score": current_score,
         "correct_picks": current_correct
-    }
+    })
 
 # === НОВЫЙ ЭНДПОИНТ: ПРОСМОТР ЧУЖОЙ СЕТКИ ===
 @router.get("/tournament/{id}/user/{target_user_id}", response_model=dict)
+@releases_db
 def get_other_user_tournament(
     id: int,
     target_user_id: int,
@@ -233,7 +237,7 @@ def get_other_user_tournament(
         scores=None
     )
     
-    return {
+    return fastjson.response({
         **tournament_data.dict(),
         "rounds": rounds,
         "bracket": bracket,
@@ -241,4 +245,4 @@ def get_other_user_tournament(
         "score": current_score,
         "correct_picks": current_correct,
         "viewing_user_name": target_name
-    }
+    })

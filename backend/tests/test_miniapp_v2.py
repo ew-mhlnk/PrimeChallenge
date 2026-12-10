@@ -92,6 +92,8 @@ def test_full_tournament_in_miniapp(apps, admin_headers):
         lb = {r.user_id: r.rank for r in db.query(Leaderboard).filter_by(tournament_id=tid)}
     assert s == {500: (3, 1), 501: (0, 0)}  # ATP 250: четвертьфинал = 3 очка
     assert lb == {500: 1, 501: 2}
+    # лидерборд попадает в кэш...
+    assert [r["user_id"] for r in app.get(f"/leaderboard/tournament/{tid}").json()][:2] == [500, 501]
 
     # исправили победителя -> очки переходят
     admin.post(f"/admin/matches/{qf[0]['id']}/result", json={"winner_id": ids[1]}, headers=admin_headers)
@@ -99,7 +101,7 @@ def test_full_tournament_in_miniapp(apps, admin_headers):
         s = {u.user_id: u.score for u in db.query(UserScore).filter_by(tournament_id=tid)}
     assert s[501] > 0 and s[500] == 0
 
-    # лидерборд турнира работает как у старых
+    # ...и правка результата сбрасывает кэш: новые места видны сразу, без ожидания TTL
     rows = app.get(f"/leaderboard/tournament/{tid}").json()
     assert [r["user_id"] for r in rows][:2] == [501, 500]
 

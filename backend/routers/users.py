@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List
-from database.db import get_db
+from database.db import get_db, releases_db
 from database import models
 from utils.auth import get_current_user
 from pydantic import BaseModel
@@ -40,6 +40,7 @@ class ProfileStatsResponse(BaseModel):
 # --- Логика ---
 
 @router.get("/profile/stats", response_model=ProfileStatsResponse)
+@releases_db
 def get_profile_stats(db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     user_id = user["id"]
     

@@ -12,3 +12,4 @@ apscheduler==3.10.4
 requests==2.31.0
 alembic==1.13.3
 PyJWT==2.9.0
+redis==5.2.1

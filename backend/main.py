@@ -47,6 +47,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Сжатие больших ответов (сетка турнира ~100 КБ -> ~10 КБ). Кэшированные лидерборды уже сжаты заранее.
+from fastapi.middleware.gzip import GZipMiddleware
+
+
+class JsonGZipMiddleware(GZipMiddleware):
+    """Картинки (/images) уже сжаты, жать их ещё раз — только тратить процессор."""
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/images"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+app.add_middleware(JsonGZipMiddleware, minimum_size=2000, compresslevel=5)
+
 # === MIDDLEWARE (Логирование запросов) ===
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
@@ -141,6 +156,12 @@ scheduler = AsyncIOScheduler()
 @app.on_event("startup")
 async def startup_event():
     logger.info("Application startup")
+
+    # Потоков для обычных (def) ручек не больше, чем соединений в пуле БД: см. database/db.py
+    import anyio
+    from database.db import DB_MAX_OVERFLOW, DB_POOL_SIZE
+    threads = int(os.getenv("API_THREADS", str(DB_POOL_SIZE + DB_MAX_OVERFLOW)))
+    anyio.to_thread.current_default_thread_limiter().total_tokens = threads
 
     # 1. Инициализация таблиц БД
     init_db()

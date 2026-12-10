@@ -16,11 +16,19 @@ def normalize_db_url(url: str) -> str:
 
 SQLALCHEMY_DATABASE_URL = normalize_db_url(os.getenv("DATABASE_URL", ""))
 
+# Пул соединений одного процесса. Он должен быть не меньше числа потоков API (API_THREADS в main.py):
+# иначе под наплывом потоки ждут соединение, и весь API зависает на 30 секунд (проверено нагрузочным тестом).
+DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "10"))
+DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "15"))
+
 # client_encoding='utf8' гарантирует, что смайлики не превратятся в ???
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
     connect_args={"client_encoding": "utf8"},
     pool_pre_ping=True,
+    pool_size=DB_POOL_SIZE,
+    max_overflow=DB_MAX_OVERFLOW,
+    pool_timeout=10,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -55,10 +63,36 @@ def init_db():
         command.upgrade(cfg, "head")
 
 
-def get_db():
-    """Предоставляет сессию базы данных."""
+async def get_db():
+    """Предоставляет сессию базы данных.
+
+    Асинхронная намеренно: тогда закрытие сессии (возврат соединения в пул) идёт сразу в цикле событий,
+    а не ждёт свободный поток. С обычной def под наплывом все потоки ждали соединения, а соединения
+    ждали поток для закрытия, и API зависал на 30 секунд (нагрузочный тест, 200 одновременных).
+    """
     db = SessionLocal()
     try:
         yield db
     finally:
         db.close()
+
+
+def releases_db(endpoint):
+    """Для горячих ручек: вернуть соединение в пул сразу, как ручка посчитала ответ.
+
+    Иначе соединение висит «idle in transaction», пока FastAPI проверяет и сериализует большой ответ
+    (сетка на 128 — сотни килобайт), а под наплывом на это не хватает потоков, и пул кончается.
+    Ручка должна возвращать уже готовые данные (dict/list), без ленивых обращений к базе.
+    """
+    import functools
+
+    @functools.wraps(endpoint)
+    def wrapper(*args, **kwargs):
+        try:
+            return endpoint(*args, **kwargs)
+        finally:
+            db = kwargs.get("db")
+            if db is not None:
+                db.close()
+
+    return wrapper

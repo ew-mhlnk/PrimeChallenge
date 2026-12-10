@@ -454,6 +454,9 @@ def _sync_daily_logic(engine: Engine) -> None:
         """))
 
         # 4. ПОЛНЫЙ ПЕРЕСЧЕТ ЛИДЕРБОРДА (ATOMIC)
+        from utils import cache
+        session.execute(text("SELECT pg_advisory_xact_lock(724601)"))
+        cache.mark(session, "daily")
         session.execute(text("DELETE FROM daily_leaderboard"))
         session.execute(text("""
             INSERT INTO daily_leaderboard (user_id, total_points, correct_picks, total_picks)

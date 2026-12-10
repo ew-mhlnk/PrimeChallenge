@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from database.db import get_db
+from database.db import get_db, releases_db
 from database import models
 from services.finals_service import (
     GROUP_STAGES,
@@ -146,6 +146,7 @@ def _playoff_picks(payload: FinalsPicksPayload, draw: models.FinalsDraw) -> dict
 
 
 @router.get("/{tournament_id}")
+@releases_db
 def get_finals(
     tournament_id: int,
     db: Session = Depends(get_db),

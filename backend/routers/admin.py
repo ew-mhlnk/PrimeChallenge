@@ -25,9 +25,15 @@ from database.models import (
 )
 from services import bracket_v2, bracket_v2_public
 from services.tournament_meta import format_dates, month_label, tournament_year
+from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
 
-router = APIRouter()
+def _drop_public_cache(db: Session = Depends(get_db)) -> None:
+    """Любая сохранённая правка в админке сбрасывает кэш публичных списков и лидербордов."""
+    cache.mark(db, "lb", "tournaments")
+
+
+router = APIRouter(dependencies=[Depends(_drop_public_cache)])
 
 
 # ---------- helpers ----------
