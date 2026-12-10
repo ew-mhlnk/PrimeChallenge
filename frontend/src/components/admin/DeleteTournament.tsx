@@ -11,12 +11,13 @@ import { api, Tournament } from './api';
 import { dropCache, readCache, writeCache } from './useCached';
 
 // Удаление навсегда: сетка, прогнозы участников, очки и таблица лидеров по турниру.
-// Чтобы не нажать случайно, нужно вписать название турнира.
+// Если прогнозов ещё нет — достаточно подтвердить кнопкой. Если люди уже играли — нужно вписать название.
 export default function DeleteTournament({ t }: { t: Tournament }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  const strict = (t.pickers ?? 1) > 0; // пока не знаем — спрашиваем строго
   const back = t.bracket_mode === 'legacy' ? '/admin/tournaments?tab=archive' : '/admin/tournaments';
 
   const remove = async () => {
@@ -49,10 +50,18 @@ export default function DeleteTournament({ t }: { t: Tournament }) {
       <CardContent className="grid gap-3">
         {open ? (
           <>
-            <p className="text-sm">Впиши название турнира, чтобы подтвердить: <b>{t.name}</b></p>
-            <Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t.name} />
+            {strict ? (
+              <>
+                <p className="text-sm">
+                  По турниру уже есть прогнозы ({t.pickers} чел.), они тоже удалятся. Впиши название, чтобы подтвердить: <b>{t.name}</b>
+                </p>
+                <Input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t.name} />
+              </>
+            ) : (
+              <p className="text-sm">Прогнозов по турниру нет. Удалить «{t.name}»? Другие турниры не затрагиваются.</p>
+            )}
             <div className="flex gap-2">
-              <Button variant="destructive" disabled={busy || typed.trim() !== t.name.trim()} onClick={remove}>
+              <Button variant="destructive" disabled={busy || (strict && typed.trim() !== t.name.trim())} onClick={remove}>
                 <Trash2 /> Удалить навсегда
               </Button>
               <Button variant="ghost" onClick={() => { setOpen(false); setTyped(''); }}>Отмена</Button>

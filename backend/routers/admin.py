@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
 from database.db import get_db
@@ -419,7 +419,14 @@ def list_tournaments(mode: Optional[str] = None, _: int = Depends(require_admin)
 
 @router.get("/tournaments/{tid}")
 def get_tournament(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
-    return _tournament_out(_get_tournament(db, tid))
+    out = _tournament_out(_get_tournament(db, tid))
+    # Сколько людей уже сделали прогноз: от этого зависит, можно ли пересоздать сетку и как строго спрашивать при удалении
+    out["pickers"] = db.execute(text("""
+        SELECT count(DISTINCT user_id) FROM (
+            SELECT user_id FROM bracket_picks WHERE tournament_id = :t
+            UNION ALL SELECT user_id FROM user_picks WHERE tournament_id = :t
+            UNION ALL SELECT user_id FROM finals_picks WHERE tournament_id = :t) p"""), {"t": tid}).scalar() or 0
+    return out
 
 
 @router.post("/tournaments", status_code=201)

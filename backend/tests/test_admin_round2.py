@@ -78,3 +78,11 @@ def test_player_filters_duplicates_and_tour(client, admin_headers):
     assert client.post("/admin/players/guess-tour", headers=h).json()["updated"] == 1
     assert client.get(f"/admin/players?tour=ATP", headers=h).json()["items"][0]["id"] == a["id"]
     assert client.get("/admin/players?in_season=true", headers=h).json()["total"] == 1
+
+
+def test_tournament_pickers_and_resize(client, admin_headers):
+    t = client.post("/admin/tournaments", json={"name": "Resize", "draw_size": 32}, headers=admin_headers).json()
+    got = client.get(f"/admin/tournaments/{t['id']}", headers=admin_headers).json()
+    assert got["pickers"] == 0
+    d = client.post(f"/admin/tournaments/{t['id']}/draw", json={"draw_size": 64}, headers=admin_headers).json()
+    assert d["tournament"]["draw_size"] == 64 and len(d["rounds"][0]["matches"]) == 32
