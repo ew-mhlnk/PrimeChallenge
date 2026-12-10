@@ -68,11 +68,20 @@ def calculate_score_for_user(user_picks, true_draws_map, weights):
 
     return score, correct
 
+def lock_scores(db: Session, tournament_id: int) -> None:
+    """Один пересчёт очков турнира за раз (админка, воркер, синк). Блокировка до конца транзакции.
+    Без неё два одновременных пересчёта могли удвоить строки лидерборда."""
+    db.execute(text("SELECT pg_advisory_xact_lock(724600, :tid)"), {"tid": tournament_id})
+    from utils import cache
+    cache.mark(db, "lb")
+
+
 def update_tournament_leaderboard(tournament_id: int, db: Session):
     start_time = time.time()
     # logger.info(f"🚀 [T{tournament_id}] Calculating scores...")
     
     try:
+        lock_scores(db, tournament_id)
         # 1. Загружаем данные
         tournament = db.query(models.Tournament).filter(models.Tournament.id == tournament_id).first()
         if not tournament: return

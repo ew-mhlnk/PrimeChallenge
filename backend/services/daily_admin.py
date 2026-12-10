@@ -12,6 +12,9 @@ from database.models import Player
 
 def recalc_daily(db: Session) -> None:
     """Пересчитать все прогнозы и таблицу Daily. Дёшево: один UPDATE и один INSERT ... SELECT."""
+    from utils import cache
+    db.execute(text("SELECT pg_advisory_xact_lock(724601)"))  # воркер и админка не пересчитывают одновременно
+    cache.mark(db, "daily")
     db.execute(text("""
         UPDATE daily_picks dp
         SET is_correct = CASE WHEN dm.status = 'COMPLETED' AND dm.winner IS NOT NULL

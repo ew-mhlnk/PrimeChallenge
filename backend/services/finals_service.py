@@ -250,6 +250,8 @@ def recalculate_finals(tournament: models.Tournament, db: Session) -> None:
 
 def apply_finals_sheet(tournament: models.Tournament, rows, db: Session) -> None:
     """Применяет лист и пересчитывает очки одной транзакцией."""
+    from utils.score_calculator import lock_scores
+    lock_scores(db, tournament.id)
     parsed = parse_finals_sheet(rows)
     for warning in parsed["warnings"]:
         logger.error(f"[Finals T{tournament.id}] {warning}")

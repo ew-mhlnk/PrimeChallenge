@@ -1,32 +1,27 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
-from typing import List, Dict, Any, Tuple
-import time
+from typing import List
 
-from database.db import get_db
+from database.db import get_db, releases_db
 from database import models
 from utils.auth import get_current_user
+from utils import cache
 
 router = APIRouter()
 
-# --- СИСТЕМА КЭШИРОВАНИЯ ---
-# Структура: { "ключ_запроса": (timestamp, data) }
-_lb_cache: Dict[str, Tuple[float, List[dict]]] = {}
-CACHE_TTL = 60  # Время жизни кэша: 60 секунд
+# Лидерборды отдаются из общего кэша (utils/cache.py). Пересчёт очков сбрасывает группу "lb",
+# поэтому новые цифры видны сразу; TTL только страховка.
+CACHE_TTL = 300
 
 # --- 1. ГЛОБАЛЬНЫЙ ЛИДЕРБОРД ---
 @router.get("/", response_model=List[dict])
-def get_global_leaderboard(db: Session = Depends(get_db)):
-    # Глобальный рейтинг тоже можно закэшировать
-    cache_key = "global"
-    current_time = time.time()
-    
-    if cache_key in _lb_cache:
-        timestamp, data = _lb_cache[cache_key]
-        if current_time - timestamp < CACHE_TTL:
-            return data
+@releases_db
+def get_global_leaderboard(request: Request, db: Session = Depends(get_db)):
+    return cache.cached_json("lb", "global", CACHE_TTL, lambda: _global_leaderboard(db), request=request)
 
+
+def _global_leaderboard(db: Session) -> list:
     results = db.query(
         models.User.username,
         models.User.first_name,
@@ -60,14 +55,13 @@ def get_global_leaderboard(db: Session = Depends(get_db)):
             "percent": "0%"
         })
     
-    # Сохраняем в кэш
-    _lb_cache[cache_key] = (current_time, leaderboard)
     return leaderboard
 
 # --- 2. СПИСОК ТУРНИРОВ ---
 # Оптимизировано: вместо N+1 запросов (2 на каждый турнир) — 2 агрегированных запроса.
 # Список зависит от юзера (rank), поэтому кэшировать нельзя, но теперь он быстрый.
 @router.get("/list", response_model=List[dict])
+@releases_db
 def get_tournaments_with_ranks(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user)
@@ -77,11 +71,12 @@ def get_tournaments_with_ranks(
         models.Tournament.status.in_(["ACTIVE", "COMPLETED", "CLOSED"])
     ).order_by(models.Tournament.id.desc()).all()
     
-    counts = dict(
+    counts = {int(k): v for k, v in cache.cached("lb", "counts", CACHE_TTL, lambda: {
+        str(tid): n for tid, n in
         db.query(models.Leaderboard.tournament_id, func.count(models.Leaderboard.id))
           .group_by(models.Leaderboard.tournament_id)
           .all()
-    )
+    }).items()}
     my_ranks = dict(
         db.query(models.Leaderboard.tournament_id, models.Leaderboard.rank)
           .filter(models.Leaderboard.user_id == user_id)
@@ -103,17 +98,12 @@ def get_tournaments_with_ranks(
 
 # --- 3. ЛИДЕРБОРД КОНКРЕТНОГО ТУРНИРА (КЭШИРУЕМ) ---
 @router.get("/tournament/{tournament_id}", response_model=List[dict])
-def get_tournament_leaderboard(tournament_id: int, db: Session = Depends(get_db)):
-    cache_key = f"tourn_{tournament_id}"
-    current_time = time.time()
-    
-    # Проверка кэша
-    if cache_key in _lb_cache:
-        timestamp, data = _lb_cache[cache_key]
-        if current_time - timestamp < CACHE_TTL:
-            return data
+@releases_db
+def get_tournament_leaderboard(tournament_id: int, request: Request, db: Session = Depends(get_db)):
+    return cache.cached_json("lb", f"t{tournament_id}", CACHE_TTL, lambda: _tournament_leaderboard(db, tournament_id), request=request)
 
-    # Логика расчета (если кэша нет)
+
+def _tournament_leaderboard(db: Session, tournament_id: int) -> list:
     lb_results = db.query(models.Leaderboard, models.User)\
         .join(models.User, models.Leaderboard.user_id == models.User.user_id)\
         .filter(models.Leaderboard.tournament_id == tournament_id)\
@@ -161,27 +151,22 @@ def get_tournament_leaderboard(tournament_id: int, db: Session = Depends(get_db)
             "percent": f"{percent}%"
         })
         
-    # Сохраняем в кэш
-    _lb_cache[cache_key] = (current_time, output)
     return output
 
 # --- 4. КОМБИНИРОВАННЫЙ ЛИДЕРБОРД (КЭШИРУЕМ) ---
 @router.get("/combined", response_model=List[dict])
-def get_combined_leaderboard(ids: str, db: Session = Depends(get_db)):
-    # Кэшируем по строке ID (например "10,11")
-    cache_key = f"comb_{ids}"
-    current_time = time.time()
-    
-    if cache_key in _lb_cache:
-        timestamp, data = _lb_cache[cache_key]
-        if current_time - timestamp < CACHE_TTL:
-            return data
-
+@releases_db
+def get_combined_leaderboard(ids: str, request: Request, db: Session = Depends(get_db)):
     try:
-        tournament_ids = [int(i) for i in ids.split(",")]
+        tournament_ids = sorted({int(i) for i in ids.split(",")})
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid IDs format")
-    
+    key = "c" + ",".join(map(str, tournament_ids))
+    return cache.cached_json("lb", key, CACHE_TTL, lambda: _combined_leaderboard(db, tournament_ids), request=request)
+
+
+def _combined_leaderboard(db: Session, tournament_ids: list) -> list:
+
     scores = db.query(models.UserScore).filter(
         models.UserScore.tournament_id.in_(tournament_ids)
     ).all()
@@ -226,6 +211,4 @@ def get_combined_leaderboard(ids: str, db: Session = Depends(get_db)):
         entry["rank"] = current_rank
         final_output.append(entry)
     
-    # Сохраняем в кэш
-    _lb_cache[cache_key] = (current_time, final_output)
     return final_output

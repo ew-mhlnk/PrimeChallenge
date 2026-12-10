@@ -24,4 +24,5 @@ COPY . .
 EXPOSE 8000
 
 # Запуск
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# WEB_CONCURRENCY — число процессов API (по умолчанию 2). Каждый держит до 25 соединений с базой.
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2}"]

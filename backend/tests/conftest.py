@@ -41,6 +41,8 @@ def client(migrated):
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE bracket_picks, bracket_matches, players, admin_audit_log, "
                           "leaderboard, user_scores, user_picks, true_draw, images, daily_picks, daily_leaderboard, daily_matches, tournaments, users RESTART IDENTITY CASCADE"))
+    from utils import cache
+    cache.clear_local()  # id турниров начинаются заново, кэш прошлого теста не должен мешать
     app = FastAPI()
     app.include_router(admin.router, prefix="/admin")
     return TestClient(app)

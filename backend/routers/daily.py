@@ -1,20 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from typing import List, Optional, Tuple
 import time
 from datetime import datetime, date, timedelta
 
-from database.db import get_db
+from database.db import get_db, releases_db
 from database import models
 from utils.auth import get_current_user
 from pydantic import BaseModel
+from utils import cache
 
 router = APIRouter() 
 
-# --- КЭШ ---
-_leaderboard_cache: dict[str, Tuple[float, List[dict]]] = {}
-CACHE_TTL = 60 
+# Лидерборд Daily из общего кэша; синк результатов сбрасывает группу "daily"
+CACHE_TTL = 60
 
 # --- ID "БОГОВ" ДЛЯ DAILY ---
 GOD_DAILY_USERS = [1097762641, 8148191986, 7679429681, 8348181797]
@@ -45,6 +45,7 @@ class DailyLeaderboardEntry(BaseModel):
 # --- Endpoints ---
 
 @router.get("/matches", response_model=List[DailyMatchResponse])
+@releases_db
 def get_daily_matches(
     target_date: Optional[date] = Query(None), 
     db: Session = Depends(get_db), 
@@ -150,20 +151,17 @@ def make_daily_pick(
 
 # === УНИВЕРСАЛЬНЫЙ ЛИДЕРБОРД ===
 @router.get("/leaderboard", response_model=List[DailyLeaderboardEntry])
+@releases_db
 def get_daily_leaderboard(
+    request: Request,
     tournament_filter: Optional[str] = Query(None), 
     db: Session = Depends(get_db)
 ):
-    global _leaderboard_cache
-    
-    cache_key = tournament_filter if tournament_filter else "ALL"
-    current_time = time.time()
-    
-    if cache_key in _leaderboard_cache:
-        timestamp, data = _leaderboard_cache[cache_key]
-        if current_time - timestamp < CACHE_TTL:
-            return data
+    key = tournament_filter if tournament_filter else "ALL"
+    return cache.cached_json("daily", key, CACHE_TTL, lambda: _daily_leaderboard(db, tournament_filter), request=request)
 
+
+def _daily_leaderboard(db: Session, tournament_filter: Optional[str]) -> list:
     query = db.query(
         models.DailyPick.user_id,
         models.User.username,
@@ -201,5 +199,5 @@ def get_daily_leaderboard(
             "correct_picks": row.correct_picks
         })
         
-    _leaderboard_cache[cache_key] = (current_time, leaderboard)
+
     return leaderboard
