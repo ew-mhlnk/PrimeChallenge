@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowLeft, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, ApiError, Draw, DrawMatch, ISSUE_LABELS, LegacyDraw, STATUS_LABELS, Tournament } from '@/components/admin/api';
 import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
+import FinalsView from '@/components/admin/FinalsView';
 import DateRangeFields from '@/components/admin/DateRangeFields';
 import DeleteTournament from '@/components/admin/DeleteTournament';
 import ImageField from '@/components/admin/ImageField';
@@ -119,7 +120,6 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
   );
 }
 
-const FINALS_STAGE: Record<string, string> = { GROUP_A: 'Группа A', GROUP_B: 'Группа B', SF: 'Полуфиналы', F: 'Финал' };
 
 export default function TournamentPage() {
   const { id } = useParams<{ id: string }>();
@@ -235,21 +235,7 @@ export default function TournamentPage() {
           <TabsContent value="draw">
         <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
           {(!legacyDraw || legacyDraw.rounds.length === 0) && finals.length > 0 ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {finals.map((f) => (
-                <Card key={f.stage}>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{f.title || FINALS_STAGE[f.stage] || f.stage}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="grid gap-1 text-sm">
-                    {f.players.map((p) => (
-                      <span key={p} className={f.winners.includes(p) ? 'font-medium text-success' : 'text-muted-foreground'}>{p}</span>
-                    ))}
-                    {f.players.length === 0 && <span className="text-muted-foreground">Игроки ещё не известны</span>}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <FinalsView stages={finals} />
           ) : !legacyDraw || legacyDraw.rounds.length === 0 ? (
             <Card><CardContent className="p-6 text-sm text-muted-foreground">
               У этого архивного турнира нет сохранённой сетки. Нажми «Подтянуть недостающие сетки из таблицы» на вкладке «Архив»: там будет видно, что не так с его листом.

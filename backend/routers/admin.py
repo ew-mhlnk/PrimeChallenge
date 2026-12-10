@@ -840,7 +840,8 @@ def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends
             "score": " ".join(s for s in (r.set1, r.set2, r.set3, r.set4, r.set5) if s and s.strip()),
         } for r in items]})
     champion = next((r.player1 or r.winner for r in by_round.get("Champion", [])), None)
-    finals = [{"stage": f.stage, "title": f.title, "players": f.players or [], "winners": f.winners or []}
+    finals = [{"stage": f.stage, "title": f.title, "players": f.players or [], "winners": f.winners or [],
+               "columns": f.columns or [], "table_rows": f.table_rows or []}
               for f in sorted(db.query(FinalsDraw).filter(FinalsDraw.tournament_id == tid).all(),
                               key=lambda f: ["GROUP_A", "GROUP_B", "SF", "F"].index(f.stage)
                               if f.stage in ("GROUP_A", "GROUP_B", "SF", "F") else 9)]

@@ -45,7 +45,7 @@ export type LegacyDraw = {
   rounds: { label: string; matches: { position: number; player1: string | null; player2: string | null; winner: string | null; score: string }[] }[];
   champion: string | null;
   // итоговые турниры: группы, полуфиналы и финал (лист читает свой парсер)
-  finals?: { stage: string; title: string | null; players: string[]; winners: string[] }[];
+  finals?: FinalsStage[];
 };
 
 export type DrawMatch = {
@@ -217,4 +217,14 @@ export const DAILY_STATUS: Record<string, string> = {
   LIVE: 'Идёт',
   COMPLETED: 'Завершён',
   CANCELLED: 'Отменён',
+};
+
+/** Этап итогового турнира (WTA/ATP Finals) из листа таблицы. */
+export type FinalsStage = {
+  stage: string; // GROUP_A | GROUP_B | SF | F
+  title: string | null;
+  players: string[];
+  winners: string[];
+  columns?: string[];
+  table_rows?: { cells: string[]; wl: string }[];
 };
