@@ -13,3 +13,6 @@ requests==2.31.0
 alembic==1.13.3
 PyJWT==2.9.0
 redis==5.2.1
+celery[redis]==5.4.0
+# kombu новее 5.4 требует redis-py 6+, держим совместимую тройку
+kombu==5.4.2

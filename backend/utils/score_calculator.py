@@ -72,8 +72,31 @@ def lock_scores(db: Session, tournament_id: int) -> None:
     """Один пересчёт очков турнира за раз (админка, воркер, синк). Блокировка до конца транзакции.
     Без неё два одновременных пересчёта могли удвоить строки лидерборда."""
     db.execute(text("SELECT pg_advisory_xact_lock(724600, :tid)"), {"tid": tournament_id})
-    from utils import cache
+
+
+def replace_scores(db: Session, tournament_id: int, leaderboard_rows: list, score_rows: list) -> bool:
+    """Записать новые очки турнира целиком (одной транзакцией с вызывающим).
+    Если ничего не изменилось, база не трогается и событие не уходит: страховочный пересчёт раз в 10 минут
+    не будит цепочку задач зря. Возвращает True, если очки изменились."""
+    from utils import cache, events
+
+    old = {(r.user_id, r.rank, r.score, r.correct_picks) for r in db.execute(
+        text("SELECT user_id, rank, score, correct_picks FROM leaderboard WHERE tournament_id = :tid"),
+        {"tid": tournament_id})}
+    new = {(r["user_id"], r["rank"], r["score"], r["correct_picks"]) for r in leaderboard_rows}
+    scores_count = db.execute(text("SELECT count(*) FROM user_scores WHERE tournament_id = :tid"),
+                              {"tid": tournament_id}).scalar()
+    if old == new and len(old) == len(leaderboard_rows) and scores_count == len(score_rows):
+        return False
+    db.execute(text("DELETE FROM leaderboard WHERE tournament_id = :tid"), {"tid": tournament_id})
+    db.execute(text("DELETE FROM user_scores WHERE tournament_id = :tid"), {"tid": tournament_id})
+    if leaderboard_rows:
+        db.bulk_insert_mappings(models.Leaderboard, leaderboard_rows)
+    if score_rows:
+        db.bulk_insert_mappings(models.UserScore, score_rows)
     cache.mark(db, "lb")
+    events.after_commit(db, "tasks.jobs.scores_changed", tournament_id)
+    return True
 
 
 def update_tournament_leaderboard(tournament_id: int, db: Session):
@@ -153,15 +176,8 @@ def update_tournament_leaderboard(tournament_id: int, db: Session):
                 "updated_at": now_time
             })
 
-        # 4. ЗАПИСЬ (Только если проверки пройдены)
-        db.execute(text("DELETE FROM leaderboard WHERE tournament_id = :tid"), {"tid": tournament_id})
-        if final_leaderboard_rows:
-            db.bulk_insert_mappings(models.Leaderboard, final_leaderboard_rows)
-
-        db.execute(text("DELETE FROM user_scores WHERE tournament_id = :tid"), {"tid": tournament_id})
-        if user_score_updates:
-            db.bulk_insert_mappings(models.UserScore, user_score_updates)
-
+        # 4. ЗАПИСЬ (Только если проверки пройдены и что-то изменилось)
+        replace_scores(db, tournament_id, final_leaderboard_rows, user_score_updates)
         db.commit()
         
         elapsed = time.time() - start_time
