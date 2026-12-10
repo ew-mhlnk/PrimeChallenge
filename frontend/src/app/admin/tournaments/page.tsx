@@ -14,6 +14,8 @@ import LegacyDrawSync from '@/components/admin/LegacyDrawSync';
 import LegacyGaps from '@/components/admin/LegacyGaps';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { normalizeTag, TagPicker } from '@/components/admin/TagBadge';
+import ColumnHead, { Sort } from '@/components/admin/ColumnHead';
+import { STATUS_LABELS } from '@/components/admin/api';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -107,19 +109,33 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   );
 }
 
-function TournamentTable({ items, legacy }: { items: Tournament[]; legacy: boolean }) {
+type Controls = {
+  sort: Sort;
+  onSort: (s: Sort) => void;
+  filters: Record<string, string[]>;
+  setFilter: (k: string, v: string[]) => void;
+  options: Record<string, { value: string; label: string; count: number }[]>;
+};
+
+function TournamentTable({ items, legacy, c }: { items: Tournament[]; legacy: boolean; c?: Controls }) {
+  const head = (label: string, sortKey?: string, filterKey?: string) => c ? (
+    <ColumnHead
+      label={label} sortKey={sortKey} sort={c.sort} onSort={c.onSort}
+      filter={filterKey ? { options: c.options[filterKey] || [], selected: c.filters[filterKey] || [], onChange: (v) => c.setFilter(filterKey, v) } : undefined}
+    />
+  ) : label;
   const router = useRouter();
   return (
     <Table>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead className="w-14">ID</TableHead>
-          <TableHead>Название</TableHead>
-          <TableHead>Даты</TableHead>
-          <TableHead>Тег</TableHead>
-          {!legacy && <TableHead>Сетка</TableHead>}
-          {!legacy && <TableHead>Прогнозы до</TableHead>}
-          <TableHead>Статус</TableHead>
+          <TableHead>{head('Название', 'name')}</TableHead>
+          <TableHead>{head('Даты', 'date')}</TableHead>
+          <TableHead>{head('Тег', 'tag', 'tag')}</TableHead>
+          {!legacy && <TableHead>{head('Сетка', 'size', 'size')}</TableHead>}
+          {!legacy && <TableHead>{head('Прогнозы до', 'close')}</TableHead>}
+          <TableHead>{head('Статус', 'status', 'status')}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -158,15 +174,46 @@ export default function TournamentsPage() {
   };
 
   const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
-  const [tagFilter, setTagFilter] = useState('ВСЕ');
   const [query, setQuery] = useState('');
-  // Сезон: по дате начала, группами по месяцам; фильтр по тегу и поиск по названию
-  const seasonByMonth = useMemo(() => {
+  const [sort, setSort] = useState<Sort>({ key: 'date', dir: 'asc' });
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const colValue = (t: Tournament, k: string) =>
+    k === 'tag' ? normalizeTag(t.tag) || '—' : k === 'size' ? (t.draw_size ? String(t.draw_size) : '—') : t.status || 'PLANNED';
+  const options = useMemo(() => {
+    const out: Controls['options'] = {};
+    for (const k of ['tag', 'size', 'status']) {
+      const counts = new Map<string, number>();
+      season.forEach((t) => counts.set(colValue(t, k), (counts.get(colValue(t, k)) || 0) + 1));
+      out[k] = Array.from(counts.entries())
+        .sort(([a], [b]) => (k === 'size' ? Number(b) - Number(a) : a.localeCompare(b, 'ru')))
+        .map(([value, count]) => ({ value, count, label: k === 'status' ? STATUS_LABELS[value] || value : k === 'size' && value !== '—' ? `${value} игроков` : value }));
+    }
+    return out;
+  }, [season]);
+  const STATUS_ORDER = ['PLANNED', 'ACTIVE', 'CLOSED', 'COMPLETED'];
+  // Фильтры колонок + поиск; по умолчанию — по датам с группировкой по месяцам,
+  // при сортировке по другой колонке — одним списком.
+  const seasonGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = season
-      .filter((t) => tagFilter === 'ВСЕ' || normalizeTag(t.tag) === tagFilter)
-      .filter((t) => !q || t.name.toLowerCase().includes(q))
-      .sort((a, b) => (a.start_date || '9999').localeCompare(b.start_date || '9999') || a.name.localeCompare(b.name, 'ru'));
+      .filter((t) => Object.entries(filters).every(([k, v]) => !v.length || v.includes(colValue(t, k))))
+      .filter((t) => !q || t.name.toLowerCase().includes(q));
+    const key = (t: Tournament): string | number => {
+      switch (sort.key) {
+        case 'name': return t.name.toLowerCase();
+        case 'tag': return normalizeTag(t.tag) || '';
+        case 'size': return t.draw_size || 0;
+        case 'close': return t.picks_close_at || '9999';
+        case 'status': return STATUS_ORDER.indexOf(t.status || 'PLANNED');
+        default: return t.start_date || '9999';
+      }
+    };
+    list.sort((a, b) => {
+      const x = key(a), y = key(b);
+      const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ru');
+      return (sort.dir === 'asc' ? r : -r) || (a.start_date || '9999').localeCompare(b.start_date || '9999');
+    });
+    if (sort.key !== 'date') return [['', list] as const];
     const groups = new Map<string, Tournament[]>();
     for (const t of list) {
       const k = t.start_date ? t.start_date.slice(0, 7) : '';
@@ -176,7 +223,13 @@ export default function TournamentsPage() {
       k ? new Date(`${k}-01T00:00:00`).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '') : 'Без даты',
       l,
     ] as const);
-  }, [season, tagFilter, query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [season, filters, query, sort]);
+  const controls: Controls = {
+    sort, onSort: setSort, filters, options,
+    setFilter: (k, v) => setFilters((f) => ({ ...f, [k]: v })),
+  };
+  const anyFilter = Object.values(filters).some((v) => v.length) || !!query.trim();
   const archive = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'legacy'), [items]);
   const archiveByYear = useMemo(() => {
     const groups = new Map<string, Tournament[]>();
@@ -217,23 +270,21 @@ export default function TournamentsPage() {
         ) : (
           <div className="grid gap-6">
             <div className="flex flex-wrap items-center gap-2">
-              {['ВСЕ', 'ATP', 'WTA', 'ТБШ'].map((tag) => (
-                <Button key={tag} size="sm" variant={tagFilter === tag ? 'default' : 'outline'} onClick={() => setTagFilter(tag)}>
-                  {tag === 'ВСЕ' ? 'Все' : tag}
-                  <span className="ml-1 opacity-60">
-                    {tag === 'ВСЕ' ? season.length : season.filter((t) => normalizeTag(t.tag) === tag).length}
-                  </span>
-                </Button>
-              ))}
-              <Input className="ml-auto w-56" placeholder="Поиск по названию" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <Input className="w-64" placeholder="Поиск по названию" value={query} onChange={(e) => setQuery(e.target.value)} />
+              {anyFilter && (
+                <Button variant="ghost" size="sm" onClick={() => { setFilters({}); setQuery(''); }}>Сбросить фильтры</Button>
+              )}
+              <span className="ml-auto text-xs text-muted-foreground">Клик по заголовку — сортировка, воронка — фильтр</span>
             </div>
-            {seasonByMonth.length === 0 && <Card><p className="p-6 text-sm text-muted-foreground">Ничего не найдено</p></Card>}
-            {seasonByMonth.map(([label, list]) => (
-              <section key={label}>
-                <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold first-letter:uppercase">
-                  {label} <span className="text-sm font-normal text-muted-foreground">{list.length}</span>
-                </h2>
-                <Card><TournamentTable items={list} legacy={false} /></Card>
+            {seasonGroups.every(([, l]) => l.length === 0) && <Card><p className="p-6 text-sm text-muted-foreground">Ничего не найдено</p></Card>}
+            {seasonGroups.filter(([, l]) => l.length > 0).map(([label, list]) => (
+              <section key={label || 'all'}>
+                {label && (
+                  <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold first-letter:uppercase">
+                    {label} <span className="text-sm font-normal text-muted-foreground">{list.length}</span>
+                  </h2>
+                )}
+                <Card><TournamentTable items={list} legacy={false} c={controls} /></Card>
               </section>
             ))}
           </div>
