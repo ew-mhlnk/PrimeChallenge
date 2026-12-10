@@ -214,11 +214,8 @@ def recalc_scores(db: Session, t: Tournament) -> int:
                      "correct_picks": correct, "updated_at": now})
         scores.append({"user_id": uid, "tournament_id": t.id, "score": score, "correct_picks": correct,
                        "updated_at": now})
-    db.execute(text("DELETE FROM leaderboard WHERE tournament_id = :tid"), {"tid": t.id})
-    db.execute(text("DELETE FROM user_scores WHERE tournament_id = :tid"), {"tid": t.id})
-    if rows:
-        db.bulk_insert_mappings(Leaderboard, rows)
-        db.bulk_insert_mappings(UserScore, scores)
+    from utils.score_calculator import replace_scores
+    replace_scores(db, t.id, rows, scores)
     return len(rows)
 
 

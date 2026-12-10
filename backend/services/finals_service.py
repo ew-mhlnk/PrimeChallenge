@@ -241,11 +241,9 @@ def recalculate_finals(tournament: models.Tournament, db: Session) -> None:
         leaderboard_rows.append({**common, "rank": rank})
         score_rows.append(common)
 
-    db.query(models.Leaderboard).filter_by(tournament_id=tournament.id).delete()
-    db.query(models.UserScore).filter_by(tournament_id=tournament.id).delete()
-    if leaderboard_rows:
-        db.bulk_insert_mappings(models.Leaderboard, leaderboard_rows)
-        db.bulk_insert_mappings(models.UserScore, score_rows)
+    from utils.score_calculator import lock_scores, replace_scores
+    lock_scores(db, tournament.id)
+    replace_scores(db, tournament.id, leaderboard_rows, score_rows)
 
 
 def apply_finals_sheet(tournament: models.Tournament, rows, db: Session) -> None:
