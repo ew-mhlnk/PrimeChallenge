@@ -10,6 +10,7 @@ import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
 import FinalsView from '@/components/admin/FinalsView';
 import DateRangeFields from '@/components/admin/DateRangeFields';
 import DeleteTournament from '@/components/admin/DeleteTournament';
+import DrawSizeCard from '@/components/admin/DrawSizeCard';
 import ImageField from '@/components/admin/ImageField';
 import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
 import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
@@ -365,6 +366,9 @@ export default function TournamentPage() {
           <TabsContent value="settings">
             <div className="grid gap-6">
               <SettingsForm t={t} onSaved={setT} />
+              {t.draw_size && (
+                <DrawSizeCard key={t.draw_size} t={t} onChanged={(d) => { setDraw(d); setT({ ...t, ...d.tournament, pickers: t.pickers }); }} />
+              )}
               <DeleteTournament t={t} />
             </div>
           </TabsContent>

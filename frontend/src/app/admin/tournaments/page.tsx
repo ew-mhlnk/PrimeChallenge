@@ -13,7 +13,7 @@ import DateRangeFields from '@/components/admin/DateRangeFields';
 import LegacyDrawSync from '@/components/admin/LegacyDrawSync';
 import LegacyGaps from '@/components/admin/LegacyGaps';
 import ImageField from '@/components/admin/ImageField';
-import TagBadge, { TagPicker } from '@/components/admin/TagBadge';
+import TagBadge, { normalizeTag, TagPicker } from '@/components/admin/TagBadge';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -158,6 +158,25 @@ export default function TournamentsPage() {
   };
 
   const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
+  const [tagFilter, setTagFilter] = useState('ВСЕ');
+  const [query, setQuery] = useState('');
+  // Сезон: по дате начала, группами по месяцам; фильтр по тегу и поиск по названию
+  const seasonByMonth = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = season
+      .filter((t) => tagFilter === 'ВСЕ' || normalizeTag(t.tag) === tagFilter)
+      .filter((t) => !q || t.name.toLowerCase().includes(q))
+      .sort((a, b) => (a.start_date || '9999').localeCompare(b.start_date || '9999') || a.name.localeCompare(b.name, 'ru'));
+    const groups = new Map<string, Tournament[]>();
+    for (const t of list) {
+      const k = t.start_date ? t.start_date.slice(0, 7) : '';
+      groups.set(k, [...(groups.get(k) || []), t]);
+    }
+    return Array.from(groups.entries()).map(([k, l]) => [
+      k ? new Date(`${k}-01T00:00:00`).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '') : 'Без даты',
+      l,
+    ] as const);
+  }, [season, tagFilter, query]);
   const archive = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'legacy'), [items]);
   const archiveByYear = useMemo(() => {
     const groups = new Map<string, Tournament[]>();
@@ -188,16 +207,37 @@ export default function TournamentsPage() {
           </div>
         </Card>
       ) : tab === 'v2' ? (
-        <Card>
-          {season.length === 0 ? (
+        season.length === 0 ? (
+          <Card>
             <div className="flex flex-col items-center gap-3 p-12 text-center">
               <p className="text-muted-foreground">Турниров сезона пока нет</p>
               <Button variant="outline" onClick={() => setCreating(true)}><Plus /> Создать первый</Button>
             </div>
-          ) : (
-            <TournamentTable items={season} legacy={false} />
-          )}
-        </Card>
+          </Card>
+        ) : (
+          <div className="grid gap-6">
+            <div className="flex flex-wrap items-center gap-2">
+              {['ВСЕ', 'ATP', 'WTA', 'ТБШ'].map((tag) => (
+                <Button key={tag} size="sm" variant={tagFilter === tag ? 'default' : 'outline'} onClick={() => setTagFilter(tag)}>
+                  {tag === 'ВСЕ' ? 'Все' : tag}
+                  <span className="ml-1 opacity-60">
+                    {tag === 'ВСЕ' ? season.length : season.filter((t) => normalizeTag(t.tag) === tag).length}
+                  </span>
+                </Button>
+              ))}
+              <Input className="ml-auto w-56" placeholder="Поиск по названию" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            {seasonByMonth.length === 0 && <Card><p className="p-6 text-sm text-muted-foreground">Ничего не найдено</p></Card>}
+            {seasonByMonth.map(([label, list]) => (
+              <section key={label}>
+                <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold first-letter:uppercase">
+                  {label} <span className="text-sm font-normal text-muted-foreground">{list.length}</span>
+                </h2>
+                <Card><TournamentTable items={list} legacy={false} /></Card>
+              </section>
+            ))}
+          </div>
+        )
       ) : archive.length === 0 ? (
         <Card><p className="p-6 text-sm text-muted-foreground">Архив пуст</p></Card>
       ) : (

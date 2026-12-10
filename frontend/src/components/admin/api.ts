@@ -37,6 +37,7 @@ export type Tournament = {
   draw_locked?: boolean;
   draw_size: number | null;
   start_date: string | null;
+  pickers?: number; // сколько людей сделали прогноз (только в карточке одного турнира)
   end_date: string | null;
   year: number | null;
 };
