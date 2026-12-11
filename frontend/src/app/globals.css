@@ -197,3 +197,27 @@ body {
 /* Шрифты из пакетов @fontsource (см. app/layout.tsx и components/finals/shared/font.ts) */
 .font-inter { font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; }
 .font-finals { font-family: 'Montserrat Variable', ui-sans-serif, system-ui, sans-serif; }
+
+/* ===== Страница входа ===== */
+:root { --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes login-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes login-fade { from { opacity: 0; } to { opacity: 1; } }
+.login-rise {
+  opacity: 0;
+  animation: login-rise 520ms var(--ease-out-strong) forwards;
+  animation-delay: var(--d, 0ms);
+}
+.login-court { opacity: 0; animation: login-fade 900ms ease forwards; animation-delay: 80ms; }
+.login-press { transition: transform 160ms var(--ease-out-strong), background-color 200ms ease, border-color 200ms ease; }
+.login-press:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .login-yandex:hover { background-color: #F2F2F2; }
+  .login-tg:hover { background-color: #229ED9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-rise { animation: login-fade 200ms ease forwards; animation-delay: 0ms; }
+  .login-court { animation-duration: 200ms; }
+}

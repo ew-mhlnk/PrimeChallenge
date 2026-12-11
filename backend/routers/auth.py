@@ -76,7 +76,11 @@ from utils.auth import get_current_user  # noqa: E402
 def site_auth_config():
     """Что нужно странице входа: имя бота для виджета и client_id Яндекса (секретов тут нет)."""
     yandex_id, _ = site_auth.yandex_config()
-    return {"telegram_bot": site_auth.bot_username(), "yandex_client_id": yandex_id}
+    return {
+        "telegram_bot": site_auth.bot_username(),
+        "telegram_bot_id": site_auth.bot_id(),
+        "yandex_client_id": yandex_id,
+    }
 
 
 class TelegramWidgetLogin(BaseModel):

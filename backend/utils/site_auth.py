@@ -137,5 +137,11 @@ def _bot_username_from_api() -> str:
         return ""
 
 
+def bot_id() -> str:
+    """Числовой id бота: часть токена до двоеточия, она публичная (секрет после двоеточия)."""
+    head = (os.getenv("TELEGRAM_BOT_TOKEN") or "").split(":", 1)[0].strip()
+    return head if head.isdigit() else ""
+
+
 def bot_username() -> str:
     return os.getenv("TELEGRAM_BOT_USERNAME", "").strip().lstrip("@") or _bot_username_from_api()
