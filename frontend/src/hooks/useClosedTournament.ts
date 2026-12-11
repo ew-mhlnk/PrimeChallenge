@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Tournament, BracketMatch } from '@/types';
 import { useTournamentContext } from '@/context/TournamentContext';
@@ -8,8 +9,8 @@ type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 
 const waitForTelegram = async () => {
     for (let i = 0; i < 20; i++) {
-        if (typeof window !== 'undefined' && window.Telegram?.WebApp?.initData) {
-            return window.Telegram.WebApp.initData;
+        if (typeof window !== 'undefined' && getAuthSync()) {
+            return getAuthSync();
         }
         await new Promise(r => setTimeout(r, 100));
     }

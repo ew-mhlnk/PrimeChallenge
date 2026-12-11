@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { use, useEffect, useState, useRef } from 'react';
 import ActiveBracket from '@/components/bracket/ActiveBracket';
 import ClosedBracket from '@/components/bracket/ClosedBracket';
@@ -20,7 +21,7 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
 
   useEffect(() => {
       const fetchFreshData = async () => {
-          const initData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '';
+          const initData = typeof window !== 'undefined' ? getAuthSync() : '';
           const freshData = await loadTournament(id, initData || '');
           if (freshData) {
               setFullData(freshData);

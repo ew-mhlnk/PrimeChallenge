@@ -267,6 +267,21 @@ class BracketPick(Base):
     )
 
 
+class UserIdentity(Base):
+    """Способ входа на сайте: telegram (provider_uid = Telegram ID) или yandex."""
+    __tablename__ = "user_identities"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String, nullable=False)
+    provider_uid = Column(String, nullable=False)
+    email = Column(String, nullable=True)
+    avatar_url = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_login_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("provider", "provider_uid", name="uq_identity_provider_uid"),)
+
+
 class AdminAuditLog(Base):
     """Журнал правок из админки: кто, что, было/стало."""
     __tablename__ = "admin_audit_log"

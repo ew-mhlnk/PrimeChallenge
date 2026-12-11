@@ -88,14 +88,14 @@ export default function Home() {
   const userName = user?.firstName || 'Друг';
 
   return (
-    <div className="min-h-screen bg-[#141414] text-white flex flex-col relative overflow-x-hidden pb-32">
-      <main className="relative z-10 px-6 pt-12 flex flex-col gap-8">
+    <div className="min-h-screen bg-[#141414] text-white flex flex-col relative overflow-x-hidden pb-32 lg:pb-16">
+      <main className="relative z-10 px-6 pt-12 flex flex-col gap-8 w-full lg:mx-auto lg:max-w-[1200px] lg:px-8 lg:pt-10 lg:gap-10">
         {/* Приветствие */}
         <header className="flex flex-col justify-center mt-2">
             <span className="text-[14px] text-[#8E8E93] font-medium uppercase tracking-wide mb-1">
               Prime Bracket
             </span>
-            <h1 className="text-[32px] font-bold text-white leading-none tracking-tight">
+            <h1 className="text-[32px] lg:text-[44px] font-bold text-white leading-none tracking-tight">
               Привет, <span className="text-[#00B2FF]">{userName}</span>
             </h1>
         </header>
@@ -106,11 +106,11 @@ export default function Home() {
         {/* Список турниров */}
         <section>
           <div className="flex justify-between items-end mb-4">
-            <h2 className="text-[20px] font-bold text-white tracking-tight">
+            <h2 className="text-[20px] lg:text-[24px] font-bold text-white tracking-tight">
               Турниры этой недели
             </h2>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">
+          <div className="flex gap-2 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide lg:mx-0 lg:px-0">
             {filters.map((f) => (
               <FilterPill 
                 key={f.label} 
@@ -121,7 +121,7 @@ export default function Home() {
               />
             ))}
           </div>
-          <div className="flex flex-col gap-3 mt-1">
+          <div className="flex flex-col gap-3 mt-1 lg:grid lg:grid-cols-2 lg:gap-4 xl:grid-cols-3 lg:[&>*]:mb-0">
             {!tournaments ? (
                [1,2].map(i => (
                  <div key={i} className="h-[120px] w-full bg-[#1C1C1E] rounded-[24px] animate-pulse border border-white/5" />

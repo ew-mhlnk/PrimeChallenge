@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { Tournament } from '@/types';
 
@@ -52,12 +53,12 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
     try {
       let attempts = 0;
       if (typeof window !== 'undefined') {
-        while (!window.Telegram?.WebApp?.initData && attempts < 10) {
+        while (!getAuthSync() && attempts < 10) {
           await new Promise(r => setTimeout(r, 100));
           attempts++;
         }
       }
-      const initData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '';
+      const initData = typeof window !== 'undefined' ? getAuthSync() : '';
       const headers: HeadersInit = {};
       if (initData) headers['Authorization'] = initData;
 

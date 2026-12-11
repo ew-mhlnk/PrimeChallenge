@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
@@ -13,11 +14,11 @@ const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
 
 const fetcher = async (url: string) => {
     let attempts = 0;
-    while (typeof window !== 'undefined' && !window.Telegram?.WebApp?.initData && attempts < 20) {
+    while (typeof window !== 'undefined' && !getAuthSync() && attempts < 20) {
         await new Promise(r => setTimeout(r, 100));
         attempts++;
     }
-    const initData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '';
+    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
     
     const res = await fetch(url, {
         headers: { Authorization: initData || '' }
@@ -75,9 +76,7 @@ export default function TournamentLeaderboardPage({ params }: { params: Promise<
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
   useEffect(() => {
-      if (typeof window !== 'undefined' && window.Telegram?.WebApp?.initDataUnsafe?.user) {
-          setCurrentUserId(window.Telegram.WebApp.initDataUnsafe.user.id);
-      }
+      setCurrentUserId(currentUserIdOf());
   }, []);
 
   const { data: leaderboardData, isLoading: lbLoading } = useSWR<LeaderboardEntry[]>(

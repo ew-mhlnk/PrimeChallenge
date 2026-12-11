@@ -8,6 +8,9 @@ import { TournamentProvider } from '@/context/TournamentContext';
 import { ProfileProvider } from '@/context/ProfileContext';
 import { Suspense } from "react"; 
 import { YandexMetrica } from "@/components/YandexMetrica";
+import AuthGate from "@/components/AuthGate";
+import DesktopHeader from "@/components/DesktopHeader";
+import PageFrame from "@/components/PageFrame";
 
 // Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
 const inter = { className: "font-inter" };
@@ -60,8 +63,11 @@ export default function RootLayout({
                <YandexMetrica />
             </Suspense>
 
-            {children}
-            <Navigation />
+            <AuthGate>
+              <DesktopHeader />
+              <PageFrame>{children}</PageFrame>
+              <Navigation />
+            </AuthGate>
           </ProfileProvider>
         </TournamentProvider>
       </body>

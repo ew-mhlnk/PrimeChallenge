@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { useState, useEffect } from 'react';
 import { LeaderboardEntry, Tournament } from '@/types';
 
@@ -28,7 +29,7 @@ export default function Leaderboard({ tournaments }: LeaderboardProps) {
               method: 'GET',
               headers: {
                 'Content-Type': 'application/json',
-                'X-Telegram-Init-Data': window.Telegram?.WebApp?.initData || '',
+                'X-Telegram-Init-Data': getAuthSync() || '',
               },
             }
           );

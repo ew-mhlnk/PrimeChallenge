@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ClosedBracket from '@/components/bracket/ClosedBracket';
@@ -9,11 +10,11 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 // Хелпер авторизации
 const waitForTelegram = async () => {
     let attempts = 0;
-    while (typeof window !== 'undefined' && !window.Telegram?.WebApp?.initData && attempts < 20) {
+    while (typeof window !== 'undefined' && !getAuthSync() && attempts < 20) {
         await new Promise(r => setTimeout(r, 100));
         attempts++;
     }
-    return typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '';
+    return typeof window !== 'undefined' ? getAuthSync() : '';
 };
 
 export default function UserBracketPage({ params }: { params: Promise<{ id: string; userId: string }> }) {

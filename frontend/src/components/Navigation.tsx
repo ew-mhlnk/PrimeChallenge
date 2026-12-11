@@ -76,11 +76,11 @@ export default function Navigation() {
     }
   }, [scrollDirection]);
 
-  if (isTournamentPage || pathname.startsWith('/admin')) return null;
+  if (isTournamentPage || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname.startsWith('/auth/')) return null;
 
   return (
     <div 
-      className="fixed left-0 right-0 z-50 flex justify-center pointer-events-none"
+      className="fixed left-0 right-0 z-50 flex justify-center pointer-events-none lg:hidden"
       style={{ bottom: 'calc(34px + env(safe-area-inset-bottom))' }} 
     >
       <AnimatePresence>

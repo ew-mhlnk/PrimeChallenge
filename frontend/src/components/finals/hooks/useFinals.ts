@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { useCallback, useEffect, useState } from 'react';
 import { finalsToast, finalsToastError } from '../shared/toast';
 import { FinalsData, FinalsSavePayload } from '../shared/types';
@@ -9,7 +10,7 @@ const MAX_TIMER_MS = 2_000_000_000;
 
 const waitForTelegram = async () => {
   for (let i = 0; i < 20; i++) {
-    if (window.Telegram?.WebApp?.initData) return window.Telegram.WebApp.initData;
+    if (getAuthSync()) return getAuthSync();
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return '';
@@ -66,7 +67,7 @@ export function useFinals(tournamentId: string) {
   }, [data, load]);
 
   const save = useCallback(async (payload: FinalsSavePayload) => {
-    const initData = window.Telegram?.WebApp?.initData;
+    const initData = getAuthSync();
     if (!initData) {
       finalsToastError('Ошибка авторизации. Перезагрузка...');
       setTimeout(() => window.location.reload(), 1500);

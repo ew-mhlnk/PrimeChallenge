@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { ProfileStats } from '@/types';
 
@@ -26,13 +27,13 @@ export const ProfileProvider = ({ children }: { children: ReactNode }) => {
     try {
       let attempts = 0;
       if (typeof window !== 'undefined') {
-         while (!window.Telegram?.WebApp?.initData && attempts < 20) {
+         while (!getAuthSync() && attempts < 20) {
              await new Promise(r => setTimeout(r, 100));
              attempts++;
          }
       }
       
-      const initData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '';
+      const initData = typeof window !== 'undefined' ? getAuthSync() : '';
       if (!initData) return;
 
       const response = await fetch('/api/users/profile/stats', {

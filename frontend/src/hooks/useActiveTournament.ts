@@ -1,5 +1,6 @@
 'use client';
 
+import { getAuthSync } from '@/lib/auth';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
@@ -12,8 +13,8 @@ type PickPayload = {
 
 const waitForTelegram = async () => {
     for (let i = 0; i < 20; i++) {
-        if (typeof window !== 'undefined' && window.Telegram?.WebApp?.initData) {
-            return window.Telegram.WebApp.initData;
+        if (typeof window !== 'undefined' && getAuthSync()) {
+            return getAuthSync();
         }
         await new Promise(r => setTimeout(r, 100));
     }
@@ -181,7 +182,7 @@ export function useActiveTournament(id: string) {
     setSaveStatus('loading');
     
     // Берем свежий initData перед отправкой
-    const initData = window.Telegram?.WebApp?.initData;
+    const initData = getAuthSync();
     if (!initData) {
         toast.error('Ошибка авторизации. Перезагрузка...');
         setTimeout(() => window.location.reload(), 1500);

@@ -43,8 +43,12 @@ async def get_current_user(authorization: str = Header(default=None)):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    init_data_raw = authorization
-    user_data = verify_telegram_data(init_data_raw)
+    if authorization.startswith("Bearer "):
+        # Вход на сайте (Telegram-виджет или Яндекс), см. utils/site_auth.py
+        from utils.site_auth import user_from_token
+        user_data = user_from_token(authorization[7:])
+    else:
+        user_data = verify_telegram_data(authorization)  # мини-апп: initData
     if not user_data:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
