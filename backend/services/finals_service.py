@@ -277,6 +277,7 @@ def _sync_finals_logic() -> None:
             and t.sheet_name
             and t.sheet_name.strip()
             and getattr(t.status, "value", t.status) != "COMPLETED"
+            and not t.draw_locked  # результаты вписаны в админке — лист их не перезаписывает
         ]
         if not tournaments:
             return

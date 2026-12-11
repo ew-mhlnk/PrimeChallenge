@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import base64
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -859,6 +859,82 @@ def legacy_draw(tid: int, _: int = Depends(require_admin), db: Session = Depends
                               key=lambda f: ["GROUP_A", "GROUP_B", "SF", "F"].index(f.stage)
                               if f.stage in ("GROUP_A", "GROUP_B", "SF", "F") else 9)]
     return {"rounds": rounds, "champion": champion, "finals": finals}
+
+
+class FinalsResultsIn(BaseModel):
+    group_a: List[str] = []          # кто вышел из группы A (0–2)
+    group_b: List[str] = []
+    sf_players: List[str] = []       # 4 полуфиналиста: [пара 1, пара 1, пара 2, пара 2]
+    sf_winners: List[Optional[str]] = []  # победитель каждой пары или null
+    champion: Optional[str] = None
+
+
+@router.put("/tournaments/{tid}/finals")
+def set_finals_results(tid: int, body: FinalsResultsIn, admin_id: int = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    """Результаты итогового турнира из админки. После этого лист таблицы этот турнир больше не перезаписывает
+    (draw_locked); очки участников пересчитываются сразу."""
+    from services import finals_service as fs
+    t = _get_tournament(db, tid)
+    draws = {d.stage: d for d in db.query(FinalsDraw).filter(FinalsDraw.tournament_id == tid).all()}
+    if "GROUP_A" not in draws or "GROUP_B" not in draws:
+        raise HTTPException(409, "У турнира нет групп: сначала подтяни его из таблицы")
+    before = {k: {"players": d.players, "winners": d.winners} for k, d in draws.items()}
+
+    def pick(values, pool, label, limit):
+        out = []
+        for v in values:
+            if not v or not v.strip():
+                continue
+            p = fs.find_player(v, pool)
+            if not p:
+                raise HTTPException(400, f"{label}: «{v}» нет среди участников")
+            if p not in out:
+                out.append(p)
+        if len(out) > limit:
+            raise HTTPException(400, f"{label}: можно выбрать не больше {limit}")
+        return out
+
+    draws["GROUP_A"].winners = pick(body.group_a, draws["GROUP_A"].players, "Группа A", 2)
+    draws["GROUP_B"].winners = pick(body.group_b, draws["GROUP_B"].players, "Группа B", 2)
+
+    everyone = (draws["GROUP_A"].players or []) + (draws["GROUP_B"].players or [])
+    sf_players = [(fs.find_player(v, everyone) if v and v.strip() else "") for v in (body.sf_players + [""] * 4)[:4]]
+    if any(v and v.strip() and not p for v, p in zip(body.sf_players, sf_players)):
+        raise HTTPException(400, "Полуфинал: такого игрока нет в группах")
+    named = [p for p in sf_players if p]
+    if len(set(named)) != len(named):
+        raise HTTPException(400, "Полуфинал: один игрок стоит дважды")
+    sf_winners = []
+    for i, w in enumerate((body.sf_winners + [None, None])[:2]):
+        if w and w.strip():
+            p = fs.find_player(w, [x for x in sf_players[2 * i:2 * i + 2] if x])
+            if not p:
+                raise HTTPException(400, f"Полуфинал {i + 1}: победитель должен быть из этой пары")
+            sf_winners.append(p)
+    champion = []
+    if body.champion and body.champion.strip():
+        p = fs.find_player(body.champion, sf_winners)
+        if not p:
+            raise HTTPException(400, "Чемпион должен быть из победителей полуфиналов")
+        champion = [p]
+
+    for stage, title in (("SF", "Полуфинал"), ("F", "Финал")):
+        if stage not in draws:
+            draws[stage] = FinalsDraw(tournament_id=tid, stage=stage, title=title, players=[], columns=[],
+                                      table_rows=[], winners=[], opens_at=None, closes_at=None)
+            db.add(draws[stage])
+    draws["SF"].players = sf_players
+    draws["SF"].winners = sf_winners
+    draws["F"].winners = champion
+
+    t.draw_locked = True  # лист таблицы больше не перезапишет
+    _audit(db, admin_id, "update", "finals", tid, before,
+           {k: {"players": d.players, "winners": d.winners} for k, d in draws.items()})
+    db.flush()
+    fs.recalculate_finals(t, db)
+    db.commit()
+    return legacy_draw(tid, admin_id, db)
 
 
 class ImageUpload(BaseModel):

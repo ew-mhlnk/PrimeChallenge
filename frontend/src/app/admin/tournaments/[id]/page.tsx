@@ -236,7 +236,12 @@ export default function TournamentPage() {
           <TabsContent value="draw">
         <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
           {(!legacyDraw || legacyDraw.rounds.length === 0) && finals.length > 0 ? (
-            <FinalsView stages={finals} />
+            <FinalsView tid={t.id} stages={finals} onSaved={(d) => {
+              writeCache(`/tournaments/${t.id}/legacy-draw`, d);
+              setRawLegacy(d);
+              setFinals(d.finals || []);
+              setT({ ...t, draw_locked: true });
+            }} />
           ) : !legacyDraw || legacyDraw.rounds.length === 0 ? (
             <Card><CardContent className="p-6 text-sm text-muted-foreground">
               У этого архивного турнира нет сохранённой сетки. Нажми «Подтянуть недостающие сетки из таблицы» на вкладке «Архив»: там будет видно, что не так с его листом.
