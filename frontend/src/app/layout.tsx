@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/inter/wght.css";
 import localFont from 'next/font/local';
 import "./globals.css";
+import { SITE_URL, DESCRIPTION_RU, KEYWORDS_RU, KEYWORDS_EN } from "@/lib/seo";
 import Navigation from '@/components/Navigation';
 import { Toaster } from 'react-hot-toast';
 import { TournamentProvider } from '@/context/TournamentContext';
@@ -30,8 +31,28 @@ const visby = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Prime Bracket Challenge",
-  description: "Tennis Fantasy Game",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: 'Теннисный челлендж: прогнозы на теннис и сетки турниров ATP и WTA',
+    template: '%s · Теннисный челлендж',
+  },
+  description: DESCRIPTION_RU,
+  keywords: [...KEYWORDS_RU, ...KEYWORDS_EN],
+  applicationName: 'Теннисный челлендж',
+  alternates: { languages: { ru: '/login', en: '/en', 'x-default': '/login' } },
+  openGraph: {
+    type: 'website', siteName: 'Теннисный челлендж', locale: 'ru_RU', alternateLocale: ['en_US'],
+    title: 'Теннисный челлендж: угадывай сетки турниров ATP и WTA',
+    description: DESCRIPTION_RU,
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Теннисный челлендж' }],
+  },
+  twitter: { card: 'summary_large_image', images: ['/og.png'] },
+  // Коды подтверждения из Яндекс Вебмастера и Google Search Console (они публичные, кладутся в Coolify)
+  verification: {
+    yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION || undefined,
+    google: process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION || undefined,
+  },
+  formatDetection: { telephone: false },
 };
 
 export default function RootLayout({

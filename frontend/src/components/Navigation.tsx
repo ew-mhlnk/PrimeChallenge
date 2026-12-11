@@ -76,7 +76,7 @@ export default function Navigation() {
     }
   }, [scrollDirection]);
 
-  if (isTournamentPage || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname.startsWith('/auth/')) return null;
+  if (isTournamentPage || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname === '/en' || pathname.startsWith('/auth/')) return null;
 
   return (
     <div 

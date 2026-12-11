@@ -13,7 +13,7 @@ const LINKS = [
   { label: 'Профиль', path: '/profile' },
 ];
 
-const HIDDEN = [/^\/login/, /^\/auth\//, /^\/admin/];
+const HIDDEN = [/^\/login/, /^\/en(\/|$)/, /^\/auth\//, /^\/admin/];
 
 // Верхнее меню для компьютера (от 1024px). На телефоне и в мини-аппе — нижняя панель Navigation.
 export default function DesktopHeader() {

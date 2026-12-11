@@ -6,6 +6,6 @@ import { usePathname } from 'next/navigation';
 // Главная и админка сами решают, как раскладываться на широком экране.
 export default function PageFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
-  const wide = pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname.startsWith('/auth/');
+  const wide = pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname === '/en' || pathname.startsWith('/auth/');
   return <div className={wide ? '' : 'lg:mx-auto lg:max-w-[720px]'}>{children}</div>;
 }

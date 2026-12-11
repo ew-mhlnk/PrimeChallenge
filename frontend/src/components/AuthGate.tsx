@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { getSiteToken, inTelegram } from '@/lib/auth';
 
 // Кого пускаем без входа: страница входа, ответ Яндекса, правила и админка (у неё свой вход).
-const PUBLIC = [/^\/login/, /^\/auth\//, /^\/rules/, /^\/admin/];
+const PUBLIC = [/^\/login/, /^\/en(\/|$)/, /^\/auth\//, /^\/rules/, /^\/admin/];
 
 // В Telegram вход автоматический (initData). В браузере без входа — на страницу входа.
 export default function AuthGate({ children }: { children: React.ReactNode }) {
