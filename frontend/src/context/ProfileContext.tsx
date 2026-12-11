@@ -1,6 +1,6 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { waitAuth } from '@/lib/auth';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { ProfileStats } from '@/types';
 
@@ -25,15 +25,7 @@ export const ProfileProvider = ({ children }: { children: ReactNode }) => {
     setIsLoading((prev) => !isLoaded ? true : prev);
 
     try {
-      let attempts = 0;
-      if (typeof window !== 'undefined') {
-         while (!getAuthSync() && attempts < 20) {
-             await new Promise(r => setTimeout(r, 100));
-             attempts++;
-         }
-      }
-      
-      const initData = typeof window !== 'undefined' ? getAuthSync() : '';
+      const initData = typeof window !== 'undefined' ? await waitAuth() : '';
       if (!initData) return;
 
       const response = await fetch('/api/users/profile/stats', {

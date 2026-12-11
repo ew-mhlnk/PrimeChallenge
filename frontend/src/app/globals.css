@@ -221,3 +221,13 @@ body {
   .login-rise { animation: login-fade 200ms ease forwards; animation-delay: 0ms; }
   .login-court { animation-duration: 200ms; }
 }
+.faq-chevron { transition: transform 200ms var(--ease-out-strong); }
+.faq[open] .faq-chevron { transform: rotate(180deg); }
+/* Окно входа: появление снизу/по центру, без анимации из нуля */
+.sheet-backdrop { animation: login-fade 200ms ease forwards; }
+.sheet-panel { animation: sheet-in 280ms var(--ease-out-strong) forwards; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+@media (min-width: 1024px) {
+  @keyframes sheet-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+}
+@media (prefers-reduced-motion: reduce) { .sheet-panel { animation: login-fade 200ms ease forwards; } }

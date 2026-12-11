@@ -15,13 +15,14 @@ OTHER = {"id": 501, "first_name": "Bob", "last_name": "", "username": "bob"}
 @pytest.fixture()
 def apps(client):
     from routers import picks, tournaments, leaderboard
-    from utils.auth import get_current_user
+    from utils.auth import get_current_user, get_optional_user
     current = {"u": USER}
     app = FastAPI()
     app.include_router(tournaments.router)
     app.include_router(picks.router, prefix="/picks")
     app.include_router(leaderboard.router, prefix="/leaderboard")
     app.dependency_overrides[get_current_user] = lambda: current["u"]
+    app.dependency_overrides[get_optional_user] = lambda: current["u"]
     with SessionLocal() as db:
         db.add_all([User(user_id=500, first_name="Ann", username="ann"), User(user_id=501, first_name="Bob", username="bob")])
         db.commit()

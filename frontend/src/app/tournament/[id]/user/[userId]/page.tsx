@@ -1,6 +1,6 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { inTelegram, getAuthSync } from '@/lib/auth';
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ClosedBracket from '@/components/bracket/ClosedBracket';
@@ -10,7 +10,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 // Хелпер авторизации
 const waitForTelegram = async () => {
     let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && attempts < 20) {
+    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
         await new Promise(r => setTimeout(r, 100));
         attempts++;
     }

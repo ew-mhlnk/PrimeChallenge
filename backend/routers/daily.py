@@ -7,7 +7,7 @@ from datetime import datetime, date, timedelta
 
 from database.db import get_db, releases_db
 from database import models
-from utils.auth import get_current_user
+from utils.auth import get_current_user, get_optional_user
 from pydantic import BaseModel
 from utils import cache
 
@@ -49,7 +49,7 @@ class DailyLeaderboardEntry(BaseModel):
 def get_daily_matches(
     target_date: Optional[date] = Query(None), 
     db: Session = Depends(get_db), 
-    user: dict = Depends(get_current_user)
+    user: dict = Depends(get_optional_user)
 ):
     user_id = user["id"]
     query = db.query(models.DailyMatch).filter(models.DailyMatch.hidden.is_(False))

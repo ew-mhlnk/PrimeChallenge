@@ -1,9 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import useTournaments from '../hooks/useTournaments';
 import useAuth from '../hooks/useAuth';
+import { isGuest, goLogin } from '@/lib/loginPrompt';
 import { Tournament } from '@/types';
 import { TournamentCard } from '@/components/tournament/TournamentCard';
 import { FinalsCard } from '@/components/finals/FinalsCard';
@@ -53,7 +54,9 @@ const LoadingScreen = () => (
 
 export default function Home() {
   const { tournaments, error, isLoading } = useTournaments();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const [guest, setGuest] = useState(false);
+  useEffect(() => { if (!authLoading) setGuest(isGuest()); }, [authLoading]);
   const [selectedTag, setSelectedTag] = useState<string>('ВСЕ');
 
   const filters = [
@@ -90,15 +93,33 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-[#141414] text-white flex flex-col relative overflow-x-hidden pb-32 lg:pb-16">
       <main className="relative z-10 px-6 pt-12 flex flex-col gap-8 w-full lg:mx-auto lg:max-w-[1200px] lg:px-8 lg:pt-10 lg:gap-10">
-        {/* Приветствие */}
-        <header className="flex flex-col justify-center mt-2">
+        {/* Приветствие; гостю коротко объясняем игру и зовём войти */}
+        {guest ? (
+          <header className="mt-2 flex flex-col gap-5 rounded-[28px] border border-white/[0.07] bg-gradient-to-br from-[#00B2FF]/[0.12] to-transparent p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
+            <div>
+              <span className="mb-2 block text-[13px] font-medium uppercase tracking-[0.18em] text-[#8E8E93]">Prime Bracket</span>
+              <h1 className="text-[30px] font-bold leading-[1.02] tracking-tight text-white lg:text-[40px]">
+                Прогнозы на теннис: <span className="text-[#00B2FF]">угадай сетку</span>
+              </h1>
+              <p className="mt-3 max-w-[560px] text-[15px] leading-snug text-[#A1A1A6]">
+                Заполняй сетки турниров ATP и WTA, угадывай победителей матчей дня и поднимайся в рейтинге. Бесплатно и без ставок.
+              </p>
+            </div>
+            <button type="button" onClick={goLogin}
+              className="login-press h-12 shrink-0 rounded-[14px] bg-[#00B2FF] px-7 text-[15px] font-semibold text-white">
+              Войти и участвовать
+            </button>
+          </header>
+        ) : (
+          <header className="flex flex-col justify-center mt-2">
             <span className="text-[14px] text-[#8E8E93] font-medium uppercase tracking-wide mb-1">
               Prime Bracket
             </span>
             <h1 className="text-[32px] lg:text-[44px] font-bold text-white leading-none tracking-tight">
               Привет, <span className="text-[#00B2FF]">{userName}</span>
             </h1>
-        </header>
+          </header>
+        )}
 
         {/* Баннер отключен, вернуть: раскомментировать строку ниже и импорт вверху */}
         {/* <PromoBanner /> */}

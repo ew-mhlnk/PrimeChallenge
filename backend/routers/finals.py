@@ -17,7 +17,7 @@ from services.finals_service import (
     is_finals,
     stage_state,
 )
-from utils.auth import get_current_user
+from utils.auth import get_current_user, get_optional_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -150,7 +150,7 @@ def _playoff_picks(payload: FinalsPicksPayload, draw: models.FinalsDraw) -> dict
 def get_finals(
     tournament_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_optional_user),
 ):
     tournament = _get_tournament(tournament_id, db)
     draws = _get_draws(tournament_id, db)

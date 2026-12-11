@@ -1,6 +1,7 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { getAuthSync, waitAuth } from '@/lib/auth';
+import { requireLogin } from '@/lib/loginPrompt';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
@@ -11,15 +12,8 @@ type PickPayload = {
   tournament_id: number; round: string; match_number: number; predicted_winner: string;
 };
 
-const waitForTelegram = async () => {
-    for (let i = 0; i < 20; i++) {
-        if (typeof window !== 'undefined' && getAuthSync()) {
-            return getAuthSync();
-        }
-        await new Promise(r => setTimeout(r, 100));
-    }
-    return null;
-};
+// В Telegram ждём initData, на сайте гость сразу идёт без заголовка
+const waitForTelegram = () => waitAuth();
 
 export function useActiveTournament(id: string) {
   const { getTournamentData, loadTournament } = useTournamentContext();
@@ -163,6 +157,7 @@ export function useActiveTournament(id: string) {
 
   const handlePick = (round: string, matchId: string, player: string) => {
     if (!player || player === 'Bye' || player === 'TBD') return;
+    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return;
 
     setBracket((prev) => {
       const nb: BracketRoundMap = JSON.parse(JSON.stringify(prev));
@@ -179,6 +174,7 @@ export function useActiveTournament(id: string) {
 
   // --- SAVE ---
   const savePicks = async () => {
+    if (!requireLogin()) return;
     setSaveStatus('loading');
     
     // Берем свежий initData перед отправкой
