@@ -75,4 +75,4 @@ def test_yandex_not_configured(site, monkeypatch):
     r = site.post("/auth/yandex", json={"code": "x"})
     assert r.status_code == 400 and "не настроен" in r.json()["detail"]
     monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "@prime_bot")
-    assert site.get("/auth/config").json() == {"telegram_bot": "prime_bot", "yandex_client_id": ""}
+    assert site.get("/auth/config").json() == {"telegram_bot": "prime_bot", "telegram_bot_id": "123456", "yandex_client_id": ""}
