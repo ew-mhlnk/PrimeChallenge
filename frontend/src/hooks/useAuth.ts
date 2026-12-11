@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import { getSiteUser, inTelegram } from '@/lib/auth';
 
-// Тип для нашего состояния пользователя внутри React
+// Текущий игрок: в мини-аппе из Telegram, на сайте — из входа (Telegram-виджет или Яндекс).
 interface User {
   id: number;
   firstName: string;
@@ -8,15 +9,12 @@ interface User {
   photoUrl?: string;
 }
 
-// Тип для "сырых" данных от Telegram (чтобы не использовать any)
 interface TelegramUser {
   id: number;
   first_name: string;
   last_name?: string;
   username?: string;
   photo_url?: string;
-  language_code?: string;
-  is_premium?: boolean;
 }
 
 export default function useAuth() {
@@ -27,59 +25,31 @@ export default function useAuth() {
   useEffect(() => {
     const initializeAuth = async () => {
       try {
-        const waitForTelegramScript = () => {
-          return new Promise<void>((resolve, reject) => {
-            const startTime = Date.now();
-            const timeout = 5000;
-            const checkScript = () => {
-              if (window.Telegram?.WebApp) {
-                resolve();
-              } else if (Date.now() - startTime > timeout) {
-                reject(new Error('Timeout'));
-              } else {
-                setTimeout(checkScript, 100);
-              }
-            };
-            checkScript();
-          });
-        };
-
-        await waitForTelegramScript();
-        const telegram = window.Telegram!.WebApp;
-        telegram.ready();
-
-        const initData = telegram.initData;
-        
-        // ИСПРАВЛЕНИЕ: Используем `unknown`, затем наш интерфейс `TelegramUser`.
-        // Это безопасный способ сказать TypeScript: "Я знаю структуру этого объекта лучше тебя".
-        const telegramUser = telegram.initDataUnsafe.user as unknown as TelegramUser;
-
-        if (telegramUser) {
-            setUser({
-              id: telegramUser.id,
-              firstName: telegramUser.first_name,
-              username: telegramUser.username, 
-              photoUrl: telegramUser.photo_url
-            });
-        }
-
-        if (initData) {
+        // Ждём скрипт Telegram недолго: на сайте его WebApp есть, но initData пустой
+        for (let i = 0; i < 10 && !window.Telegram?.WebApp; i++) await new Promise((r) => setTimeout(r, 100));
+        const telegram = window.Telegram?.WebApp;
+        if (telegram && inTelegram()) {
+          telegram.ready();
+          const tg = telegram.initDataUnsafe.user as unknown as TelegramUser;
+          if (tg) setUser({ id: tg.id, firstName: tg.first_name, username: tg.username, photoUrl: tg.photo_url });
+          if (telegram.initData) {
             await fetch('/api/auth/', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ initData }),
+              body: JSON.stringify({ initData: telegram.initData }),
             });
+          }
+          return;
         }
-
+        const site = getSiteUser();
+        if (site) setUser({ id: site.id, firstName: site.first_name, username: site.username, photoUrl: site.photo_url });
       } catch (err) {
-        // Чтобы линтер не ругался на unused var, выводим ошибку в консоль
         console.error('Auth error:', err);
         setError('Auth failed');
       } finally {
         setIsLoading(false);
       }
     };
-
     initializeAuth();
   }, []);
 

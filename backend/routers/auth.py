@@ -61,3 +61,59 @@ def auth(auth_data: AuthRequest, db: Session = Depends(get_db)):
     except Exception as e:
         logger.error(f"Database error in auth: {e}")
         raise HTTPException(status_code=500, detail="Database error")
+
+# ---------- вход на сайте ----------
+
+from fastapi import Request  # noqa: E402
+from typing import Optional  # noqa: E402
+
+from utils import site_auth  # noqa: E402
+from utils.admin_auth import verify_login_widget  # noqa: E402
+from utils.auth import get_current_user  # noqa: E402
+
+
+@router.get("/config")
+def site_auth_config():
+    """Что нужно странице входа: имя бота для виджета и client_id Яндекса (секретов тут нет)."""
+    yandex_id, _ = site_auth.yandex_config()
+    return {"telegram_bot": site_auth.bot_username(), "yandex_client_id": yandex_id}
+
+
+class TelegramWidgetLogin(BaseModel):
+    id: int
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    username: Optional[str] = None
+    photo_url: Optional[str] = None
+    auth_date: int
+    hash: str
+
+
+@router.post("/telegram")
+def site_login_telegram(body: TelegramWidgetLogin, db: Session = Depends(get_db)):
+    data = verify_login_widget(body.model_dump())
+    if not data:
+        raise HTTPException(status_code=403, detail="Telegram не подтвердил вход, попробуй ещё раз")
+    user = site_auth.login_telegram(db, data)
+    db.commit()
+    return {"token": site_auth.issue_token(user), "user": site_auth.user_out(user, data.get("photo_url"))}
+
+
+class YandexLogin(BaseModel):
+    code: str
+
+
+@router.post("/yandex")
+def site_login_yandex(body: YandexLogin, db: Session = Depends(get_db)):
+    try:
+        profile = site_auth.yandex_profile(body.code)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    user, avatar = site_auth.login_yandex(db, profile)
+    db.commit()
+    return {"token": site_auth.issue_token(user), "user": site_auth.user_out(user, avatar)}
+
+
+@router.get("/me")
+def site_me(user: dict = Depends(get_current_user)):
+    return user
