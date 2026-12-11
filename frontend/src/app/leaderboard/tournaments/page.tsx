@@ -1,5 +1,5 @@
 'use client';
-import { getAuthSync } from '@/lib/auth';
+import { inTelegram, getAuthSync } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
@@ -23,7 +23,7 @@ interface TournamentRanked {
 
 const fetcher = async (url: string) => {
     let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && attempts < 20) {
+    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
         await new Promise(r => setTimeout(r, 100));
         attempts++;
     }

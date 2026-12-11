@@ -1,6 +1,6 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { waitAuth } from '@/lib/auth';
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { Tournament } from '@/types';
 
@@ -51,14 +51,7 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
   const fetchTournaments = useCallback(async () => {
     setIsLoading((prev) => !isLoaded ? true : prev);
     try {
-      let attempts = 0;
-      if (typeof window !== 'undefined') {
-        while (!getAuthSync() && attempts < 10) {
-          await new Promise(r => setTimeout(r, 100));
-          attempts++;
-        }
-      }
-      const initData = typeof window !== 'undefined' ? getAuthSync() : '';
+      const initData = typeof window !== 'undefined' ? await waitAuth() : '';
       const headers: HeadersInit = {};
       if (initData) headers['Authorization'] = initData;
 

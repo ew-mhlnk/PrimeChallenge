@@ -57,3 +57,13 @@ async def get_current_user(authorization: str = Header(default=None)):
         )
 
     return user_data
+
+GUEST = {"id": 0, "guest": True}
+
+
+async def get_optional_user(authorization: str = Header(default=None)):
+    """Для страниц, которые видны без входа: гость получает id 0 (у него нет прогнозов).
+    Если заголовок есть, проверяем его как обычно, чтобы просроченный вход не выглядел гостем."""
+    if not authorization:
+        return dict(GUEST)
+    return await get_current_user(authorization)

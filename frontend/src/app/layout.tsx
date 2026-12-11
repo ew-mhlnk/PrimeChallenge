@@ -12,6 +12,7 @@ import { YandexMetrica } from "@/components/YandexMetrica";
 import AuthGate from "@/components/AuthGate";
 import DesktopHeader from "@/components/DesktopHeader";
 import PageFrame from "@/components/PageFrame";
+import LoginSheet from "@/components/LoginSheet";
 
 // Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
 const inter = { className: "font-inter" };
@@ -39,7 +40,6 @@ export const metadata: Metadata = {
   description: DESCRIPTION_RU,
   keywords: [...KEYWORDS_RU, ...KEYWORDS_EN],
   applicationName: 'Теннисный челлендж',
-  alternates: { languages: { ru: '/login', en: '/en', 'x-default': '/login' } },
   openGraph: {
     type: 'website', siteName: 'Теннисный челлендж', locale: 'ru_RU', alternateLocale: ['en_US'],
     title: 'Теннисный челлендж: угадывай сетки турниров ATP и WTA',
@@ -88,6 +88,7 @@ export default function RootLayout({
               <DesktopHeader />
               <PageFrame>{children}</PageFrame>
               <Navigation />
+              <LoginSheet />
             </AuthGate>
           </ProfileProvider>
         </TournamentProvider>

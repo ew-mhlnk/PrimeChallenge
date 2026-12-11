@@ -75,3 +75,17 @@ export function appJsonLd(lang: 'ru' | 'en') {
   };
 }
 
+
+// Список турниров для карты сайта и заголовков страниц (на сервере, с кэшем на час)
+export type TournamentBrief = { id: number; name: string; dates?: string; type?: string; status?: string;
+  surface?: string; description?: string; image_url?: string; tag?: string };
+
+export async function fetchTournaments(): Promise<TournamentBrief[]> {
+  const api = (process.env.API_URL || '').replace(/\/$/, '');
+  if (!api) return [];
+  try {
+    const r = await fetch(`${api}/tournaments`, { next: { revalidate: 3600 } });
+    if (!r.ok) { console.error("fetchTournaments status", r.status); return []; }
+    return (await r.json()) as TournamentBrief[];
+  } catch (e) { console.error("fetchTournaments", e); return []; }
+}

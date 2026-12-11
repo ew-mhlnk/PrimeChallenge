@@ -1,6 +1,7 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { getAuthSync, waitAuth } from '@/lib/auth';
+import { requireLogin } from '@/lib/loginPrompt';
 import { useCallback, useEffect, useState } from 'react';
 import { finalsToast, finalsToastError } from '../shared/toast';
 import { FinalsData, FinalsSavePayload } from '../shared/types';
@@ -8,13 +9,8 @@ import { FinalsData, FinalsSavePayload } from '../shared/types';
 const REFRESH_MS = 60_000;
 const MAX_TIMER_MS = 2_000_000_000;
 
-const waitForTelegram = async () => {
-  for (let i = 0; i < 20; i++) {
-    if (getAuthSync()) return getAuthSync();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return '';
-};
+// В Telegram ждём initData, на сайте гость сразу идёт без заголовка
+const waitForTelegram = () => waitAuth();
 
 export function useFinals(tournamentId: string) {
   const [data, setData] = useState<FinalsData | null>(null);
@@ -67,6 +63,7 @@ export function useFinals(tournamentId: string) {
   }, [data, load]);
 
   const save = useCallback(async (payload: FinalsSavePayload) => {
+    if (!requireLogin('Чтобы сохранить прогноз на итоговый турнир, нужен аккаунт.')) return false;
     const initData = getAuthSync();
     if (!initData) {
       finalsToastError('Ошибка авторизации. Перезагрузка...');

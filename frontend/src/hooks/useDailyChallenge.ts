@@ -1,20 +1,14 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { getAuthSync, waitAuth } from '@/lib/auth';
+import { requireLogin } from '@/lib/loginPrompt';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { DailyMatch } from '@/types';
 
-const waitForTelegram = async () => {
-    for (let i = 0; i < 20; i++) {
-        if (typeof window !== 'undefined' && getAuthSync()) {
-            return getAuthSync();
-        }
-        await new Promise(r => setTimeout(r, 100));
-    }
-    return '';
-};
+// В Telegram ждём initData, на сайте гость сразу идёт без заголовка
+const waitForTelegram = () => waitAuth();
 
 export function useDailyChallenge() {
   const [matches, setMatches] = useState<DailyMatch[]>([]);
@@ -88,6 +82,7 @@ export function useDailyChallenge() {
   }, [fetchMatches]);
 
   const makePick = useCallback(async (matchId: string, winner: 1 | 2) => {
+      if (!requireLogin('Чтобы угадывать победителей матчей дня, нужен аккаунт.')) return;
       impact('medium');
       
       // 1. Оптимистичное обновление (Сразу красим кнопку)

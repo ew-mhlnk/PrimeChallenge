@@ -5,7 +5,7 @@ from typing import List
 
 from database.db import get_db, releases_db
 from database import models
-from utils.auth import get_current_user
+from utils.auth import get_current_user, get_optional_user
 from utils import cache
 
 router = APIRouter()
@@ -64,7 +64,7 @@ def _global_leaderboard(db: Session) -> list:
 @releases_db
 def get_tournaments_with_ranks(
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user)
+    user: dict = Depends(get_optional_user)
 ):
     user_id = user["id"]
     tournaments = db.query(models.Tournament).filter(

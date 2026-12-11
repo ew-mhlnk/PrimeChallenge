@@ -6,7 +6,7 @@ import logging
 from database.db import get_db, releases_db
 from database import models
 from schemas import Tournament, TrueDraw, UserPick
-from utils.auth import get_current_user
+from utils.auth import get_current_user, get_optional_user
 from utils.bracket import generate_bracket
 from utils.bracket_status import enrich_bracket_with_status, reconstruct_fantasy_bracket
 from services import bracket_v2_public as v2
@@ -73,7 +73,7 @@ def _load(db: Session, tournament: models.Tournament, user_id: int):
 def get_tournament_by_id(
     id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user)
+    user: dict = Depends(get_optional_user)
 ):
     logger.info(f"Fetching tournament with id={id}")
     tournament = db.query(models.Tournament).filter(models.Tournament.id == id).first()
@@ -163,7 +163,7 @@ def get_other_user_tournament(
     id: int,
     target_user_id: int,
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user)
+    user: dict = Depends(get_optional_user)
 ):
     """
     Получение сетки ДРУГОГО пользователя.

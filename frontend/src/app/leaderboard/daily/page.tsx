@@ -1,6 +1,6 @@
 'use client';
 
-import { getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
+import { inTelegram, getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
@@ -20,7 +20,7 @@ const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
 
 const fetcher = async (url: string) => {
     let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && attempts < 20) {
+    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
         await new Promise(r => setTimeout(r, 100));
         attempts++;
     }
