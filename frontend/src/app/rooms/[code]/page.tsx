@@ -31,7 +31,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   const [board, setBoard] = useState<Board | null>(null);
   const [missing, setMissing] = useState(false);
   const [scope, setScope] = useState<number | 'season'>('season');
-  const [sheet, setSheet] = useState<'manage' | 'rename' | null>(null);
+  const [sheet, setSheet] = useState<'manage' | 'rename' | 'transfer' | 'report' | null>(null);
+  const [reason, setReason] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -98,6 +99,23 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     await roomsApi(`/${code}`, { method: 'PATCH', body: JSON.stringify({ is_private: v }) });
     await load();
   }, v ? 'Комната закрыта: новые участники только по заявке' : 'Комната открыта');
+  const transfer = (uid: number, who: string) => {
+    if (!window.confirm(`Передать комнату игроку ${who}? Управлять ей будет он, а ты останешься участником.`)) return;
+    act(async () => { await roomsApi(`/${code}/transfer`, { method: 'POST', body: JSON.stringify({ user_id: uid }) }); setSheet(null); await load(); },
+      'Комната передана');
+  };
+  const newLink = () => {
+    if (!window.confirm('Сделать новую ссылку? Старая перестанет работать, а все, кто уже в комнате, останутся.')) return;
+    act(async () => {
+      const r = await roomsApi<Room>(`/${code}/new-link`, { method: 'POST' });
+      setSheet(null);
+      router.replace(`/rooms/${r.code}`);
+    }, 'Новая ссылка готова, старая больше не работает');
+  };
+  const report = () => act(async () => {
+    await roomsApi(`/${code}/report`, { method: 'POST', body: JSON.stringify({ reason }) });
+    setSheet(null); setReason('');
+  }, 'Спасибо, жалоба отправлена');
   const remove = (uid: number) => act(async () => { await roomsApi(`/${code}/members/${uid}`, { method: 'DELETE' }); await load(); });
   const del = () => {
     if (!window.confirm('Удалить комнату для всех участников?')) return;
@@ -251,14 +269,30 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
             )}
           </div>
         )}
+        {room && !room.is_owner && (
+          <div className="flex justify-center">
+            <button onClick={() => { if (requireLogin('Чтобы пожаловаться на комнату, нужен аккаунт.')) setSheet('report'); }}
+              className="rounded-full px-4 py-1 text-[12px] font-medium text-[#5F6067] transition-transform active:scale-[0.97]">
+              Пожаловаться
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Управление для создателя */}
       <Sheet open={sheet === 'manage'} onClose={closeSheet} title="Управление комнатой">
         <div className="grid gap-2.5">
           <button onClick={() => { setName(room?.name || ''); setSheet('rename'); }} className="login-press flex h-12 items-center justify-between rounded-[14px] bg-[#2C2C2E] px-4 text-[15px] font-semibold">
-            Переименовать <span className="text-[#8E8E93]">{room?.name}</span>
+            Переименовать <span className="max-w-[55%] truncate text-[#8E8E93]">{room?.name}</span>
           </button>
+          <button onClick={newLink} disabled={busy} className="login-press flex h-12 items-center justify-between rounded-[14px] bg-[#2C2C2E] px-4 text-left text-[15px] font-semibold">
+            Новая ссылка <span className="text-[12px] font-medium text-[#8E8E93]">старая отключится</span>
+          </button>
+          {(board?.rows.length || 0) > 1 && (
+            <button onClick={() => setSheet('transfer')} className="login-press flex h-12 items-center justify-between rounded-[14px] bg-[#2C2C2E] px-4 text-[15px] font-semibold">
+              Передать комнату <span className="text-[12px] font-medium text-[#8E8E93]">другому участнику</span>
+            </button>
+          )}
           <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">Кто может вступить</p>
           {room && <PrivacyPicker value={room.is_private} onChange={(v) => v !== room.is_private && setPrivacy(v)} />}
           <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">Участники</p>
@@ -277,6 +311,34 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           </button>
           <button onClick={closeSheet} className={ghostBtn}>Закрыть</button>
         </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'transfer'} onClose={closeSheet} title="Кому передать комнату">
+        <div className="grid gap-2.5">
+          <p className="text-[13px] leading-snug text-[#8E8E93]">Новый создатель сможет управлять комнатой, а ты останешься обычным участником и сможешь выйти.</p>
+          <div className="max-h-[45vh] overflow-y-auto rounded-[14px] bg-[#141414]">
+            {board?.rows.filter((r) => !r.is_owner).map((r) => (
+              <button key={r.user_id} onClick={() => transfer(r.user_id, r.username)} disabled={busy}
+                className="flex w-full items-center justify-between border-b border-white/[0.04] px-4 py-3 text-left text-[15px] last:border-b-0 active:bg-white/[0.04]">
+                <span className="truncate">{r.username}</span>
+                <span className="text-[13px] font-semibold text-[#00B2FF]">Передать</span>
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setSheet('manage')} className={ghostBtn}>Назад</button>
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'report'} onClose={closeSheet} title="Пожаловаться на комнату">
+        <form onSubmit={(e) => { e.preventDefault(); report(); }} className="grid gap-2">
+          {['Оскорбительное название', 'Спам или реклама', 'Другое'].map((r) => (
+            <button key={r} type="button" onClick={() => setReason(r)}
+              className={`flex h-12 items-center rounded-[14px] border px-4 text-left text-[15px] transition-[border-color,background-color] duration-150
+                ${reason === r ? 'border-[#00B2FF]/60 bg-[#00B2FF]/[0.08]' : 'border-white/10 bg-[#141414]'}`}>{r}</button>
+          ))}
+          <button type="submit" disabled={busy || !reason} className={`${primaryBtn} mt-2`}>Отправить</button>
+          <button type="button" onClick={closeSheet} className={ghostBtn}>Отмена</button>
+        </form>
       </Sheet>
 
       <Sheet open={sheet === 'rename'} onClose={closeSheet} title="Новое название">
