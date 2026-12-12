@@ -11,15 +11,31 @@ import { TournamentHero } from '../tournament/TournamentHero'; // <--- Импо�
 
 const CheckIcon = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20 6L9 17L4 12" stroke="#00B2FF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 
-const SaveButton = ({ onClick, status }: { onClick: () => void, status: 'idle' | 'loading' | 'success' }) => (
-    <motion.button layout onClick={onClick} disabled={status !== 'idle'} className={`${styles.saveButton} ${status === 'success' ? styles.saveButtonSuccess : ''}`} initial={false} animate={{ width: status === 'loading' ? 50 : 200, backgroundColor: status === 'success' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.15)', color: status === 'success' ? '#000000' : '#FFFFFF' }}>
+const SaveButton = ({ onClick, status, picked, total }: { onClick: () => void, status: 'idle' | 'loading' | 'success', picked: number, total: number }) => {
+    const complete = total > 0 && picked >= total;
+    const progress = total > 0 ? Math.min(picked / total, 1) : 0;
+    const idleBg = complete ? '#1466E6' : 'rgba(255, 255, 255, 0.15)';
+    return (
+    <motion.button layout onClick={onClick} disabled={status !== 'idle'} aria-label={total > 0 ? `Сохранить, заполнено ${picked} из ${total}` : 'Сохранить'} className={`${styles.saveButton} ${status === 'success' ? styles.saveButtonSuccess : ''} relative overflow-hidden`} style={{ borderColor: complete && status === 'idle' ? '#1466E6' : undefined }} initial={false} animate={{ width: status === 'loading' ? 50 : 200, backgroundColor: status === 'success' ? '#FFFFFF' : idleBg, color: status === 'success' ? '#000000' : '#FFFFFF' }}>
+      {/* Заливка прогресса: растет слева направо, пока сетка не готова */}
+      {status === 'idle' && !complete && (
+        <span aria-hidden className="absolute inset-y-0 left-0 w-full origin-left bg-[#1466E6]/45 transition-transform duration-300 ease-out" style={{ transform: `scaleX(${progress})` }} />
+      )}
       <AnimatePresence mode="wait" initial={false}>
-        {status === 'idle' && <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>Сохранить</motion.span>}
+        {status === 'idle' && (
+          <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="relative flex items-center gap-2">
+            Сохранить
+            {total > 0 && <span className="text-[13px] tabular-nums text-white/70">{picked}/{total}</span>}
+          </motion.span>
+        )}
         {status === 'loading' && <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center justify-center"><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /></motion.div>}
         {status === 'success' && <motion.span key="success" initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-2"><CheckIcon />Готово</motion.span>}
       </AnimatePresence>
     </motion.button>
-);
+    );
+};
+
+const TabCheck = () => (<svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M20 6L9 17L4 12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 
 const variants: Variants = {
   enter: (direction: number) => ({ x: direction > 0 ? 50 : -50, opacity: 0, scale: 0.95 }),
@@ -49,6 +65,20 @@ export default function ActiveBracket({ tournament }: ActiveBracketProps) {
   if (isLoading) return <div className="flex justify-center pt-20 text-[#5F6067]">Загрузка...</div>;
   if (!selectedRound) return null;
 
+  // Прогресс заполнения: сколько матчей раунда уже с выбранным победителем.
+  // Раунд Champion не заполняется руками (он следует из финала), поэтому не считается.
+  const progressByRound: Record<string, { picked: number; total: number }> = {};
+  let pickedTotal = 0;
+  let matchesTotal = 0;
+  rounds.forEach((r) => {
+      if (r === 'Champion') return;
+      const ms = bracket[r] || [];
+      const picked = ms.filter((m) => !!m.predicted_winner).length;
+      progressByRound[r] = { picked, total: ms.length };
+      pickedTotal += picked;
+      matchesTotal += ms.length;
+  });
+
   const changeRound = (newRound: string) => {
     const idx = rounds.indexOf(selectedRound);
     const nIdx = rounds.indexOf(newRound);
@@ -76,18 +106,33 @@ export default function ActiveBracket({ tournament }: ActiveBracketProps) {
 
   return (
     <div className={styles.container}>
+      <div className={styles.side}>
       
       {/* 1. НОВАЯ ШАПКА */}
-      <TournamentHero tournament={tournament} />
+      <div className={styles.heroCard}><TournamentHero tournament={tournament} /></div>
 
       {/* 2. ТАБЫ */}
       <div className={styles.roundsContainer}>
-        {rounds.map((round) => (
-          <button key={round} onClick={() => changeRound(round)} className={`${styles.roundButton} ${selectedRound === round ? styles.activeRound : ''}`}>{round}</button>
-        ))}
+        {rounds.map((round) => {
+          const pr = progressByRound[round];
+          const done = !!pr && pr.total > 0 && pr.picked >= pr.total;
+          return (
+            <button key={round} onClick={() => changeRound(round)} className={`${styles.roundButton} ${selectedRound === round ? styles.activeRound : ''} ${done && selectedRound !== round ? styles.roundDone : ''}`}>
+              <span className="flex items-center gap-1.5">
+                {round}
+                {pr && pr.total > 0 && (done
+                  ? <TabCheck />
+                  : <span className="text-[11px] font-medium tabular-nums opacity-60">{pr.picked}/{pr.total}</span>)}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* 3. СЕТКА */}
+        <div className={styles.footer}><SaveButton onClick={handleSaveClick} status={saveStatus} picked={pickedTotal} total={matchesTotal} /></div>
+      </div>
+
       <div className={`${styles.bracketWindow} ${['SF', 'F', 'Champion'].includes(selectedRound) ? styles.bracketWindowCompact : styles.bracketWindowFull}`}>
         <div className={styles.scrollArea}>
           <AnimatePresence initial={false} custom={direction} mode="popLayout">
@@ -139,7 +184,6 @@ export default function ActiveBracket({ tournament }: ActiveBracketProps) {
           </AnimatePresence>
         </div>
       </div>
-      <div className={styles.footer}><SaveButton onClick={handleSaveClick} status={saveStatus} /></div>
     </div>
   );
 }

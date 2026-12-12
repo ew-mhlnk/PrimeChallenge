@@ -288,3 +288,70 @@
   color: black;
   border-color: white;
 }
+/* Раунд полностью заполнен (неактивная вкладка) */
+.roundDone {
+  color: #CBCBCB;
+}
+
+/* Полоса под шапкой закрытого турнира: переключатель вида + очки */
+.summaryBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 24px 12px 24px;
+}
+
+/* На телефоне обертки не влияют на раскладку */
+.side, .heroCard { display: contents; }
+
+/* --- Компьютер: шапка и вкладки слева, сетка справа на всю высоту --- */
+@media (min-width: 1024px) {
+  .container {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 32px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 32px;
+    height: calc(100dvh - 65px);
+    background-color: transparent;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .side::-webkit-scrollbar { display: none; }
+  .heroCard {
+    display: block;
+    flex-shrink: 0;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid #333;
+  }
+  .summaryBar { padding: 16px 0 4px 0; }
+  .roundsContainer {
+    flex-wrap: wrap;
+    height: auto;
+    overflow: visible;
+    padding: 12px 0 0 0;
+    margin-bottom: 0;
+  }
+  .bracketWindow {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    min-height: 0;
+  }
+  .scrollArea { padding: 24px 28px; }
+  .footer {
+    position: static;
+    margin-top: auto;
+    padding-top: 20px;
+    justify-content: flex-start;
+  }
+}

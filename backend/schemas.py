@@ -13,7 +13,7 @@ class TournamentStatus(str, Enum):
 
 class UserBase(BaseModel):
     user_id: int
-    first_name: str
+    first_name: Optional[str] = None
     last_name: Optional[str] = None
     username: Optional[str] = None
 

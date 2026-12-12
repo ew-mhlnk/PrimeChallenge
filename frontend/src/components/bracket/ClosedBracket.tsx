@@ -23,15 +23,25 @@ const clean = (name: string | undefined | null) => {
     return n || "tbd";
 };
 
+const plural = (n: number, one: string, few: string, many: string) => {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+};
+
+type View = 'mine' | 'real';
+
 interface ClosedBracketProps {
     tournament: Tournament;
 }
 
 export default function ClosedBracket({ tournament }: ClosedBracketProps) {
-  const { userBracket, trueBracket, hasPicks, isLoading, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament.id.toString(), tournament);
+  const { tournament: loaded, userBracket, trueBracket, hasPicks, isLoading, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament.id.toString(), tournament);
   
   const { selection } = useHapticFeedback();
   const [direction, setDirection] = useState(0);
+  const [view, setView] = useState<View>('mine');
 
   if (isLoading) return <div className="flex justify-center pt-20 text-[#5F6067]">Загрузка...</div>;
   if (!selectedRound) return null;
@@ -61,16 +71,56 @@ export default function ClosedBracket({ tournament }: ClosedBracketProps) {
     else if (info.offset.x > 50 && idx > 0) changeRound(rounds[idx - 1]);
   };
 
-  const displayBracket = hasPicks ? userBracket : trueBracket;
+  // «Мой прогноз» — сетка пользователя с раскраской угадал/не угадал, «Реальная сетка» — как сыграли на самом деле
+  const showMine = hasPicks && view === 'mine';
+  const displayBracket = showMine ? userBracket : trueBracket;
+  const data = loaded || tournament;
+  const points = data.score ?? 0;
+  const correct = data.correct_picks ?? 0;
+  const viewingOther = !!(data as { viewing_user_name?: string }).viewing_user_name;
+
+  const switchView = (v: View) => {
+    if (v === view) return;
+    selection();
+    setView(v);
+  };
 
   return (
     <div className={styles.container}>
-      <TournamentHero tournament={tournament} winnerName={winnerName} />
+      <div className={styles.side}>
+      <div className={styles.heroCard}><TournamentHero tournament={tournament} winnerName={winnerName} /></div>
+
+      {hasPicks && (
+        <div className={styles.summaryBar}>
+          <div role="tablist" aria-label="Что показать" className="relative flex shrink-0 rounded-full bg-[#1C1C1E] p-[3px]">
+            {([['mine', viewingOther ? 'Прогноз' : 'Мой прогноз'], ['real', 'Реальная сетка']] as [View, string][]).map(([v, label]) => (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => switchView(v)}
+                className={`relative h-[30px] rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-200 active:scale-[0.97] ${view === v ? 'text-white' : 'text-[#5F6067]'}`}
+              >
+                {view === v && (
+                  <motion.span layoutId="closed-view-pill" className="absolute inset-0 rounded-full bg-[#2C2C2E]" transition={{ type: 'spring', duration: 0.3, bounce: 0 }} />
+                )}
+                <span className="relative">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-col items-end leading-tight">
+            <span className="text-[17px] font-bold tabular-nums text-white">{points} <span className="text-[13px] font-medium text-[#8E8E93]">{plural(points, 'очко', 'очка', 'очков')}</span></span>
+            <span className="text-[11px] font-medium tabular-nums text-[#5F6067]">угадано: {correct}</span>
+          </div>
+        </div>
+      )}
 
       <div className={styles.roundsContainer}>
         {rounds.map((round) => (
           <button key={round} onClick={() => changeRound(round)} className={`${styles.roundButton} ${selectedRound === round ? styles.activeRound : ''}`}>{round}</button>
         ))}
+      </div>
+
       </div>
 
       <div className={`${styles.bracketWindow} ${['SF', 'F', 'Champion'].includes(selectedRound) ? styles.bracketWindowCompact : styles.bracketWindowFull}`}>
@@ -95,8 +145,8 @@ export default function ClosedBracket({ tournament }: ClosedBracketProps) {
                       const safeName = playerName || 'TBD';
                       const cleanName = clean(safeName);
                       
-                      // 0. Без прогнозов
-                      if (!hasPicks) {
+                      // 0. Без прогнозов или режим «Реальная сетка»
+                      if (!showMine) {
                           if (cleanName === 'bye' || cleanName === 'tbd') return 'tbd';
                           return 'default';
                       }
