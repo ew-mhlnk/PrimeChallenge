@@ -1,0 +1,146 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+// Календарь в духе shadcn/ui, в цветах приложения:
+// фон #1C1C1E, наведение #2C2C2E, выбранное #00B2FF, приглушённое #8E8E93.
+
+const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={dir === 'l' ? 'M15 18L9 12L15 6' : 'M9 18L15 12L9 6'} />
+  </svg>
+);
+
+const navBtn =
+  'inline-flex h-7 w-7 items-center justify-center rounded-[10px] border border-white/10 bg-transparent text-white opacity-60 ' +
+  'transition-[opacity,background-color,transform] duration-150 hover:bg-[#2C2C2E] hover:opacity-100 active:scale-[0.94] ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B2FF]/60';
+
+const cell =
+  'inline-flex items-center justify-center rounded-[10px] text-[13px] font-medium tabular-nums ' +
+  'transition-[background-color,color,transform] duration-150 active:scale-[0.94] ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B2FF]/60';
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** Сетка дней месяца (с хвостами соседних месяцев, неделя с понедельника) */
+function monthGrid(view: Date): Date[] {
+  const first = new Date(view.getFullYear(), view.getMonth(), 1);
+  const shift = (first.getDay() + 6) % 7;
+  const start = new Date(first);
+  start.setDate(first.getDate() - shift);
+  const weeks = Math.ceil((shift + new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate()) / 7);
+  return Array.from({ length: weeks * 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+
+const WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+export function DayCalendar({ selected, onSelect, marked }: {
+  selected: Date;
+  onSelect: (d: Date) => void;
+  /** Дни, где что-то есть (точка под числом) */
+  marked?: (d: Date) => boolean;
+}) {
+  const [view, setView] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
+  const today = new Date();
+  const caption = view.toLocaleString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '');
+
+  return (
+    <div className="w-[276px] p-3">
+      <div className="relative mb-3 flex h-7 items-center justify-center">
+        <button type="button" aria-label="Предыдущий месяц" className={`${navBtn} absolute left-0`}
+          onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}><Chevron dir="l" /></button>
+        <span className="text-[14px] font-semibold capitalize text-white">{caption}</span>
+        <button type="button" aria-label="Следующий месяц" className={`${navBtn} absolute right-0`}
+          onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}><Chevron dir="r" /></button>
+      </div>
+      <div className="grid grid-cols-7 gap-y-1">
+        {WEEK.map((w) => (
+          <span key={w} className="flex h-8 w-9 items-center justify-center text-[12px] font-normal text-[#8E8E93]">{w}</span>
+        ))}
+        {monthGrid(view).map((d) => {
+          const outside = d.getMonth() !== view.getMonth();
+          const isSel = sameDay(d, selected);
+          const isToday = sameDay(d, today);
+          return (
+            <button key={d.toISOString()} type="button" onClick={() => onSelect(d)}
+              aria-pressed={isSel} aria-current={isToday ? 'date' : undefined}
+              className={`${cell} relative h-9 w-9
+                ${isSel ? 'bg-[#00B2FF] text-white hover:bg-[#00B2FF]'
+                  : isToday ? 'bg-[#2C2C2E] text-[#00B2FF]'
+                  : outside ? 'text-[#8E8E93]/50 hover:bg-[#2C2C2E]/60'
+                  : 'text-white hover:bg-[#2C2C2E]'}`}>
+              {d.getDate()}
+              {marked?.(d) && !isSel && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#00B2FF]" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+
+/** Выбор месяца: год со стрелками и сетка 3×4 */
+export function MonthCalendar({ selected, onSelect, count }: {
+  selected: { y: number; m: number };
+  onSelect: (ym: { y: number; m: number }) => void;
+  /** Сколько чего-то в месяце (показываем число, пустые приглушаем) */
+  count?: (ym: { y: number; m: number }) => number;
+}) {
+  const [year, setYear] = useState(selected.y);
+  const now = new Date();
+  return (
+    <div className="w-[264px] p-3">
+      <div className="relative mb-3 flex h-7 items-center justify-center">
+        <button type="button" aria-label="Предыдущий год" className={`${navBtn} absolute left-0`} onClick={() => setYear(year - 1)}><Chevron dir="l" /></button>
+        <span className="text-[14px] font-semibold tabular-nums text-white">{year}</span>
+        <button type="button" aria-label="Следующий год" className={`${navBtn} absolute right-0`} onClick={() => setYear(year + 1)}><Chevron dir="r" /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {MONTHS.map((label, i) => {
+          const ym = { y: year, m: i + 1 };
+          const isSel = selected.y === year && selected.m === i + 1;
+          const isNow = now.getFullYear() === year && now.getMonth() === i;
+          const n = count?.(ym) ?? 1;
+          return (
+            <button key={label} type="button" onClick={() => onSelect(ym)} aria-pressed={isSel} aria-current={isNow ? 'date' : undefined}
+              className={`${cell} h-12 flex-col gap-0.5
+                ${isSel ? 'bg-[#00B2FF] text-white'
+                  : isNow ? 'bg-[#2C2C2E] text-[#00B2FF]'
+                  : n ? 'text-white hover:bg-[#2C2C2E]'
+                  : 'text-[#8E8E93]/50 hover:bg-[#2C2C2E]/60'}`}>
+              <span>{label}</span>
+              {count && <span className={`text-[10px] leading-none ${isSel ? 'text-white/70' : 'text-[#8E8E93]'}`}>{n || ' '}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Всплывающее окно под кнопкой (как Popover в shadcn): закрывается по клику мимо и Esc */
+export function Popover({ open, onClose, children, align = 'end' }: {
+  open: boolean; onClose: () => void; children: React.ReactNode; align?: 'start' | 'end';
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', esc); };
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div ref={ref} role="dialog"
+      className={`popover-in absolute top-full z-50 mt-2 rounded-[16px] border border-white/10 bg-[#1C1C1E] shadow-[0_16px_48px_-12px_rgba(0,0,0,0.7)]
+        ${align === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}>
+      {children}
+    </div>
+  );
+}
