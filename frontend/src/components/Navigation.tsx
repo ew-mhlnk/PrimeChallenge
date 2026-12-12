@@ -41,6 +41,15 @@ const ChartIcon = ({ active }: { active: boolean }) => (
   </svg>
 );
 
+const RoomsIcon = ({ active }: { active: boolean }) => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={active ? "white" : "#8E8E93"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="transition-colors duration-300">
+    <circle cx="9" cy="8" r="3.5" fill={active ? "white" : "none"} />
+    <path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1" />
+    <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" />
+    <path d="M18.5 14.2a5 5 0 0 1 3 4.8v1" />
+  </svg>
+);
+
 const ProfileIcon = ({ active }: { active: boolean }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={active ? "white" : "#8E8E93"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="transition-colors duration-300">
     <path d="M20 21V19C20 17.9391 19.5786 16.9217 18.8284 16.1716C18.0783 15.4214 17.0609 15 16 15H8C6.93913 15 5.92172 15.4214 5.17157 16.1716C4.42143 16.9217 4 17.9391 4 19V21" />
@@ -55,6 +64,7 @@ const navItems = [
   { label: 'Дейли', path: '/daily', icon: FireIcon }, // <--- ВТОРОЙ ПУНКТ
   { label: 'Турниры', path: '/archive', icon: ListIcon },
   { label: 'Лидеры', path: '/leaderboard', icon: ChartIcon },
+  { label: 'Комнаты', path: '/rooms', icon: RoomsIcon },
   { label: 'Профиль', path: '/profile', icon: ProfileIcon },
 ];
 
@@ -80,7 +90,7 @@ export default function Navigation() {
 
   return (
     <div 
-      className="fixed left-0 right-0 z-50 flex justify-center pointer-events-none lg:hidden"
+      className="fixed left-0 right-0 z-50 flex justify-center px-2 pointer-events-none lg:hidden"
       style={{ bottom: 'calc(34px + env(safe-area-inset-bottom))' }} 
     >
       <AnimatePresence>
@@ -104,7 +114,7 @@ export default function Navigation() {
             "
           >
             {navItems.map((item) => {
-              const isActive = pathname === item.path || (item.path === '/leaderboard' && pathname.startsWith('/rooms'));
+              const isActive = pathname === item.path || (item.path === '/rooms' && pathname.startsWith('/rooms/'));
               const Icon = item.icon;
 
               return (
@@ -118,7 +128,7 @@ export default function Navigation() {
                     layout
                     className={`
                       relative flex items-center justify-center rounded-[28px] cursor-pointer
-                      ${isActive ? 'px-4 py-3' : 'px-3 py-3'}
+                      ${isActive ? 'px-3 py-3' : 'px-2 py-3'}
                     `}
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                   >
@@ -131,7 +141,7 @@ export default function Navigation() {
                       />
                     )}
 
-                    <div className="relative z-10 flex items-center gap-2">
+                    <div className="relative z-10 flex items-center gap-1.5">
                         <Icon active={isActive} />
 
                         <motion.span
@@ -140,7 +150,7 @@ export default function Navigation() {
                                 width: isActive ? "auto" : 0,
                                 opacity: isActive ? 1 : 0,
                                 filter: isActive ? "blur(0px)" : "blur(4px)",
-                                marginLeft: isActive ? 4 : 0 
+                                marginLeft: isActive ? 2 : 0 
                             }}
                             transition={{ 
                                 type: "spring", 
@@ -148,7 +158,7 @@ export default function Navigation() {
                                 damping: 35,
                                 mass: 0.8
                             }}
-                            className="overflow-hidden whitespace-nowrap text-[13px] font-semibold text-white"
+                            className="overflow-hidden whitespace-nowrap text-[13px] font-semibold text-white max-[359px]:hidden"
                         >
                             {item.label}
                         </motion.span>

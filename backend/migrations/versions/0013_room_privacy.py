@@ -1,4 +1,4 @@
-"""rooms: открытые и закрытые комнаты, заявки на вступление
+"""rooms: открытые и закрытые комнаты, заявки на вступление, жалобы
 
 Revision ID: 0013_room_privacy
 Revises: 0012_rooms
@@ -22,8 +22,19 @@ def upgrade() -> None:
     op.add_column("rooms", sa.Column("is_private", sa.Boolean, nullable=False, server_default=sa.false()))
     # member — в комнате, pending — заявка ждёт создателя
     op.add_column("room_members", sa.Column("status", sa.String(10), nullable=False, server_default="member"))
+    # Жалобы на комнату: одна от человека, видны в админке
+    op.create_table(
+        "room_reports",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("room_id", sa.Integer, sa.ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("reporter_id", sa.BigInteger, sa.ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False),
+        sa.Column("reason", sa.String(200), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.UniqueConstraint("room_id", "reporter_id", name="uq_room_report"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("room_reports")
     op.drop_column("room_members", "status")
     op.drop_column("rooms", "is_private")

@@ -6,7 +6,7 @@
 создатель одобряет, таблицу видят только участники, в каталоге её нет.
 """
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,13 +17,19 @@ from sqlalchemy.orm import Session
 
 from database import models
 from database.db import get_db
+from utils.admin_auth import require_admin
 from utils.auth import get_current_user, get_optional_user
 from utils.profanity import has_profanity
 
 router = APIRouter()
+admin_router = APIRouter()  # /admin/rooms: жалобы и удаление
 
 MAX_ROOMS_PER_OWNER = 10   # сколько комнат один человек может создать
 MAX_MEMBERS = 300          # сколько людей в одной комнате
+# Защита от спама
+MAX_CREATE_PER_HOUR = 3    # новых комнат в час от одного человека
+MAX_JOINS_PER_MINUTE = 5   # вступлений/заявок в минуту от одного человека
+MAX_PENDING = 20           # одновременно висящих заявок у одного человека
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # без похожих символов (l/1, o/0)
 
 
@@ -33,6 +39,26 @@ MEMBER, PENDING = "member", "pending"
 class RoomIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     is_private: bool = False
+
+
+class ReportIn(BaseModel):
+    reason: Optional[str] = Field(None, max_length=200)
+
+
+class TransferIn(BaseModel):
+    user_id: int
+
+
+def _new_code(db: Session) -> str:
+    for _ in range(10):
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+        if not db.query(models.Room.id).filter_by(code=code).first():
+            return code
+    raise HTTPException(status_code=500, detail="Не получилось придумать код, попробуй ещё раз")
+
+
+def _ago(**kw) -> datetime:
+    return datetime.now(timezone.utc) - timedelta(**kw)
 
 
 class RoomPatch(BaseModel):
@@ -151,9 +177,13 @@ def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depend
     owned = db.query(func.count(models.Room.id)).filter_by(owner_id=user["id"]).scalar() or 0
     if owned >= MAX_ROOMS_PER_OWNER:
         raise HTTPException(status_code=400, detail=f"Можно создать не больше {MAX_ROOMS_PER_OWNER} комнат")
+    recent = db.query(func.count(models.Room.id)) \
+        .filter(models.Room.owner_id == user["id"], models.Room.created_at > _ago(hours=1)).scalar() or 0
+    if recent >= MAX_CREATE_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Слишком много новых комнат подряд, попробуй через час")
     _ensure_user(db, user)
     for _ in range(5):
-        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+        code = _new_code(db)
         room = models.Room(code=code, name=name, owner_id=user["id"], is_private=body.is_private)
         db.add(room)
         try:
@@ -181,6 +211,11 @@ def join_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get
     if _status(db, room.id, user["id"]) is None:
         if _members_count(db, room.id) >= MAX_MEMBERS:
             raise HTTPException(status_code=400, detail="В комнате уже максимум участников")
+        mine = db.query(models.RoomMember).filter(models.RoomMember.user_id == user["id"])
+        if mine.filter(models.RoomMember.joined_at > _ago(minutes=1)).count() >= MAX_JOINS_PER_MINUTE:
+            raise HTTPException(status_code=429, detail="Слишком часто, подожди минуту")
+        if room.is_private and mine.filter(models.RoomMember.status == PENDING).count() >= MAX_PENDING:
+            raise HTTPException(status_code=429, detail="У тебя уже много заявок без ответа, дождись решения по ним")
         _ensure_user(db, user)
         db.add(models.RoomMember(room_id=room.id, user_id=user["id"],
                                  status=PENDING if room.is_private else MEMBER))
@@ -195,7 +230,7 @@ def join_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get
 def leave_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     room = _room(db, code)
     if room.owner_id == user["id"]:
-        raise HTTPException(status_code=400, detail="Создатель не может выйти: удали комнату или оставь её")
+        raise HTTPException(status_code=400, detail="Создатель не может выйти: сначала передай комнату другому участнику или удали её")
     db.query(models.RoomMember).filter_by(room_id=room.id, user_id=user["id"]).delete()
     db.commit()
     return {"ok": True}
@@ -213,6 +248,40 @@ def update_room(code: str, body: RoomPatch, db: Session = Depends(get_db), user:
             db.query(models.RoomMember).filter_by(room_id=room.id, status=PENDING).update({"status": MEMBER})
     db.commit()
     return _card(db, room, user["id"])
+
+
+@router.post("/{code}/transfer")
+def transfer_room(code: str, body: TransferIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Передать комнату другому участнику; бывший создатель остаётся участником и может выйти."""
+    room = _room(db, code)
+    _own(room, user, "Передать комнату")
+    if body.user_id == user["id"] or not _is_member(db, room.id, body.user_id):
+        raise HTTPException(status_code=400, detail="Передать можно только другому участнику комнаты")
+    room.owner_id = body.user_id
+    db.commit()
+    return _card(db, room, user["id"])
+
+
+@router.post("/{code}/new-link")
+def new_link(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Новая ссылка-приглашение: старая перестаёт работать."""
+    room = _room(db, code)
+    _own(room, user, "Менять ссылку")
+    room.code = _new_code(db)
+    db.commit()
+    return _card(db, room, user["id"])
+
+
+@router.post("/{code}/report")
+def report_room(code: str, body: ReportIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    room = _room(db, code)
+    if room.owner_id == user["id"]:
+        raise HTTPException(status_code=400, detail="На свою комнату жаловаться нельзя")
+    _ensure_user(db, user)
+    if not db.query(models.RoomReport.id).filter_by(room_id=room.id, reporter_id=user["id"]).first():
+        db.add(models.RoomReport(room_id=room.id, reporter_id=user["id"], reason=(body.reason or "").strip()[:200] or None))
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/{code}/requests/{member_id}/approve")
@@ -305,3 +374,42 @@ def room_leaderboard(
             rank, prev = i + 1, (r["score"], r["correct_picks"])
         r["rank"] = rank
     return {"room": card, "season": season, "tournament_id": tournament_id, "rows": rows, "hidden": False}
+
+
+# ---------- Админка: комнаты с жалобами, удаление ----------
+
+@admin_router.get("")
+def admin_rooms(q: str = Query("", max_length=60), db: Session = Depends(get_db), _: int = Depends(require_admin)):
+    """Все комнаты: с жалобами сверху."""
+    reports = (db.query(models.RoomReport.room_id, func.count(models.RoomReport.id).label("n"))
+               .group_by(models.RoomReport.room_id).subquery())
+    query = db.query(models.Room, func.coalesce(reports.c.n, 0)).outerjoin(reports, reports.c.room_id == models.Room.id)
+    if q.strip():
+        query = query.filter(models.Room.name.ilike(f"%{q.strip()}%") | (models.Room.code == q.strip().lower()))
+    rows = query.order_by(func.coalesce(reports.c.n, 0).desc(), models.Room.created_at.desc()).limit(200).all()
+    out = []
+    for room, n in rows:
+        card = _card(db, room, 0)
+        reasons = [r for (r,) in db.query(models.RoomReport.reason)
+                   .filter(models.RoomReport.room_id == room.id, models.RoomReport.reason.isnot(None))
+                   .order_by(models.RoomReport.created_at.desc()).limit(5).all()]
+        out.append({**card, "reports": int(n), "reasons": reasons,
+                    "created_at": room.created_at.isoformat() if room.created_at else None})
+    return out
+
+
+@admin_router.post("/{code}/dismiss")
+def admin_dismiss(code: str, db: Session = Depends(get_db), _: int = Depends(require_admin)):
+    """Жалобы разобраны, комната в порядке."""
+    room = _room(db, code)
+    db.query(models.RoomReport).filter_by(room_id=room.id).delete()
+    db.commit()
+    return {"ok": True}
+
+
+@admin_router.delete("/{code}")
+def admin_delete(code: str, db: Session = Depends(get_db), _: int = Depends(require_admin)):
+    room = _room(db, code)
+    db.delete(room)
+    db.commit()
+    return {"ok": True}

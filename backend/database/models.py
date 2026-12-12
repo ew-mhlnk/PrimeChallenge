@@ -323,3 +323,14 @@ class RoomMember(Base):
     user_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
     status = Column(String(10), nullable=False, server_default="member", default="member")  # member | pending
     joined_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class RoomReport(Base):
+    """Жалоба на комнату (название, спам и т.п.) — разбирает админ."""
+    __tablename__ = "room_reports"
+    __table_args__ = (UniqueConstraint("room_id", "reporter_id", name="uq_room_report"),)
+    id = Column(Integer, primary_key=True)
+    room_id = Column(Integer, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    reporter_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
+    reason = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
