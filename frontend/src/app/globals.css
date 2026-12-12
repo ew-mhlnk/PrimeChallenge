@@ -234,3 +234,7 @@ body {
 /* Календарь: список месяца появляется коротко, без сдвига всей страницы */
 .cal-list { animation: login-rise 220ms var(--ease-out-strong) both; }
 @media (prefers-reduced-motion: reduce) { .cal-list { animation: login-fade 150ms ease both; } }
+/* Всплывающий календарь: из-под кнопки, 180ms */
+.popover-in { animation: popover-in 180ms var(--ease-out-strong) both; }
+@keyframes popover-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .popover-in { animation: login-fade 120ms ease both; } }
