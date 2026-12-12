@@ -171,6 +171,61 @@ def public_rooms(
     return [_card(db, r, user["id"]) for r in rooms]
 
 
+@router.get("/rating")
+def rooms_rating(
+    tournament_id: Optional[int] = Query(None, description="Рейтинг по одному турниру; без него — сезон"),
+    year: Optional[int] = Query(None, description="Год сезона, по умолчанию текущий"),
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_optional_user),
+):
+    """Рейтинг комнат: сумма очков всех участников комнаты за турнир или сезон.
+
+    Комната попадает в рейтинг, если хоть один участник играл. Средний балл — на сыгравшего.
+    """
+    q = (db.query(models.RoomMember.room_id,
+                  func.coalesce(func.sum(models.UserScore.score), 0),
+                  func.coalesce(func.sum(models.UserScore.correct_picks), 0),
+                  func.count(func.distinct(models.UserScore.user_id)))
+         .join(models.UserScore, models.UserScore.user_id == models.RoomMember.user_id)
+         .filter(models.RoomMember.status == MEMBER))
+    if tournament_id is not None:
+        q = q.filter(models.UserScore.tournament_id == tournament_id)
+        season = None
+    else:
+        season = year or datetime.now(timezone.utc).year
+        q = q.join(models.Tournament, models.Tournament.id == models.UserScore.tournament_id) \
+             .filter(models.Tournament.month.like(f"%.{season}"))
+    sums = {rid: (int(s), int(c), int(n)) for rid, s, c, n in q.group_by(models.RoomMember.room_id).all() if n}
+
+    mine = set()
+    if user["id"]:
+        mine = {rid for (rid,) in db.query(models.RoomMember.room_id)
+                .filter_by(user_id=user["id"], status=MEMBER).all()}
+    rooms = {r.id: r for r in db.query(models.Room).filter(models.Room.id.in_(list(sums) or [0])).all()}
+    counts = dict(db.query(models.RoomMember.room_id, func.count(models.RoomMember.id))
+                  .filter(models.RoomMember.room_id.in_(list(sums) or [0]), models.RoomMember.status == MEMBER)
+                  .group_by(models.RoomMember.room_id).all())
+
+    rows = []
+    for rid, (score, correct, played) in sums.items():
+        r = rooms.get(rid)
+        if not r:
+            continue
+        rows.append({"code": r.code, "name": r.name, "is_private": bool(r.is_private),
+                     "members_count": int(counts.get(rid, 0)), "played": played,
+                     "score": score, "correct_picks": correct, "avg": round(score / played, 1),
+                     "is_mine": rid in mine})
+    rows.sort(key=lambda x: (-x["score"], -x["avg"], x["name"].lower()))
+    rank, prev = 0, None
+    for i, x in enumerate(rows):
+        if x["score"] != prev:
+            rank, prev = i + 1, x["score"]
+        x["rank"] = rank
+    top = rows[:100]
+    extra = [x for x in rows[100:] if x["is_mine"]]  # свои комнаты видно, даже если они ниже сотни
+    return {"season": season, "tournament_id": tournament_id, "rows": top + extra, "total": len(rows)}
+
+
 @router.post("")
 def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     name = _clean_name(body.name)

@@ -146,7 +146,7 @@ export default function LeaderboardHub() {
           {/* ========================================== */}
           <motion.div
             whileTap={{ scale: 0.98 }}
-            onClick={() => handleNav('/rooms')}
+            onClick={() => handleNav('/leaderboard/rooms')}
             className="relative w-full cursor-pointer group"
           >
             <div className="relative h-[160px] w-full rounded-[24px] bg-[#161616] border border-white/5 overflow-hidden flex items-center shadow-2xl">
@@ -163,7 +163,7 @@ export default function LeaderboardHub() {
                         Комнаты
                     </span>
                     <span className="text-[12px] text-[#8E8E93] font-medium mt-1 leading-snug pr-2">
-                        Своя таблица с друзьями по турнирам и за сезон
+                        Чья компания сильнее: сумма очков по турнирам и за сезон
                     </span>
                 </div>
                 {/* Аватарки друзей */}
