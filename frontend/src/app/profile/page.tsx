@@ -7,11 +7,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useProfileContext } from '@/context/ProfileContext';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { TournamentHistoryRow } from '@/types';
+import { Achievements, SummaryTiles, SurfaceMatrix, TrophyShelf, useCabinet } from '@/components/profile/Cabinet';
 
 // --- ИКОНКИ ---
 const BackIcon = () => (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>);
 const StatsIcon = () => (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20V16"/></svg>);
 const SparkleIcon = () => (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/><path d="M19 3l.75 2.75L22 6.5l-2.25.75L19 10l-.75-2.75L16 6.5l2.25-.75L19 3z"/></svg>);
+
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 
 // --- КОМПОНЕНТЫ ---
 
@@ -41,7 +44,7 @@ const BentoCard = ({ children, className, onClick, gradient }: { children: React
     );
 };
 
-const StatsBlock = ({ stats }: { stats: any }) => {
+const StatsBlock = ({ stats, points, accuracy }: { stats: any, points?: number, accuracy?: string }) => {
     const overall = stats.cumulative.find((s: any) => s.category === 'Overall') || {};
     
     return (
@@ -67,8 +70,8 @@ const StatsBlock = ({ stats }: { stats: any }) => {
             <div className="flex items-end gap-6 mt-4">
                 {[
                     { label: 'Ранг', value: `#${overall.rank || '-'}`, color: 'text-white' },
-                    { label: 'Очки', value: overall.points || 0, color: 'text-[#00D9FF]' },
-                    { label: 'Точность', value: overall.percent_correct || '0%', color: 'text-[#30E566]' }
+                    { label: 'Очки', value: points ?? (overall.points || 0), color: 'text-[#00D9FF]' },
+                    { label: 'Точность', value: accuracy ?? (overall.percent_correct || '0%'), color: 'text-[#30E566]' }
                 ].map((stat, idx) => (
                     <div key={idx}>
                         <span className="text-[10px] text-white/60 block uppercase mb-0.5 font-semibold">
@@ -92,7 +95,7 @@ const NavCard = ({ title, sub, icon: Icon, href, gradient }: { title: string, su
     return (
         <BentoCard 
             onClick={() => { impact('light'); router.push(href); }}
-            className="col-span-1 p-4 flex flex-col justify-between aspect-square relative"
+            className="col-span-1 p-4 flex flex-col justify-between aspect-square relative lg:col-span-2 lg:aspect-auto lg:h-[150px]"
             gradient={gradient}
         >
             {/* Рендерим иконку только если она передана */}
@@ -139,12 +142,19 @@ export default function ProfilePage() {
   const { impact } = useHapticFeedback();
   
   const { stats, isLoading, error } = useProfileContext();
+  const cabinet = useCabinet();
   const [historyTag, setHistoryTag] = useState<string>('ВСЕ');
 
-  const filteredHistory = stats?.history.filter((item: TournamentHistoryRow) => {
+  // История из кабинета: место из таблицы турнира и точность не выше 100%
+  const historyRows: TournamentHistoryRow[] = cabinet
+    ? cabinet.history.map((h) => ({ tournament_id: h.tournament_id, name: h.name, rank: h.rank ?? 0,
+        total_participants: h.participants, points: h.points, correct_picks: 0, incorrect_picks: 0,
+        percent_correct: h.accuracy === null ? '—' : `${h.accuracy.toFixed(1)}%`, tag: h.tag || 'ATP' }))
+    : stats?.history || [];
+  const filteredHistory = historyRows.filter((item: TournamentHistoryRow) => {
       if (historyTag === 'ВСЕ') return true;
       return item.tag === historyTag;
-  }) || [];
+  });
 
   if (isLoading) {
     return <div className="min-h-screen bg-[#141414] flex items-center justify-center text-[#5F6067]">Загрузка...</div>;
@@ -156,7 +166,7 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-[#141414] text-white pb-32">
-      <header className="sticky top-0 z-30 bg-[#141414]/95 backdrop-blur-md pt-6 pb-4 px-6 border-b border-white/5">
+      <header className="sticky top-0 z-30 bg-[#141414]/95 backdrop-blur-md pt-6 pb-4 px-6 border-b border-white/5 lg:top-16">
         <div className="relative flex items-center justify-center min-h-[40px]">
             <button 
                 onClick={() => { impact('light'); router.back(); }} 
@@ -168,18 +178,36 @@ export default function ProfilePage() {
         </div>
       </header>
 
-      <main className="px-4 mt-6">
+      <main className="px-4 mt-6 lg:mx-auto lg:max-w-[1000px]">
         <div className="mb-6 px-1">
             <h1 className="text-[28px] font-bold text-white leading-tight tracking-tight">
                 Привет, <span className="text-[#00B2FF]">{stats.name}</span>
             </h1>
-            <p className="text-[#8E8E93] text-[13px] mt-1 font-medium">Твоя статистика и достижения</p>
+            <p className="text-[#8E8E93] text-[13px] mt-1 font-medium">
+                Твоя статистика и достижения
+                {cabinet?.user.since && ` · в игре с ${MONTHS_GEN[new Date(cabinet.user.since).getMonth()]} ${new Date(cabinet.user.since).getFullYear()}`}
+            </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 mb-4">
+        <div className="grid grid-cols-2 gap-3 mb-4 lg:grid-cols-4">
             
             {/* 1. СТАТИСТИКА */}
-            <StatsBlock stats={stats} />
+            <StatsBlock stats={stats} points={cabinet?.summary.points}
+              accuracy={cabinet ? (cabinet.summary.accuracy === null ? '—' : `${Math.round(cabinet.summary.accuracy)}%`) : undefined} />
+
+            {/* 2. ЛИЧНЫЙ КАБИНЕТ: сводка, где сильнее, трофеи, достижения */}
+            {cabinet ? (
+              <>
+                <div className="col-span-2 grid grid-cols-2 gap-3">
+                  <SummaryTiles s={cabinet.summary} />
+                </div>
+                <SurfaceMatrix m={cabinet.matrix} />
+                <TrophyShelf trophies={cabinet.trophies} />
+                <Achievements items={cabinet.achievements} />
+              </>
+            ) : (
+              <div className="col-span-2 h-[220px] animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E] lg:col-span-4" />
+            )}
 
             {/* 2. ДЕЙЛИ (КАПС, без иконки) */}
             <NavCard 
@@ -201,7 +229,7 @@ export default function ProfilePage() {
             
             {/* 4. МОИ ТУРНИРЫ */}
             <BentoCard 
-                className="col-span-2 p-5 min-h-[300px] flex flex-col" 
+                className="col-span-2 p-5 min-h-[300px] flex flex-col lg:col-span-4" 
                 gradient="linear-gradient(180deg, #1C1C1E 0%, #121212 100%)"
             >
                 <div className="flex justify-between items-center mb-4">
@@ -237,7 +265,7 @@ export default function ProfilePage() {
                                         <div className="flex flex-col">
                                             <h4 className="font-bold text-[14px] text-white leading-tight mb-1">{row.name}</h4>
                                             <div className="flex gap-2 text-[11px] text-[#8E8E93]">
-                                                <span className="text-[#00B2FF]">#{row.rank}</span>
+                                                <span className="text-[#00B2FF]">{row.rank ? `#${row.rank}` : '—'}</span>
                                                 <span>•</span>
                                                 <span>{row.points} pts</span>
                                             </div>
@@ -256,7 +284,7 @@ export default function ProfilePage() {
             {/* 5. ПРАВИЛА (Без иконки, крупнее текст) */}
             <BentoCard 
                 onClick={() => { impact('light'); router.push('/rules'); }}
-                className="col-span-2 p-5 flex items-center justify-between"
+                className="col-span-2 p-5 flex items-center justify-between lg:col-span-4"
                 gradient="linear-gradient(90deg, #1C1C1E 0%, #232325 100%)"
             >
                 <div className="flex flex-col w-full">
