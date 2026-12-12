@@ -120,3 +120,54 @@ def test_room_name_filter(rooms):
         assert r.status_code == 422, bad
     code = api.post("/rooms", json={"name": "Корабля и Хлеб"}).json()["code"]
     assert api.patch(f"/rooms/{code}", json={"name": "сука"}).status_code == 422
+
+
+def test_transfer_new_link_report_admin(rooms, admin_headers):
+    from routers import rooms as r
+    api, current = rooms
+    api.app.include_router(r.admin_router, prefix="/admin/rooms")
+    code = api.post("/rooms", json={"name": "Друзья"}).json()["code"]
+    current["u"] = BOB
+    api.post(f"/rooms/{code}/join")
+
+    # Передать можно только участнику; после передачи бывший создатель может выйти
+    current["u"] = ANN
+    assert api.post(f"/rooms/{code}/transfer", json={"user_id": 602}).status_code == 400
+    card = api.post(f"/rooms/{code}/transfer", json={"user_id": 601}).json()
+    assert card["owner_id"] == 601 and not card["is_owner"]
+    assert api.post(f"/rooms/{code}/leave").status_code == 200
+
+    # Новая ссылка: старый код больше не работает
+    current["u"] = BOB
+    new = api.post(f"/rooms/{code}/new-link").json()["code"]
+    assert new != code and api.get(f"/rooms/{code}").status_code == 404
+
+    # Жалоба: одна от человека, своя комната нельзя
+    assert api.post(f"/rooms/{new}/report", json={}).status_code == 400
+    current["u"] = ANN
+    for _ in range(2):
+        assert api.post(f"/rooms/{new}/report", json={"reason": "спам"}).status_code == 200
+
+    # Админка видит жалобу и удаляет комнату; без прав — нельзя
+    current["u"] = None
+    assert api.get("/admin/rooms").status_code == 401
+    lst = api.get("/admin/rooms", headers=admin_headers).json()
+    assert lst[0]["code"] == new and lst[0]["reports"] == 1 and lst[0]["reasons"] == ["спам"]
+    assert api.delete(f"/admin/rooms/{new}", headers=admin_headers).status_code == 200
+    assert api.get(f"/rooms/{new}").status_code == 404
+
+
+def test_spam_limits(rooms):
+    api, current = rooms
+    codes = [api.post("/rooms", json={"name": f"Комната {i}"}).json()["code"] for i in range(3)]
+    assert api.post("/rooms", json={"name": "Ещё одна"}).status_code == 429
+    current["u"] = BOB
+    for c in codes:
+        api.post(f"/rooms/{c}/join")
+    current["u"] = ANN
+    more = []
+    # у Энн 3 комнаты за час — больше не даст; заводим комнаты от Кэт и проверяем лимит вступлений Боба
+    current["u"] = CAT
+    more = [api.post("/rooms", json={"name": f"Кэт {i}"}).json()["code"] for i in range(3)]
+    current["u"] = BOB
+    assert [api.post(f"/rooms/{c}/join").status_code for c in more] == [200, 200, 429]

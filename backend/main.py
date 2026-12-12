@@ -106,6 +106,7 @@ app.include_router(finals.router, prefix="/finals", tags=["finals"])
 app.include_router(admin.router, prefix="/admin", tags=["admin"])
 app.include_router(images.router, prefix="/images", tags=["images"])
 app.include_router(rooms.router, prefix="/rooms", tags=["rooms"])
+app.include_router(rooms.admin_router, prefix="/admin/rooms", tags=["admin"])
 
 # === ПЛАНИРОВЩИК (SCHEDULER) ===
 # На Render планировщик работал внутри API. В Coolify он запускается отдельным
