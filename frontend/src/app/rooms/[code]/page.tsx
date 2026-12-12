@@ -7,7 +7,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import useTournaments from '@/hooks/useTournaments';
 import { requireLogin } from '@/lib/loginPrompt';
 import { Room, RoomRow, roomsApi, shareInvite } from '@/lib/rooms';
-import Sheet, { ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
+import Sheet, { LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
 
 const BackIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
@@ -18,7 +18,7 @@ const ShareIcon = () => (
   </svg>
 );
 
-type Board = { room: Room; season: number | null; tournament_id: number | null; rows: RoomRow[] };
+type Board = { room: Room; season: number | null; tournament_id: number | null; rows: RoomRow[]; hidden?: boolean };
 const MEDAL = ['#FFD60A', '#C7C7CC', '#D08C4A'];
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
@@ -67,9 +67,9 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     if (!requireLogin('Чтобы вступить в комнату и попасть в её таблицу, нужен аккаунт.')) return;
     setBusy(true);
     try {
-      await roomsApi(`/${code}/join`, { method: 'POST' });
+      const r = await roomsApi<Room>(`/${code}/join`, { method: 'POST' });
       notification('success');
-      toast.success('Ты в комнате!');
+      toast.success(r.is_pending ? 'Заявка отправлена создателю' : 'Ты в комнате!');
       await load();
     } catch (e) { toast.error((e as Error).message); }
     setBusy(false);
@@ -91,6 +91,13 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   };
 
   const leave = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); router.replace('/rooms'); }, 'Ты вышел из комнаты');
+  const cancelRequest = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); await load(); }, 'Заявка отменена');
+  const approve = (uid: number) => act(async () => { await roomsApi(`/${code}/requests/${uid}/approve`, { method: 'POST' }); notification('success'); await load(); });
+  const decline = (uid: number) => act(async () => { await roomsApi(`/${code}/requests/${uid}`, { method: 'DELETE' }); await load(); });
+  const setPrivacy = (v: boolean) => act(async () => {
+    await roomsApi(`/${code}`, { method: 'PATCH', body: JSON.stringify({ is_private: v }) });
+    await load();
+  }, v ? 'Комната закрыта: новые участники только по заявке' : 'Комната открыта');
   const remove = (uid: number) => act(async () => { await roomsApi(`/${code}/members/${uid}`, { method: 'DELETE' }); await load(); });
   const del = () => {
     if (!window.confirm('Удалить комнату для всех участников?')) return;
@@ -121,7 +128,11 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           </button>
           <div className="max-w-[60%] text-center">
             <h1 className="truncate text-[20px] font-bold leading-none tracking-tight">{room?.name || ' '}</h1>
-            {room && <p className="mt-1.5 text-[12px] text-[#8E8E93]">{room.members_count} в комнате · создал {room.owner_name}</p>}
+            {room && (
+              <p className="mt-1.5 flex items-center justify-center gap-1 text-[12px] text-[#8E8E93]">
+                {room.is_private && <LockIcon size={11} />}{room.members_count} в комнате · создал {room.owner_name}
+              </p>
+            )}
           </div>
           {room?.is_member && (
             <button onClick={share} aria-label="Позвать друзей"
@@ -134,12 +145,43 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
 
       <main className="mt-5 flex flex-col gap-4 px-4">
         {/* Приглашение: ещё не в комнате */}
-        {room && !room.is_member && (
+        {room && !room.is_member && !room.is_pending && (
           <div className="rounded-[24px] border border-[#00B2FF]/20 bg-gradient-to-br from-[#00B2FF]/[0.12] to-transparent p-5">
-            <p className="text-[17px] font-semibold">Тебя позвали в «{room.name}»</p>
-            <p className="mt-1.5 text-[14px] leading-snug text-[#A1A1A6]">Вступай, и твои очки за турниры появятся в таблице комнаты.</p>
-            <button onClick={join} disabled={busy} className={`${primaryBtn} mt-4`}>Вступить в комнату</button>
+            <p className="text-[17px] font-semibold">{room.is_private ? `Закрытая комната «${room.name}»` : `Тебя позвали в «${room.name}»`}</p>
+            <p className="mt-1.5 text-[14px] leading-snug text-[#A1A1A6]">
+              {room.is_private
+                ? 'Отправь заявку: как только создатель её примет, твои очки появятся в таблице.'
+                : 'Вступай, и твои очки за турниры появятся в таблице комнаты.'}
+            </p>
+            <button onClick={join} disabled={busy} className={`${primaryBtn} mt-4`}>{room.is_private ? 'Отправить заявку' : 'Вступить в комнату'}</button>
           </div>
+        )}
+
+        {/* Заявка ждёт создателя */}
+        {room?.is_pending && (
+          <div className="rounded-[24px] border border-white/5 bg-[#1C1C1E] p-5">
+            <p className="text-[17px] font-semibold">Заявка отправлена</p>
+            <p className="mt-1.5 text-[14px] leading-snug text-[#8E8E93]">Как только {room.owner_name} её примет, ты попадёшь в таблицу комнаты.</p>
+            <button onClick={cancelRequest} disabled={busy} className={`${ghostBtn} mt-2`}>Отменить заявку</button>
+          </div>
+        )}
+
+        {/* Заявки на вступление: видит создатель */}
+        {room?.is_owner && !!room.requests?.length && (
+          <section className="rounded-[24px] border border-[#FF9F0A]/25 bg-[#FF9F0A]/[0.06] p-4">
+            <p className="px-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-[#FF9F0A]">Хотят в комнату · {room.requests.length}</p>
+            <div className="mt-2 grid gap-1.5">
+              {room.requests.map((r) => (
+                <div key={r.user_id} className="flex items-center justify-between gap-3 rounded-[14px] bg-[#1C1C1E] px-4 py-2.5">
+                  <span className="truncate text-[15px] font-medium">{r.username}</span>
+                  <span className="flex shrink-0 gap-1.5">
+                    <button onClick={() => decline(r.user_id)} disabled={busy} className="rounded-full px-3 py-1.5 text-[13px] font-semibold text-[#8E8E93] transition-transform duration-150 active:scale-[0.97]">Нет</button>
+                    <button onClick={() => approve(r.user_id)} disabled={busy} className="rounded-full bg-[#00B2FF] px-3.5 py-1.5 text-[13px] font-semibold text-white transition-transform duration-150 active:scale-[0.97]">Принять</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Позвать друзей: в комнате только создатель */}
@@ -153,6 +195,13 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           </button>
         )}
 
+        {board?.hidden ? (
+          <div className="flex flex-col items-center gap-3 rounded-[24px] border border-white/5 bg-[#1C1C1E]/60 px-6 py-12 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.06] text-[#8E8E93]"><LockIcon size={20} /></span>
+            <p className="text-[15px] font-semibold">Таблица видна только участникам</p>
+            <p className="max-w-[280px] text-[13px] leading-snug text-[#8E8E93]">В комнате {room?.members_count} чел. Вступи, чтобы видеть, кто впереди.</p>
+          </div>
+        ) : (<>
         {/* Сезон или турнир */}
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide">
           {[{ id: 'season' as const, label: `Сезон ${new Date().getFullYear()}` }, ...tabs.map((t) => ({ id: Number(t.id), label: t.name }))].map((t) => (
@@ -187,6 +236,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
             ))
           )}
         </section>
+        </>)}
 
         {room?.is_member && (
           <div className="flex justify-center gap-2 pt-2">
@@ -209,6 +259,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           <button onClick={() => { setName(room?.name || ''); setSheet('rename'); }} className="login-press flex h-12 items-center justify-between rounded-[14px] bg-[#2C2C2E] px-4 text-[15px] font-semibold">
             Переименовать <span className="text-[#8E8E93]">{room?.name}</span>
           </button>
+          <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">Кто может вступить</p>
+          {room && <PrivacyPicker value={room.is_private} onChange={(v) => v !== room.is_private && setPrivacy(v)} />}
           <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">Участники</p>
           <div className="max-h-[40vh] overflow-y-auto rounded-[14px] bg-[#141414]">
             {board?.rows.map((r) => (

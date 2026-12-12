@@ -2,6 +2,8 @@
 
 Код комнаты попадает в ссылку-приглашение (сайт /rooms/<код>, бот ?startapp=room_<код>).
 Смотреть комнату можно и без входа (превью для приглашения), вступать и управлять только со входом.
+Открытая комната: вступить может любой, она видна в каталоге. Закрытая: вступление по заявке,
+создатель одобряет, таблицу видят только участники, в каталоге её нет.
 """
 import secrets
 from datetime import datetime, timezone
@@ -16,6 +18,7 @@ from sqlalchemy.orm import Session
 from database import models
 from database.db import get_db
 from utils.auth import get_current_user, get_optional_user
+from utils.profanity import has_profanity
 
 router = APIRouter()
 
@@ -24,8 +27,26 @@ MAX_MEMBERS = 300          # сколько людей в одной комна�
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # без похожих символов (l/1, o/0)
 
 
+MEMBER, PENDING = "member", "pending"
+
+
 class RoomIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    is_private: bool = False
+
+
+class RoomPatch(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=60)
+    is_private: Optional[bool] = None
+
+
+def _clean_name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not name:
+        raise HTTPException(status_code=422, detail="Название не может быть пустым")
+    if has_profanity(name):
+        raise HTTPException(status_code=422, detail="В названии есть недопустимые слова, придумай другое")
+    return name
 
 
 def _name(u: models.User) -> str:
@@ -47,25 +68,53 @@ def _ensure_user(db: Session, user: dict) -> None:
         db.flush()
 
 
+def _status(db: Session, room_id: int, user_id: int) -> Optional[str]:
+    """member, pending (заявка) или None"""
+    if not user_id:
+        return None
+    row = db.query(models.RoomMember.status).filter_by(room_id=room_id, user_id=user_id).first()
+    return row[0] if row else None
+
+
 def _is_member(db: Session, room_id: int, user_id: int) -> bool:
-    return db.query(models.RoomMember.id).filter_by(room_id=room_id, user_id=user_id).first() is not None
+    return _status(db, room_id, user_id) == MEMBER
 
 
 def _members_count(db: Session, room_id: int) -> int:
-    return db.query(func.count(models.RoomMember.id)).filter_by(room_id=room_id).scalar() or 0
+    return db.query(func.count(models.RoomMember.id)).filter_by(room_id=room_id, status=MEMBER).scalar() or 0
+
+
+def _requests(db: Session, room_id: int) -> list[dict]:
+    users = (db.query(models.User)
+             .join(models.RoomMember, models.RoomMember.user_id == models.User.user_id)
+             .filter(models.RoomMember.room_id == room_id, models.RoomMember.status == PENDING)
+             .order_by(models.RoomMember.joined_at).all())
+    return [{"user_id": u.user_id, "username": _name(u)} for u in users]
 
 
 def _card(db: Session, room: models.Room, user_id: int) -> dict:
     owner = db.get(models.User, room.owner_id)
-    return {
+    status = _status(db, room.id, user_id)
+    is_owner = room.owner_id == user_id
+    card = {
         "code": room.code,
         "name": room.name,
         "owner_id": room.owner_id,
         "owner_name": _name(owner) if owner else "",
         "members_count": _members_count(db, room.id),
-        "is_member": bool(user_id) and _is_member(db, room.id, user_id),
-        "is_owner": room.owner_id == user_id,
+        "is_private": bool(room.is_private),
+        "is_member": status == MEMBER,
+        "is_pending": status == PENDING,
+        "is_owner": is_owner,
     }
+    if is_owner:
+        card["requests"] = _requests(db, room.id)
+    return card
+
+
+def _own(room: models.Room, user: dict, what: str) -> None:
+    if room.owner_id != user["id"]:
+        raise HTTPException(status_code=403, detail=f"{what} может только создатель")
 
 
 @router.get("")
@@ -77,18 +126,35 @@ def my_rooms(db: Session = Depends(get_db), user: dict = Depends(get_current_use
     return [_card(db, r, user["id"]) for r in rooms]
 
 
+@router.get("/public")
+def public_rooms(
+    q: str = Query("", max_length=60),
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_optional_user),
+):
+    """Каталог открытых комнат: самые большие сверху, можно искать по названию."""
+    members = (db.query(models.RoomMember.room_id, func.count(models.RoomMember.id).label("n"))
+               .filter(models.RoomMember.status == MEMBER)
+               .group_by(models.RoomMember.room_id).subquery())
+    query = (db.query(models.Room)
+             .join(members, members.c.room_id == models.Room.id)
+             .filter(models.Room.is_private.is_(False)))
+    if q.strip():
+        query = query.filter(models.Room.name.ilike(f"%{q.strip()}%"))
+    rooms = query.order_by(members.c.n.desc(), models.Room.created_at.desc()).limit(30).all()
+    return [_card(db, r, user["id"]) for r in rooms]
+
+
 @router.post("")
 def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
-    name = body.name.strip()
-    if not name:
-        raise HTTPException(status_code=422, detail="Название не может быть пустым")
+    name = _clean_name(body.name)
     owned = db.query(func.count(models.Room.id)).filter_by(owner_id=user["id"]).scalar() or 0
     if owned >= MAX_ROOMS_PER_OWNER:
         raise HTTPException(status_code=400, detail=f"Можно создать не больше {MAX_ROOMS_PER_OWNER} комнат")
     _ensure_user(db, user)
     for _ in range(5):
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
-        room = models.Room(code=code, name=name, owner_id=user["id"])
+        room = models.Room(code=code, name=name, owner_id=user["id"], is_private=body.is_private)
         db.add(room)
         try:
             db.flush()
@@ -98,7 +164,7 @@ def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depend
             _ensure_user(db, user)
     else:
         raise HTTPException(status_code=500, detail="Не получилось создать комнату, попробуй ещё раз")
-    db.add(models.RoomMember(room_id=room.id, user_id=user["id"]))
+    db.add(models.RoomMember(room_id=room.id, user_id=user["id"], status=MEMBER))
     db.commit()
     return _card(db, room, user["id"])
 
@@ -110,12 +176,14 @@ def room_info(code: str, db: Session = Depends(get_db), user: dict = Depends(get
 
 @router.post("/{code}/join")
 def join_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Открытая — сразу в комнате; закрытая — заявка, ждёт создателя."""
     room = _room(db, code)
-    if not _is_member(db, room.id, user["id"]):
+    if _status(db, room.id, user["id"]) is None:
         if _members_count(db, room.id) >= MAX_MEMBERS:
             raise HTTPException(status_code=400, detail="В комнате уже максимум участников")
         _ensure_user(db, user)
-        db.add(models.RoomMember(room_id=room.id, user_id=user["id"]))
+        db.add(models.RoomMember(room_id=room.id, user_id=user["id"],
+                                 status=PENDING if room.is_private else MEMBER))
         try:
             db.commit()
         except IntegrityError:  # нажал «вступить» дважды
@@ -134,11 +202,38 @@ def leave_room(code: str, db: Session = Depends(get_db), user: dict = Depends(ge
 
 
 @router.patch("/{code}")
-def rename_room(code: str, body: RoomIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+def update_room(code: str, body: RoomPatch, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     room = _room(db, code)
-    if room.owner_id != user["id"]:
-        raise HTTPException(status_code=403, detail="Менять комнату может только создатель")
-    room.name = body.name.strip() or room.name
+    _own(room, user, "Менять комнату")
+    if body.name is not None:
+        room.name = _clean_name(body.name)
+    if body.is_private is not None:
+        room.is_private = body.is_private
+        if not body.is_private:  # открыли комнату — все ждущие заявки принимаем
+            db.query(models.RoomMember).filter_by(room_id=room.id, status=PENDING).update({"status": MEMBER})
+    db.commit()
+    return _card(db, room, user["id"])
+
+
+@router.post("/{code}/requests/{member_id}/approve")
+def approve_request(code: str, member_id: int, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    room = _room(db, code)
+    _own(room, user, "Принимать заявки")
+    if _members_count(db, room.id) >= MAX_MEMBERS:
+        raise HTTPException(status_code=400, detail="В комнате уже максимум участников")
+    n = db.query(models.RoomMember).filter_by(room_id=room.id, user_id=member_id, status=PENDING) \
+          .update({"status": MEMBER})
+    if not n:
+        raise HTTPException(status_code=404, detail="Заявка не найдена")
+    db.commit()
+    return _card(db, room, user["id"])
+
+
+@router.delete("/{code}/requests/{member_id}")
+def decline_request(code: str, member_id: int, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    room = _room(db, code)
+    _own(room, user, "Отклонять заявки")
+    db.query(models.RoomMember).filter_by(room_id=room.id, user_id=member_id, status=PENDING).delete()
     db.commit()
     return _card(db, room, user["id"])
 
@@ -176,9 +271,13 @@ def room_leaderboard(
 ):
     """Таблица комнаты: все участники (и с нулём очков), место с учётом равенства очков."""
     room = _room(db, code)
+    card = _card(db, room, user["id"])
+    if room.is_private and not card["is_member"]:
+        # закрытая комната: таблицу видят только участники
+        return {"room": card, "season": None, "tournament_id": tournament_id, "rows": [], "hidden": True}
     members = (db.query(models.User)
                .join(models.RoomMember, models.RoomMember.user_id == models.User.user_id)
-               .filter(models.RoomMember.room_id == room.id).all())
+               .filter(models.RoomMember.room_id == room.id, models.RoomMember.status == MEMBER).all())
     ids = [m.user_id for m in members]
 
     q = db.query(models.UserScore.user_id,
@@ -205,4 +304,4 @@ def room_leaderboard(
         if (r["score"], r["correct_picks"]) != prev:
             rank, prev = i + 1, (r["score"], r["correct_picks"])
         r["rank"] = rank
-    return {"room": _card(db, room, user["id"]), "season": season, "tournament_id": tournament_id, "rows": rows}
+    return {"room": card, "season": season, "tournament_id": tournament_id, "rows": rows, "hidden": False}

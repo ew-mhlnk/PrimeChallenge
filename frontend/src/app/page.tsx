@@ -9,6 +9,7 @@ import { Tournament } from '@/types';
 import { TournamentCard } from '@/components/tournament/TournamentCard';
 import { FinalsCard } from '@/components/finals/FinalsCard';
 import { isFinalsTournament } from '@/components/finals/shared/helpers';
+import { HomeRooms } from '@/components/rooms/HomeRooms';
 // Импортируем наш новый баннер
 // import { PromoBanner } from '@/components/promo/PromoBanner';
 
@@ -161,6 +162,9 @@ export default function Home() {
             )}
           </div>
         </section>
+
+        {/* Комнаты с друзьями */}
+        {!authLoading && <HomeRooms guest={guest} />}
       </main>
     </div>
   );

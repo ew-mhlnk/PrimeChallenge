@@ -311,6 +311,7 @@ class Room(Base):
     code = Column(String(16), nullable=False, unique=True)
     name = Column(String(60), nullable=False)
     owner_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    is_private = Column(Boolean, nullable=False, server_default=sa_false(), default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -320,4 +321,5 @@ class RoomMember(Base):
     id = Column(Integer, primary_key=True)
     room_id = Column(Integer, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String(10), nullable=False, server_default="member", default="member")  # member | pending
     joined_at = Column(DateTime(timezone=True), server_default=func.now())

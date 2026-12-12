@@ -5,6 +5,8 @@ import { getAuthSync, waitAuth } from '@/lib/auth';
 export type Room = {
   code: string; name: string; owner_id: number; owner_name: string;
   members_count: number; is_member: boolean; is_owner: boolean;
+  is_private: boolean; is_pending: boolean;
+  requests?: { user_id: number; username: string }[];  // заявки — видит только создатель
 };
 export type RoomRow = {
   user_id: number; username: string; score: number; correct_picks: number;
