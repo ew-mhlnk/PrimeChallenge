@@ -37,6 +37,16 @@ class ProfileStatsResponse(BaseModel):
     cumulative: List[StatRow]
     history: List[TournamentHistoryRow]
 
+# --- Личный кабинет ---
+
+@router.get("/profile/cabinet")
+@releases_db
+def get_cabinet(db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Сводка, матрица «покрытие × категория», трофеи и достижения текущего игрока."""
+    from services.profile_cabinet import build_cabinet
+    return build_cabinet(db, user["id"])
+
+
 # --- Логика ---
 
 @router.get("/profile/stats", response_model=ProfileStatsResponse)
