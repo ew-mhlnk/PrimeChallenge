@@ -91,6 +91,7 @@ def get_tournaments_with_ranks(
             "status": t.status,
             "type": t.type,
             "tag": t.tag,
+            "month": t.month,
             "my_rank": my_ranks.get(t.id),
             "total_participants": counts.get(t.id, 0)
         })
@@ -110,20 +111,9 @@ def _tournament_leaderboard(db: Session, tournament_id: int) -> list:
         .order_by(models.Leaderboard.score.desc(), models.Leaderboard.correct_picks.desc())\
         .all()
     
-    finished_matches_query = db.query(
-        models.UserPick.user_id,
-        func.count(models.UserPick.id).label("total_finished")
-    ).join(models.TrueDraw, 
-        (models.UserPick.tournament_id == models.TrueDraw.tournament_id) &
-        (models.UserPick.round == models.TrueDraw.round) &
-        (models.UserPick.match_number == models.TrueDraw.match_number)
-    ).filter(
-        models.UserPick.tournament_id == tournament_id,
-        models.TrueDraw.winner.isnot(None),
-        models.UserPick.predicted_winner.isnot(None)
-    ).group_by(models.UserPick.user_id).all()
-
-    stats_map = {row.user_id: row.total_finished for row in finished_matches_query}
+    # Решённые прогнозы: и старые сетки (user_picks), и v2 (bracket_picks)
+    from utils.decided import decided_by_user
+    stats_map = decided_by_user(db, tournament_id)
     
     output = []
     current_rank = 1
@@ -138,7 +128,7 @@ def _tournament_leaderboard(db: Session, tournament_id: int) -> list:
         correct = lb_entry.correct_picks
         total = stats_map.get(lb_entry.user_id, 0)
         incorrect = max(0, total - correct)
-        percent = round((correct / total) * 100) if total > 0 else 0
+        percent = round((min(correct, total) / total) * 100) if total > 0 else 0
         
         output.append({
             "rank": current_rank,

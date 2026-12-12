@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from typing import List, Optional, Tuple
 import time
+import pytz
 from datetime import datetime, date, timedelta
 
 from database.db import get_db, releases_db
@@ -17,6 +18,8 @@ router = APIRouter()
 CACHE_TTL = 60
 
 # --- ID "БОГОВ" ДЛЯ DAILY ---
+MSK = pytz.timezone("Europe/Moscow")
+
 GOD_DAILY_USERS = [1097762641, 8148191986, 7679429681, 8348181797]
 
 # --- Pydantic Schemas ---
@@ -43,6 +46,19 @@ class DailyLeaderboardEntry(BaseModel):
     correct_picks: int
 
 # --- Endpoints ---
+
+@router.get("/current-tournament")
+def current_daily_tournament(db: Session = Depends(get_db)):
+    """Турнир последних матчей Daily (за 14 дней) — для вкладки в рейтинге вместо захардкоженного US Open."""
+    since = datetime.now(MSK).replace(tzinfo=None) - timedelta(days=14)
+    row = (db.query(models.DailyMatch.tournament)
+           .filter(models.DailyMatch.hidden.is_(False), models.DailyMatch.start_time >= since,
+                   models.DailyMatch.tournament.isnot(None), models.DailyMatch.tournament != "")
+           .group_by(models.DailyMatch.tournament)
+           .order_by(func.count(models.DailyMatch.id).desc(), func.max(models.DailyMatch.start_time).desc())
+           .first())
+    return {"tournament": row[0] if row else None}
+
 
 @router.get("/matches", response_model=List[DailyMatchResponse])
 @releases_db
@@ -116,7 +132,8 @@ def make_daily_pick(
         if match.start_time:
             is_midnight = (match.start_time.hour == 0 and match.start_time.minute == 0)
             if not is_midnight:
-                now = datetime.now()
+                # start_time хранится по Москве без пояса, а сервер живёт в UTC — сравниваем в московском
+                now = datetime.now(MSK).replace(tzinfo=None)
                 if now > (match.start_time + timedelta(minutes=5)):
                      raise HTTPException(status_code=400, detail="Time expired")
     # ========================

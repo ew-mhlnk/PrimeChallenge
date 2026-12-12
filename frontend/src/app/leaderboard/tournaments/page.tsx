@@ -13,6 +13,7 @@ interface TournamentRanked {
     status: string;
     type: string;
     tag: string;
+    month?: string | null;
     my_rank: number | null;
     total_participants: number;
     isGroup?: boolean;
@@ -105,147 +106,54 @@ export default function TournamentListLeaderboard() {
       { dedupingInterval: 300000, revalidateOnFocus: false, keepPreviousData: true }
   );
 
+  // Мужская и женская сетки одного Большого шлема в одном году показываются одной карточкой «M + W».
+  // Пары находим по названию и году, без привязки к ID турниров.
   const processedTournaments = (() => {
       if (!data) return [];
+      const SLAMS: [string, string[]][] = [
+          ['Australian Open', ['australian open', 'австрали']],
+          ['Roland Garros', ['roland garros', 'ролан гаррос', 'french open']],
+          ['Wimbledon', ['wimbledon', 'уимблдон']],
+          ['US Open', ['us open', 'ю-эс опен', 'юэс опен']],
+      ];
+      const slamOf = (t: TournamentRanked) => {
+          const n = t.name.toLowerCase();
+          return SLAMS.find(([, keys]) => keys.some((k) => n.includes(k)))?.[0] || null;
+      };
+      const yearOf = (t: TournamentRanked) => t.month?.split('.')[1] || (t.dates?.match(/20\d{2}/)?.[0] ?? '');
+      const sideOf = (t: TournamentRanked) => {
+          const s = `${t.name} ${t.tag || ''} ${t.type || ''}`.toUpperCase();
+          if (s.includes('WTA') || s.includes('ЖЕН') || s.includes('WOMEN')) return 'WTA';
+          if (s.includes('ATP') || s.includes('МУЖ') || s.includes('MEN')) return 'ATP';
+          return null;
+      };
+
+      const groups = new Map<string, TournamentRanked[]>();
+      data.forEach((t) => {
+          const slam = slamOf(t);
+          if (!slam) return;
+          const key = `${slam}|${yearOf(t)}`;
+          groups.set(key, [...(groups.get(key) || []), t]);
+      });
+
       const result: TournamentRanked[] = [];
-      const usedIds = new Set<number>();
-
-      // --- US OPEN (первым, чтобы был в самом верху) ---
-      const usoSide = (arr: TournamentRanked[], side: 'ATP' | 'WTA') =>
-          arr.find(t => {
-              const s = `${t.name} ${t.tag || ''} ${t.type || ''}`.toUpperCase();
-              return side === 'ATP'
-                  ? (s.includes('ATP') || s.includes('МУЖ'))
-                  : (s.includes('WTA') || s.includes('ЖЕН'));
-          });
-      const usoMatches = data.filter(t => t.name.toLowerCase().includes('us open'));
-      let usoATP = usoSide(usoMatches, 'ATP');
-      let usoWTA = usoSide(usoMatches, 'WTA');
-      if ((!usoATP || !usoWTA) && usoMatches.length === 2) {
-          usoATP = usoMatches[0];
-          usoWTA = usoMatches[1];
-      }
-      if (usoATP && usoWTA && usoATP.id !== usoWTA.id) {
-          result.push({
-              id: 0,
-              name: "US Open",
-              dates: usoATP.dates,
-              status: usoATP.status,
-              type: 'Combined',
-              tag: 'ТБШ',
-              my_rank: null,
-              total_participants: 0,
-              isGroup: true,
-              atpId: usoATP.id,
-              wtaId: usoWTA.id
-          });
-          usedIds.add(usoATP.id);
-          usedIds.add(usoWTA.id);
-      }
-
-      // 1. Ищем Уимблдон (Wimbledon) по названию и закрепляем его на самом 1-м месте
-      const wimMatches = data.filter(t => (
-          t.name.toLowerCase().includes('wimbledon') || 
-          t.name.toLowerCase().includes('уимблдон')
-      ));
-      const wimATP = wimMatches.find(t => t.name.toUpperCase().includes('ATP') || (t.tag && t.tag.toUpperCase().includes('ATP')));
-      const wimWTA = wimMatches.find(t => t.name.toUpperCase().includes('WTA') || (t.tag && t.tag.toUpperCase().includes('WTA')));
-
-      if (wimATP && wimWTA) {
-          result.push({
-              id: 0, 
-              name: "Wimbledon",
-              dates: wimATP.dates,
-              status: wimATP.status,
-              type: 'Combined',
-              tag: 'ТБШ',
-              my_rank: null, 
-              total_participants: 0,
-              isGroup: true,
-              atpId: wimATP.id,
-              wtaId: wimWTA.id
-          });
-          
-          usedIds.add(wimATP.id);
-          usedIds.add(wimWTA.id);
-      }
-
-      // 2. Ищем Roland Garros (53 - ATP, 52 - WTA) для архива (командный зачет удален)
-      const rgATP = data.find(t => !usedIds.has(t.id) && t.id === 53);
-      const rgWTA = data.find(t => !usedIds.has(t.id) && t.id === 52);
-
-      if (rgATP && rgWTA) {
-          result.push({
-              id: 0, 
-              name: "Roland Garros",
-              dates: rgATP.dates,
-              status: rgATP.status,
-              type: 'Combined',
-              tag: 'ТБШ',
-              my_rank: null, 
-              total_participants: 0,
-              isGroup: true,
-              atpId: 53,
-              wtaId: 52
-          });
-          
-          usedIds.add(53);
-          usedIds.add(52);
-      }
-
-      // 3. Ищем Australian Open (11 - ATP, 10 - WTA)
-      const aoMen = data.find(t => !usedIds.has(t.id) && t.id === 11);
-      const aoWomen = data.find(t => !usedIds.has(t.id) && t.id === 10);
-      if (aoMen && aoWomen && !usedIds.has(11) && !usedIds.has(10)) {
-          result.push({
-              id: 0, 
-              name: "Australian Open",
-              dates: aoMen.dates,
-              status: aoMen.status,
-              type: 'Combined',
-              tag: 'ТБШ',
-              my_rank: null, 
-              total_participants: 0,
-              isGroup: true,
-              atpId: 11,
-              wtaId: 10
-          });
-          usedIds.add(11);
-          usedIds.add(10);
-      }
-
-      // 4. Обрабатываем все остальные турниры в стандартном режиме
-      data.forEach(t => {
-          if (usedIds.has(t.id)) return;
-          const isSlam = t.tag && (t.tag.includes('ТБШ') || t.tag.includes('Grand Slam'));
-          if (isSlam) {
-              const baseName = t.name.split(' ').slice(0, 2).join(' '); 
-              const pair = data.find(p => p.id !== t.id && !usedIds.has(p.id) && p.name.includes(baseName));
-              if (pair) {
-                  const atp = t.name.includes('ATP') ? t : pair;
-                  const wta = t.name.includes('ATP') ? pair : t;
-                  result.push({
-                      id: 0, 
-                      name: baseName,
-                      dates: t.dates,
-                      status: t.status,
-                      type: 'Combined',
-                      tag: 'ТБШ',
-                      my_rank: null,
-                      total_participants: 0,
-                      isGroup: true,
-                      atpId: atp.id,
-                      wtaId: wta.id
-                  });
-                  usedIds.add(t.id);
-                  usedIds.add(pair.id);
-              } else {
-                  result.push(t);
-                  usedIds.add(t.id);
-              }
+      const used = new Set<number>();
+      data.forEach((t) => {   // порядок как пришёл с бэкенда: свежие сверху
+          if (used.has(t.id)) return;
+          const slam = slamOf(t);
+          const members = slam ? groups.get(`${slam}|${yearOf(t)}`) || [] : [];
+          if (slam && members.length === 2) {
+              let atp = members.find((x) => sideOf(x) === 'ATP');
+              let wta = members.find((x) => sideOf(x) === 'WTA');
+              if (!atp || !wta || atp.id === wta.id) [atp, wta] = members;
+              result.push({
+                  id: 0, name: slam, dates: atp.dates, status: atp.status, type: 'Combined', tag: 'ТБШ',
+                  my_rank: null, total_participants: 0, isGroup: true, atpId: atp.id, wtaId: wta.id,
+              });
+              members.forEach((x) => used.add(x.id));
           } else {
               result.push(t);
-              usedIds.add(t.id);
+              used.add(t.id);
           }
       });
       return result;

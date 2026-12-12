@@ -1,7 +1,8 @@
 import asyncio
 import os
 from datetime import datetime
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -19,6 +20,7 @@ from services.finals_service import sync_finals
 
 # 2. Пишут В Гугл Таблицу из API (Парсер + Словарь)
 from services.tennis_service import update_google_sheet_from_api, load_dictionary_from_sheets
+from utils.admin_auth import require_admin
 
 # Настройка логирования
 logging.basicConfig(
@@ -84,11 +86,12 @@ async def ping():
 # Ручной запуск синхронизации (Аварийная кнопка)
 # Если внешний парсер упал, можно дернуть этот ручку, 
 # и бэкенд сам обновит таблицу через update_google_sheet_from_api
+# Только для админов (токен админки или initData админа), иначе любой мог дёргать синхронизацию.
 @app.get("/sync")
-async def manual_sync():
+async def manual_sync(_admin: int = Depends(require_admin)):
     logger.info("Manual Sync Triggered")
-    # 1. API -> Sheet (Синхронно, может заблокировать на пару сек, но для ручного теста ок)
-    update_google_sheet_from_api() 
+    # 1. API -> Sheet: синхронная функция, уводим в отдельный поток, чтобы не блокировать event loop
+    await run_in_threadpool(update_google_sheet_from_api)
     # 2. Sheet -> DB (Daily) - теперь асинхронно
     await sync_daily_challenge(engine)
     # 3. Sheet -> DB (Bracket) - теперь асинхронно
