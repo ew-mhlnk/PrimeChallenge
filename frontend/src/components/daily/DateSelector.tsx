@@ -91,12 +91,20 @@ export const DateSelector = ({ selectedDate, onSelect }: Props) => {
          <h3 className="text-[17px] font-bold text-white capitalize tracking-tight">
             {title}
          </h3>
+         <div className="flex items-center gap-2">
+         {!isSameDay(selectedDate, new Date()) && (
+           <button onClick={() => { impact('light'); onSelect(new Date()); }}
+             className="rounded-full px-3 py-1.5 text-[13px] font-semibold text-[#00B2FF] transition-transform duration-150 active:scale-[0.97]">
+             Сегодня
+           </button>
+         )}
          <button 
             onClick={() => { impact('light'); setPickerDate(selectedDate); setIsCalendarOpen(true); }}
             className="w-9 h-9 flex items-center justify-center rounded-full bg-[#1C1C1E] border border-white/5 active:scale-95 transition-transform"
          >
             <CalendarIcon />
          </button>
+         </div>
       </div>
 
       {/* 2. ЛЕНТА */}
@@ -129,6 +137,7 @@ export const DateSelector = ({ selectedDate, onSelect }: Props) => {
                     >
                         {weekDays.map((date, idx) => {
                           const isActive = isSameDay(date, selectedDate);
+                          const isToday = isSameDay(date, new Date());
                           const dayOfWeek = date.toLocaleString('ru-RU', { weekday: 'short' }).toUpperCase().replace('.', '');
                           const dayNumber = date.getDate();
 
@@ -166,9 +175,10 @@ export const DateSelector = ({ selectedDate, onSelect }: Props) => {
                                         <span className={`text-[9px] font-bold leading-none ${isActive ? 'text-white' : 'text-[#616171]'}`}>
                                             {dayOfWeek}
                                         </span>
-                                        <span className={`text-[15px] font-bold leading-none ${isActive ? 'text-white' : 'text-white'}`}>
+                                        <span className={`text-[15px] font-bold leading-none ${isActive ? 'text-white' : isToday ? 'text-[#00B2FF]' : 'text-white'}`}>
                                             {dayNumber}
                                         </span>
+                                        <span className={`mt-0.5 h-1 w-1 rounded-full ${isToday ? (isActive ? 'bg-white' : 'bg-[#00B2FF]') : 'bg-transparent'}`} />
                                   </div>
                               </div>
                             </div>
@@ -197,18 +207,19 @@ export const DateSelector = ({ selectedDate, onSelect }: Props) => {
                     />
                     
                     <motion.div 
-                        initial={{ scale: 0.9, opacity: 0, y: 20 }} 
-                        animate={{ scale: 1, opacity: 1, y: 0 }} 
-                        exit={{ scale: 0.9, opacity: 0, y: 20 }} 
+                        initial={{ scale: 0.96, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.97, opacity: 0 }}
+                        transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                         className="relative w-full max-w-[320px] bg-[#1C1C1E] border border-white/10 rounded-[32px] p-5 shadow-2xl z-50 overflow-hidden"
                     >
                         <div className="flex justify-between items-center mb-6">
                             <div className="flex items-center gap-2">
-                                 <button onClick={() => setPickerDate(new Date(pickerDate.setMonth(pickerDate.getMonth() - 1)))} className="p-2 hover:bg-white/5 rounded-full"><ChevronLeft /></button>
+                                 <button onClick={() => setPickerDate(new Date(pickerDate.getFullYear(), pickerDate.getMonth() - 1, 1))} className="p-2 hover:bg-white/5 rounded-full"><ChevronLeft /></button>
                                  <span className="text-lg font-bold text-white capitalize">
                                     {pickerDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' })}
                                  </span>
-                                 <button onClick={() => setPickerDate(new Date(pickerDate.setMonth(pickerDate.getMonth() + 1)))} className="p-2 hover:bg-white/5 rounded-full"><ChevronRight /></button>
+                                 <button onClick={() => setPickerDate(new Date(pickerDate.getFullYear(), pickerDate.getMonth() + 1, 1))} className="p-2 hover:bg-white/5 rounded-full"><ChevronRight /></button>
                             </div>
                             <button onClick={() => setIsCalendarOpen(false)} className="p-2 text-[#8E8E93] hover:text-white"><CloseIcon /></button>
                         </div>

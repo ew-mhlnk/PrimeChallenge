@@ -1,29 +1,17 @@
 'use client';
 
-import { useState, useEffect, useMemo, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import useTournaments from '../../hooks/useTournaments';
 // ИМПОРТ НОВОЙ КАРТОЧКИ
-import { TournamentCard } from '@/components/tournament/TournamentCard'; 
+import { TournamentCard } from '@/components/tournament/TournamentCard';
+import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 
 // --- ИКОНКИ ---
 const BackIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
-);
-
-const CalendarIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-    <line x1="16" y1="2" x2="16" y2="6"></line>
-    <line x1="8" y1="2" x2="8" y2="6"></line>
-    <line x1="3" y1="10" x2="21" y2="10"></line>
-  </svg>
-);
-
-const CloseIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
 );
 
 const ChevronLeft = () => (
@@ -35,31 +23,41 @@ const ChevronRight = () => (
 );
 
 // --- ХЕЛПЕРЫ ---
-const parseMonth = (monthStr: string) => {
-    const monthsShort = ['ЯНВ', 'ФЕВ', 'МАР', 'АПР', 'МАЙ', 'ИЮН', 'ИЮЛ', 'АВГ', 'СЕН', 'ОКТ', 'НОЯ', 'ДЕК'];
-    
-    if (!monthStr || typeof monthStr !== 'string' || !monthStr.includes('.')) {
-        return { label: '?', year: 2025, index: 0, sortVal: 999999 };
-    }
+const SHORT = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+// «в январе», «в марте» — для пустого состояния
+const IN_MONTH = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const NOMINATIVE = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 
-    const [m, y] = monthStr.split('.').map(Number);
-    const mIdx = m - 1;
-    
-    return {
-        label: monthsShort[mIdx] || '?',
-        year: y,
-        index: m,
-        sortVal: y * 100 + m 
-    };
-};
+type YM = { y: number; m: number }; // m: 1..12
+const key = ({ y, m }: YM) => `${String(m).padStart(2, '0')}.${y}`;
+const val = ({ y, m }: YM) => y * 100 + m;
+
+/** "03.2026" или "3.2026" → { y: 2026, m: 3 } */
+function parseYM(s?: string | null): YM | null {
+  if (!s || !s.includes('.')) return null;
+  const [m, y] = s.split('.').map(Number);
+  return m >= 1 && m <= 12 && y > 2000 ? { y, m } : null;
+}
+
+/** Дата старта "13.01.2025 10:00" → число для сортировки */
+function startVal(t: Tournament): number {
+  const s = (t as Tournament & { start?: string }).start || '';
+  const mt = s.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  return mt ? Number(mt[3]) * 10000 + Number(mt[2]) * 100 + Number(mt[1]) : 99999999;
+}
+
+function today(): YM {
+  const d = new Date();
+  return { y: d.getFullYear(), m: d.getMonth() + 1 };
+}
 
 // --- КОМПОНЕНТ ФИЛЬТРА ---
-const FilterPill = ({ label, isActive, onClick, colorClass }: { label: string, isActive: boolean, onClick: () => void, colorClass: string }) => (
+const FilterPill = ({ label, isActive, onClick, colorClass, count }: { label: string, isActive: boolean, onClick: () => void, colorClass: string, count: number }) => (
     <button
       onClick={onClick}
       className={`
-        relative px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wide transition-all duration-300 flex-shrink-0
-        ${isActive ? 'text-white shadow-lg scale-105' : 'text-[#8E8E93] bg-[#1C1C1E] border border-white/5'}
+        relative flex flex-shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-[11px] font-bold tracking-wide transition-[transform,color] duration-150 active:scale-[0.97]
+        ${isActive ? 'text-white' : 'text-[#8E8E93] bg-[#1C1C1E] border border-white/5'}
       `}
     >
       {isActive && (
@@ -67,298 +65,225 @@ const FilterPill = ({ label, isActive, onClick, colorClass }: { label: string, i
           layoutId="archiveTagBg"
           className={`absolute inset-0 rounded-full -z-10 ${colorClass}`}
           initial={false}
-          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+          transition={{ type: 'spring', duration: 0.3, bounce: 0 }}
         />
       )}
-      <span className={`relative z-10 ${isActive && label === 'ТБШ' ? 'text-black/80' : ''}`}>
-        {label}
-      </span>
+      <span className={`relative z-10 ${isActive && label === 'ТБШ' ? 'text-black/80' : ''}`}>{label}</span>
+      {count > 0 && (
+        <span className={`relative z-10 tabular-nums ${isActive ? (label === 'ТБШ' ? 'text-black/50' : 'text-white/60') : 'text-[#5F6067]'}`}>{count}</span>
+      )}
     </button>
 );
+
+const FILTERS = [
+  { label: 'ВСЕ', color: 'bg-[#007AFF]' },
+  { label: 'ATP', color: 'bg-[#002BFF]' },
+  { label: 'WTA', color: 'bg-[#7B00FF]' },
+  { label: 'ТБШ', color: 'bg-gradient-to-r from-[#FDF765] to-[#DAB07F]' },
+];
 
 function TournamentsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  
+
   const { tournaments, error, isLoading } = useTournaments();
   const { impact, selection } = useHapticFeedback();
-  
-  // --- СОСТОЯНИЯ ---
-  const initialTag = searchParams.get('tag') || 'ВСЕ';
-  const initialMonth = searchParams.get('month');
 
-  const [selectedTag, setSelectedTag] = useState<string>(initialTag);
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(initialMonth);
-  
-  const initialYear = initialMonth ? parseMonth(initialMonth).year : null;
-  const [selectedYear, setSelectedYear] = useState<number | null>(initialYear);
-  
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
-  const [pickerYear, setPickerYear] = useState<number>(new Date().getFullYear());
+  // Открываемся на месяце из адреса, иначе на сегодняшнем месяце
+  const [now] = useState<YM>(today);
+  const [selected, setSelected] = useState<YM>(() => parseYM(searchParams.get('month')) || today());
+  const [selectedTag, setSelectedTag] = useState<string>(searchParams.get('tag') || 'ВСЕ');
 
-  const filters = [
-    { label: 'ВСЕ', color: 'bg-[#007AFF]' },
-    { label: 'ATP', color: 'bg-[#002BFF]' },
-    { label: 'WTA', color: 'bg-[#7B00FF]' },
-    { label: 'ТБШ', color: 'bg-gradient-to-r from-[#FDF765] to-[#DAB07F]' },
-  ];
+  const updateUrl = (tag: string, ym: YM) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (tag && tag !== 'ВСЕ') params.set('tag', tag); else params.delete('tag');
+    params.set('month', key(ym));
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
 
-  const updateUrl = (tag: string, month: string | null) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (tag && tag !== 'ВСЕ') params.set('tag', tag);
-      else params.delete('tag');
-      if (month) params.set('month', month);
-      else params.delete('month');
-      router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  const pick = (ym: YM) => {
+    if (val(ym) !== val(selected)) impact('light');
+    setSelected(ym);
+    updateUrl(selectedTag, ym);
   };
 
   const handleTagChange = (tag: string) => {
-      if (selectedTag !== tag) impact('light');
-      setSelectedTag(tag);
-      updateUrl(tag, selectedMonth);
+    if (selectedTag !== tag) impact('light');
+    setSelectedTag(tag);
+    updateUrl(tag, selected);
   };
 
-  const handleMonthChange = (month: string) => {
-      if (selectedMonth !== month) impact('light');
-      setSelectedMonth(month);
-      updateUrl(selectedTag, month);
+  const changeYear = (d: number) => {
+    selection();
+    const y = selected.y + d;
+    // В текущем году — сегодняшний месяц, в другом — тот же номер месяца
+    pick(y === now.y ? now : { y, m: selected.m });
   };
 
-  // 1. Данные
-  const { years, months } = useMemo(() => {
-      if (!tournaments || tournaments.length === 0) return { years: [], months: [] };
-      const uniqueMonths = Array.from(new Set(tournaments.map(t => t.month).filter(Boolean) as string[]));
-      const sortedMonths = uniqueMonths.sort((a, b) => parseMonth(a).sortVal - parseMonth(b).sortVal);
-      const uniqueYears = Array.from(new Set(sortedMonths.map(m => parseMonth(m).year))).sort((a, b) => a - b);
-      return { years: uniqueYears, months: sortedMonths };
-  }, [tournaments]);
+  // Сколько турниров в каждом месяце (с учётом фильтра ATP/WTA/ТБШ)
+  const byMonth = useMemo(() => {
+    const map = new Map<string, Tournament[]>();
+    for (const t of tournaments || []) {
+      if (selectedTag !== 'ВСЕ' && t.tag !== selectedTag) continue;
+      const ym = parseYM(t.month);
+      if (!ym) continue;
+      const k = key(ym);
+      map.set(k, [...(map.get(k) || []), t]);
+    }
+    return map;
+  }, [tournaments, selectedTag]);
 
-  // 2. Инициализация года
+  const tagCounts = useMemo(() => {
+    const ofMonth = (tournaments || []).filter((t) => { const ym = parseYM(t.month); return ym && val(ym) === val(selected); });
+    return Object.fromEntries(FILTERS.map((f) => [f.label, f.label === 'ВСЕ' ? ofMonth.length : ofMonth.filter((t) => t.tag === f.label).length]));
+  }, [tournaments, selected]);
+
+  const list = useMemo(
+    () => [...(byMonth.get(key(selected)) || [])].sort((a, b) => startVal(a) - startVal(b)),
+    [byMonth, selected],
+  );
+
+  // Ближайший месяц с турнирами после выбранного (и до него) — для пустого состояния
+  const { nextYM, prevYM } = useMemo(() => {
+    const all = Array.from(byMonth.keys()).map(parseYM).filter(Boolean) as YM[];
+    all.sort((a, b) => val(a) - val(b));
+    return {
+      nextYM: all.find((x) => val(x) > val(selected)) || null,
+      prevYM: [...all].reverse().find((x) => val(x) < val(selected)) || null,
+    };
+  }, [byMonth, selected]);
+
+  // Выбранный месяц всегда виден в ленте (на телефоне лента прокручивается)
+  const stripRef = useRef<HTMLDivElement>(null);
+  const firstScroll = useRef(true);
   useEffect(() => {
-      if (!selectedYear && years.length > 0) {
-          // Год ближайшего месяца с турнирами: текущий или следующий за ним (в декабре это уже январь нового года)
-          const now = new Date();
-          const nowVal = now.getFullYear() * 100 + now.getMonth() + 1;
-          const upcoming = months.find(m => parseMonth(m).sortVal >= nowVal);
-          const startYear = upcoming ? parseMonth(upcoming).year : years[years.length - 1];
-          setSelectedYear(startYear);
-          setPickerYear(startYear);
-      }
-  }, [years, months, selectedYear]);
+    const el = stripRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!el) return;
+    el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: firstScroll.current ? 'auto' : 'smooth' });
+    firstScroll.current = false;
+  }, [selected]);
 
-  // 3. Авто-выбор месяца
-  useEffect(() => {
-      if (selectedYear && months.length > 0) {
-          const currentMonthYear = selectedMonth ? parseMonth(selectedMonth).year : -1;
-          if (currentMonthYear !== selectedYear) {
-              const now = new Date();
-              const nowVal = now.getFullYear() * 100 + now.getMonth() + 1;
-              const ofYear = months.filter(m => parseMonth(m).year === selectedYear);
-              // Внутри года — текущий или ближайший следующий месяц с турнирами, иначе первый
-              const firstMonthOfYear = ofYear.find(m => parseMonth(m).sortVal >= nowVal) || ofYear[0];
-              if (firstMonthOfYear) {
-                  setSelectedMonth(firstMonthOfYear);
-                  updateUrl(selectedTag, firstMonthOfYear);
-              }
-          }
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedYear, months, selectedMonth]);
-
-  const visibleMonths = months.filter(m => parseMonth(m).year === selectedYear);
-
-  // 4. Фильтрация списка
-  const filteredList = useMemo(() => {
-      if (!tournaments) return [];
-      return tournaments.filter(t => {
-          if (selectedMonth && t.month !== selectedMonth) return false;
-          if (selectedTag !== 'ВСЕ' && t.tag !== selectedTag) return false;
-          return true;
-      });
-  }, [tournaments, selectedMonth, selectedTag]);
-
-  const handleModalMonthSelect = (monthIndex: number) => {
-      const mStr = String(monthIndex + 1).padStart(2, '0');
-      const targetMonthStr = `${mStr}.${pickerYear}`;
-      
-      impact('medium');
-      setSelectedYear(pickerYear);
-      setSelectedMonth(targetMonthStr);
-      updateUrl(selectedTag, targetMonthStr);
-      setIsDatePickerOpen(false);
-  };
+  const isCurrent = (ym: YM) => val(ym) === val(now);
+  const title = `${NOMINATIVE[selected.m - 1][0].toUpperCase()}${NOMINATIVE[selected.m - 1].slice(1)} ${selected.y}`;
 
   return (
-    <div className="min-h-screen bg-[#141414] text-white flex flex-col pb-32 relative">
-      
-      {/* --- HEADER --- */}
-      <header className="pt-8 pb-2 bg-[#141414] sticky top-0 z-30 border-b border-white/5">
-        <div className="px-6 flex items-center justify-between mb-4">
-            <div className="flex items-center gap-4">
-                <button 
-                    onClick={() => { impact('light'); router.back(); }} 
-                    className="w-8 h-8 flex items-center justify-center rounded-full bg-[#1C1C1E] border border-white/10 active:scale-90 transition-transform"
-                >
-                    <BackIcon />
-                </button>
-                <div className="flex flex-col">
-                    <h1 className="text-[20px] font-bold text-white leading-none">Календарь</h1>
-                </div>
-            </div>
-            
-            <button 
-                onClick={() => {
-                    impact('light'); 
-                    setPickerYear(selectedYear || new Date().getFullYear());
-                    setIsDatePickerOpen(true);
-                }}
-                className="w-9 h-9 flex items-center justify-center rounded-full bg-[#1C1C1E] border border-white/10 active:scale-90 transition-transform text-[#00B2FF]"
+    <div className="min-h-screen bg-[#141414] text-white flex flex-col pb-32 relative lg:pb-16">
+
+      {/* --- ШАПКА: заголовок, год, месяцы, фильтры (одним липким блоком) --- */}
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#141414]/95 pt-8 backdrop-blur-md lg:top-16 lg:pt-8">
+        <div className="mb-4 flex items-center justify-between gap-3 px-6">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => { impact('light'); router.back(); }}
+              aria-label="Назад"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1C1C1E] transition-transform duration-150 active:scale-[0.94] lg:hidden"
             >
-                <CalendarIcon />
+              <BackIcon />
             </button>
+            <h1 className="text-[20px] font-bold leading-none text-white lg:text-[28px]">Календарь</h1>
+          </div>
+
+          {/* Год */}
+          <div className="flex items-center rounded-full border border-white/5 bg-[#1C1C1E] p-1">
+            <button onClick={() => changeYear(-1)} aria-label="Предыдущий год"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93] transition-[transform,color] duration-150 hover:text-white active:scale-[0.94] [&>svg]:h-[18px] [&>svg]:w-[18px]">
+              <ChevronLeft />
+            </button>
+            <span className="min-w-[48px] text-center text-[15px] font-bold tabular-nums">{selected.y}</span>
+            <button onClick={() => changeYear(1)} aria-label="Следующий год"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93] transition-[transform,color] duration-150 hover:text-white active:scale-[0.94] [&>svg]:h-[18px] [&>svg]:w-[18px]">
+              <ChevronRight />
+            </button>
+          </div>
         </div>
 
-        {/* --- ГОРИЗОНТАЛЬНЫЙ СКРОЛЛ --- */}
-        <div className="w-full overflow-x-auto scrollbar-hide px-6 pb-3">
-            <div className="flex gap-2 min-w-min">
-                {visibleMonths.map((monthStr) => {
-                    const isActive = selectedMonth === monthStr;
-                    const { label } = parseMonth(monthStr);
+        {/* Месяцы: все 12, сегодняшний отмечен точкой, пустые приглушены */}
+        <div ref={stripRef} className="scrollbar-hide w-full overflow-x-auto px-6 pb-3">
+          <div className="grid min-w-[620px] grid-cols-12 gap-1.5 lg:min-w-0">
+            {SHORT.map((label, i) => {
+              const ym = { y: selected.y, m: i + 1 };
+              const active = val(ym) === val(selected);
+              const count = byMonth.get(key(ym))?.length || 0;
+              return (
+                <button
+                  key={label}
+                  data-active={active}
+                  onClick={() => pick(ym)}
+                  aria-current={isCurrent(ym) ? 'date' : undefined}
+                  className={`relative flex h-[52px] flex-col items-center justify-center gap-0.5 rounded-[14px] border text-[12px] font-bold transition-[transform,background-color,color] duration-150 active:scale-[0.96]
+                    ${active
+                      ? 'border-white bg-white text-black'
+                      : count
+                        ? 'border-white/5 bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]'
+                        : 'border-transparent bg-transparent text-[#5F6067] hover:bg-white/[0.03]'}`}
+                >
+                  <span>{label}</span>
+                  <span className={`h-[10px] text-[10px] font-semibold tabular-nums leading-none ${active ? 'text-black/50' : 'text-[#8E8E93]'}`}>
+                    {count || ''}
+                  </span>
+                  {isCurrent(ym) && (
+                    <span className={`absolute -bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${active ? 'bg-[#00B2FF]' : 'bg-[#00B2FF]'}`} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-                    return (
-                        <button
-                            key={monthStr}
-                            onClick={() => handleMonthChange(monthStr)}
-                            className={`
-                                relative px-3 py-1.5 rounded-[12px] text-[12px] font-bold transition-all duration-300 flex-shrink-0
-                                ${isActive 
-                                    ? 'bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.15)] scale-105' 
-                                    : 'bg-[#1C1C1E] text-[#8E8E93] border border-white/5 hover:bg-[#2C2C2E]'
-                                }
-                            `}
-                        >
-                            {label}
-                        </button>
-                    );
-                })}
-            </div>
+        <div className="flex gap-2 overflow-x-auto px-6 pb-4 pt-1 scrollbar-hide">
+          {FILTERS.map((f) => (
+            <FilterPill key={f.label} label={f.label} count={tagCounts[f.label] || 0}
+              isActive={selectedTag === f.label} colorClass={f.color} onClick={() => handleTagChange(f.label)} />
+          ))}
         </div>
       </header>
 
-      {/* --- ФИЛЬТРЫ ТЕГОВ --- */}
-      <div className="sticky top-[102px] z-20 bg-[#141414]/95 backdrop-blur-md pb-4 pt-4 border-b border-white/5">
-          <div className="flex gap-2 px-6 overflow-x-auto scrollbar-hide">
-            {filters.map((f) => (
-              <FilterPill 
-                key={f.label} 
-                label={f.label} 
-                isActive={selectedTag === f.label} 
-                colorClass={f.color} 
-                onClick={() => handleTagChange(f.label)} 
-              />
-            ))}
-          </div>
-      </div>
-
       {/* --- СПИСОК ТУРНИРОВ --- */}
-      <main className="px-4 flex flex-col gap-3 mt-4 min-h-[300px]">
+      <main className="mt-5 flex min-h-[300px] flex-col gap-3 px-4 lg:px-6">
+        <div className="flex min-h-[28px] items-center justify-between px-2">
+          <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]">
+            {title}{list.length ? ` · ${list.length}` : ''}
+          </h2>
+          {!isCurrent(selected) && (
+            <button onClick={() => pick(now)}
+              className="rounded-full px-3 py-1 text-[13px] font-semibold text-[#00B2FF] transition-transform duration-150 active:scale-[0.97]">
+              К текущему месяцу
+            </button>
+          )}
+        </div>
         {isLoading ? (
-            <div className="flex justify-center mt-10"><div className="w-6 h-6 border-2 border-[#00B2FF] border-t-transparent rounded-full animate-spin"></div></div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[84px] animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E]" />)}
+          </div>
         ) : error ? (
-            <p className="text-red-500 text-center mt-10 text-sm">{error}</p>
-        ) : filteredList.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 opacity-40 gap-3"><p className="text-sm font-medium">Нет турниров</p></div>
-        ) : (
-            <div className="flex flex-col gap-3">
-                <AnimatePresence mode="wait">
-                    {filteredList.map(t => (
-                        <motion.div key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-                            {/* Используем универсальную карточку */}
-                            <TournamentCard tournament={t} />
-                        </motion.div>
-                    ))}
-                </AnimatePresence>
+          <p className="mt-10 text-center text-sm text-red-500">{error}</p>
+        ) : list.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-white/5 bg-[#1C1C1E]/50 px-6 py-14 text-center">
+            <p className="text-[15px] font-semibold text-white">
+              В {IN_MONTH[selected.m - 1]} {selected.y !== now.y ? `${selected.y} ` : ''}турниров{selectedTag !== 'ВСЕ' ? ` ${selectedTag}` : ''} нет
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {prevYM && (
+                <button onClick={() => pick(prevYM)}
+                  className="rounded-full border border-white/10 px-4 py-2 text-[13px] font-semibold text-[#8E8E93] transition-transform duration-150 active:scale-[0.97]">
+                  ← {NOMINATIVE[prevYM.m - 1]}{prevYM.y !== selected.y ? ` ${prevYM.y}` : ''}
+                </button>
+              )}
+              {nextYM && (
+                <button onClick={() => pick(nextYM)}
+                  className="rounded-full bg-[#00B2FF] px-4 py-2 text-[13px] font-semibold text-white transition-transform duration-150 active:scale-[0.97]">
+                  Ближайшие: {NOMINATIVE[nextYM.m - 1]}{nextYM.y !== selected.y ? ` ${nextYM.y}` : ''} →
+                </button>
+              )}
             </div>
+          </div>
+        ) : (
+          <div key={key(selected) + selectedTag} className="cal-list grid gap-3 lg:grid-cols-2 [&>*]:mb-0">
+            {list.map((t) => <TournamentCard key={t.id} tournament={t} />)}
+          </div>
         )}
       </main>
-
-      {/* --- МОДАЛКА ВЫБОРА ГОДА И МЕСЯЦА --- */}
-      <AnimatePresence>
-        {isDatePickerOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-                <motion.div 
-                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} 
-                    onClick={() => setIsDatePickerOpen(false)} 
-                    className="absolute inset-0 bg-black/80 backdrop-blur-sm" 
-                />
-                
-                <motion.div 
-                    initial={{ scale: 0.9, opacity: 0, y: 20 }} 
-                    animate={{ scale: 1, opacity: 1, y: 0 }} 
-                    exit={{ scale: 0.9, opacity: 0, y: 20 }} 
-                    className="relative w-full max-w-[320px] bg-[#1C1C1E] border border-white/10 rounded-[32px] p-5 shadow-2xl z-10 overflow-hidden"
-                >
-                    <div className="flex justify-between items-center mb-6">
-                        
-                        {/* Счетчик года */}
-                        <div className="flex items-center justify-between bg-black/30 rounded-full p-1 border border-white/5 w-full mr-3">
-                            <button 
-                                onClick={() => { selection(); setPickerYear(prev => prev - 1); }} 
-                                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white transition-colors"
-                            >
-                                <ChevronLeft />
-                            </button>
-                            
-                            <span className="text-[17px] font-bold text-white font-mono">
-                                {pickerYear}
-                            </span>
-                            
-                            <button 
-                                onClick={() => { selection(); setPickerYear(prev => prev + 1); }} 
-                                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 text-[#8E8E93] hover:text-white transition-colors"
-                            >
-                                <ChevronRight />
-                            </button>
-                        </div>
-
-                        <button 
-                            onClick={() => { impact('light'); setIsDatePickerOpen(false); }} 
-                            className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full bg-white/5 text-[#8E8E93] hover:text-white"
-                        >
-                            <CloseIcon />
-                        </button>
-                    </div>
-                    
-                    <div className="grid grid-cols-3 gap-3">
-                        {['Янв', 'Фев', 'Март', 'Апр', 'Май', 'Июнь', 'Июль', 'Авг', 'Сент', 'Окт', 'Ноя', 'Дек'].map((mName, idx) => {
-                            const currentPickerMonthStr = `${String(idx + 1).padStart(2, '0')}.${pickerYear}`;
-                            const isSelected = selectedMonth === currentPickerMonthStr;
-                            const hasData = months.includes(currentPickerMonthStr);
-
-                            return (
-                                <button
-                                    key={idx}
-                                    onClick={() => handleModalMonthSelect(idx)}
-                                    className={`
-                                        py-3 rounded-[16px] text-[13px] font-bold transition-all duration-200 border
-                                        ${isSelected 
-                                            ? 'bg-[#007AFF] border-[#007AFF] text-white shadow-lg' 
-                                            : hasData 
-                                                ? 'bg-[#2C2C2E] border-transparent text-white hover:bg-[#3A3A3C]' 
-                                                : 'bg-[#1C1C1E] border-white/5 text-[#5F6067] hover:border-white/10'
-                                        }
-                                    `}
-                                >
-                                    {mName}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </motion.div>
-            </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

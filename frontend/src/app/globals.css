@@ -231,3 +231,6 @@ body {
   @keyframes sheet-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 }
 @media (prefers-reduced-motion: reduce) { .sheet-panel { animation: login-fade 200ms ease forwards; } }
+/* Календарь: список месяца появляется коротко, без сдвига всей страницы */
+.cal-list { animation: login-rise 220ms var(--ease-out-strong) both; }
+@media (prefers-reduced-motion: reduce) { .cal-list { animation: login-fade 150ms ease both; } }
