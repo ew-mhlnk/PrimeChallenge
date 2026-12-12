@@ -47,13 +47,13 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
 
   // Итоговые турниры живут на своем экране, этапы открываются по датам из листа
   if (isFinalsTournament(fullData)) {
-      return <FinalsTournament tournamentId={id} tag={fullData.tag} />;
+      return <div className="lg:mx-auto lg:max-w-[720px]"><FinalsTournament tournamentId={id} tag={fullData.tag} /></div>;
   }
 
   const { status } = fullData;
 
   if (status === 'PLANNED') {
-      return <PlannedTournamentView tournament={fullData} />;
+      return <div className="lg:mx-auto lg:max-w-[720px]"><PlannedTournamentView tournament={fullData} /></div>;
   } 
   
   if (status === 'ACTIVE') {
