@@ -80,3 +80,37 @@ def test_cabinet(client):
     ach = {a["key"]: a for a in r["achievements"]}
     assert ach["first"]["earned"] and not ach["ten"]["earned"] and ach["surfaces"]["earned"]
     assert ach["slams"]["value"] == 2
+
+
+def test_profile_stats_and_v2_decided(client):
+    from routers import users
+    from utils.auth import get_current_user
+    from utils.decided import decided_by_user
+    _seed()
+    with SessionLocal() as db:
+        # v2-турнир: два сыгранных матча, у Ann два прогноза, один верный
+        db.add_all([m.Player(id=1, name_en="A"), m.Player(id=2, name_en="B"), m.Player(id=3, name_en="C"), m.Player(id=4, name_en="D")])
+        db.add(m.Tournament(id=14, name="V2 Open", bracket_mode="v2", month="04.2026"))
+        db.flush()
+        db.add_all([m.BracketMatch(tournament_id=14, round_no=1, position=1, player1_id=1, player2_id=2, winner_id=1),
+                    m.BracketMatch(tournament_id=14, round_no=1, position=2, player1_id=3, player2_id=4, winner_id=4),
+                    m.BracketMatch(tournament_id=14, round_no=2, position=1, player1_id=1, player2_id=4)])
+        db.add_all([m.BracketPick(user_id=700, tournament_id=14, round_no=1, position=1, player_id=1),
+                    m.BracketPick(user_id=700, tournament_id=14, round_no=1, position=2, player_id=3),
+                    m.BracketPick(user_id=700, tournament_id=14, round_no=2, position=1, player_id=1)])
+        db.add(m.UserScore(user_id=700, tournament_id=14, score=2, correct_picks=1))
+        db.commit()
+        assert decided_by_user(db, 14) == {700: 2}   # третий матч ещё не сыгран
+
+    app = FastAPI()
+    app.include_router(users.router, prefix="/users")
+    app.dependency_overrides[get_current_user] = lambda: ANN
+    r = TestClient(app).get("/users/profile/stats").json()
+    hist = {h["name"]: h for h in r["history"]}
+    assert hist["V2 Open"]["percent_correct"] == "50.0%" and hist["V2 Open"]["incorrect_picks"] == 1
+    assert hist["Roland Garros"]["rank"] == 1 and hist["Roland Garros"]["percent_correct"] == "100.0%"
+    assert hist["Wimbledon"]["rank"] == 2 and hist["Wimbledon"]["total_participants"] == 2
+    overall = next(c for c in r["cumulative"] if c["category"] == "Overall")
+    assert overall["total_brackets"] == 4 and overall["points"] == 77
+    slam = next(c for c in r["cumulative"] if c["category"] == "Grand Slam")
+    assert slam["total_brackets"] == 2

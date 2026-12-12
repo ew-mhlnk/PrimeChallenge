@@ -35,8 +35,9 @@ export const TournamentHero = ({ tournament, winnerName }: HeroProps) => {
   
   const isLongDescription = tournament.description && tournament.description.length > 100;
   
-  // ИСПРАВЛЕНО ТУТ: 2026
-  const championLabel = winnerName ? "Победитель 2026:" : "Действующий чемпион:";
+  // Год победителя берём из дат турнира, а не пишем руками
+  const year = (tournament as { month?: string | null }).month?.split('.')[1] || '';
+  const championLabel = winnerName ? `Победитель${year ? ` ${year}` : ''}:` : "Действующий чемпион:";
   const championName = winnerName || tournament.defending_champion;
 
   return (

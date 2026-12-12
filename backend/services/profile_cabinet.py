@@ -74,23 +74,8 @@ def _year(t: models.Tournament) -> Optional[int]:
 
 def _decided(db: Session, user_id: int) -> dict[int, int]:
     """Сколько прогнозов игрока уже решено (у матча есть победитель), по турнирам."""
-    out: dict[int, int] = defaultdict(int)
-    legacy = (db.query(models.UserPick.tournament_id, func.count(models.UserPick.id))
-              .join(models.TrueDraw, (models.UserPick.tournament_id == models.TrueDraw.tournament_id)
-                    & (models.UserPick.round == models.TrueDraw.round)
-                    & (models.UserPick.match_number == models.TrueDraw.match_number))
-              .filter(models.UserPick.user_id == user_id, models.TrueDraw.winner.isnot(None),
-                      models.UserPick.predicted_winner.isnot(None))
-              .group_by(models.UserPick.tournament_id).all())
-    v2 = (db.query(models.BracketPick.tournament_id, func.count(models.BracketPick.id))
-          .join(models.BracketMatch, (models.BracketPick.tournament_id == models.BracketMatch.tournament_id)
-                & (models.BracketPick.round_no == models.BracketMatch.round_no)
-                & (models.BracketPick.position == models.BracketMatch.position))
-          .filter(models.BracketPick.user_id == user_id, models.BracketMatch.winner_id.isnot(None))
-          .group_by(models.BracketPick.tournament_id).all())
-    for tid, n in [*legacy, *v2]:
-        out[tid] += int(n)
-    return out
+    from utils.decided import decided_by_tournament
+    return decided_by_tournament(db, user_id)
 
 
 def _acc(correct: int, decided: int) -> Optional[float]:
@@ -166,7 +151,7 @@ def build_cabinet(db: Session, user_id: int) -> dict:
     day = cast(models.DailyMatch.start_time, Date)
     per_day = (db.query(day.label("d"), models.DailyPick.user_id.label("u"), func.sum(models.DailyPick.points).label("p"))
                .join(models.DailyMatch, models.DailyMatch.id == models.DailyPick.match_id)
-               .filter(models.DailyPick.is_correct.isnot(None))
+               .filter(models.DailyPick.is_correct.isnot(None), models.DailyMatch.hidden.is_(False))
                .group_by(day, models.DailyPick.user_id).subquery())
     tops = (db.query(per_day.c.d.label("d"), func.max(per_day.c.p).label("mx"), func.count(per_day.c.u).label("n"))
             .group_by(per_day.c.d).subquery())
