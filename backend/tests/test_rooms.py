@@ -1,0 +1,78 @@
+"""Комнаты: создать, позвать по коду, таблица комнаты по турниру и сезону, права создателя."""
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from database.db import SessionLocal
+from database.models import Tournament, User, UserScore
+
+ANN = {"id": 600, "first_name": "Ann", "last_name": "", "username": "ann"}
+BOB = {"id": 601, "first_name": "Bob", "last_name": "", "username": "bob"}
+CAT = {"id": 602, "first_name": "Cat", "last_name": "", "username": ""}  # ещё не в users (как из мини-аппа)
+
+
+@pytest.fixture()
+def rooms(client):
+    from routers import rooms as r
+    from utils.auth import get_current_user, get_optional_user
+    current = {"u": ANN}
+    app = FastAPI()
+    app.include_router(r.router, prefix="/rooms")
+    app.dependency_overrides[get_current_user] = lambda: current["u"]
+    app.dependency_overrides[get_optional_user] = lambda: current["u"] or {"id": 0, "guest": True}
+    with SessionLocal() as db:
+        db.add_all([User(user_id=600, first_name="Ann", username="ann"), User(user_id=601, first_name="Bob", username="bob")])
+        db.add_all([Tournament(id=901, name="AO", month="01.2026"), Tournament(id=902, name="RG", month="05.2026"),
+                    Tournament(id=903, name="AO 25", month="01.2025")])
+        db.flush()
+        db.add_all([UserScore(user_id=600, tournament_id=901, score=10, correct_picks=5),
+                    UserScore(user_id=601, tournament_id=901, score=12, correct_picks=6),
+                    UserScore(user_id=600, tournament_id=902, score=8, correct_picks=4),
+                    UserScore(user_id=601, tournament_id=903, score=99, correct_picks=50)])
+        db.commit()
+    return TestClient(app), current
+
+
+def test_room_flow(rooms):
+    api, current = rooms
+    room = api.post("/rooms", json={"name": "  Друзья  "}).json()
+    code = room["code"]
+    assert room["name"] == "Друзья" and room["is_owner"] and room["members_count"] == 1 and len(code) == 8
+
+    # Боб и Кэт заходят по ссылке; Кэт нет в users — создаётся сама; повторный вход не дублирует
+    for u in (BOB, CAT, CAT):
+        current["u"] = u
+        r = api.post(f"/rooms/{code.upper()}/join")
+        assert r.status_code == 200 and r.json()["is_member"]
+    assert api.get(f"/rooms/{code}").json()["members_count"] == 3
+    assert [x["code"] for x in api.get("/rooms").json()] == [code]
+
+    # Сезон 2026: Ann 18, Bob 12 (очки 2025 не считаются), Cat 0
+    lb = api.get(f"/rooms/{code}/leaderboard", params={"year": 2026}).json()
+    assert [(x["username"], x["score"], x["rank"]) for x in lb["rows"]] == [("ann", 18, 1), ("bob", 12, 2), ("Cat", 0, 3)]
+    # Один турнир
+    lb = api.get(f"/rooms/{code}/leaderboard", params={"tournament_id": 901}).json()
+    assert [(x["username"], x["rank"]) for x in lb["rows"]][:2] == [("bob", 1), ("ann", 2)]
+
+    # Не создатель не может убирать и переименовывать
+    current["u"] = BOB
+    assert api.delete(f"/rooms/{code}/members/602").status_code == 403
+    assert api.patch(f"/rooms/{code}", json={"name": "x"}).status_code == 403
+    assert api.post(f"/rooms/{code}/leave").status_code == 200
+
+    # Создатель убирает Кэт, переименовывает, но выйти не может
+    current["u"] = ANN
+    assert api.delete(f"/rooms/{code}/members/602").status_code == 200
+    assert api.patch(f"/rooms/{code}", json={"name": "Клуб"}).json()["name"] == "Клуб"
+    assert api.post(f"/rooms/{code}/leave").status_code == 400
+    assert api.get(f"/rooms/{code}").json()["members_count"] == 1
+    assert api.delete(f"/rooms/{code}").status_code == 200
+    assert api.get(f"/rooms/{code}").status_code == 404
+
+
+def test_guest_sees_invite_preview(rooms):
+    api, current = rooms
+    code = api.post("/rooms", json={"name": "Друзья"}).json()["code"]
+    current["u"] = None
+    card = api.get(f"/rooms/{code}").json()
+    assert card["name"] == "Друзья" and card["owner_name"] == "ann" and not card["is_member"]

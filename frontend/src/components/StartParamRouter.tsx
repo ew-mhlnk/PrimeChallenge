@@ -1,0 +1,22 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+
+// Мини-апп открыли по ссылке t.me/<бот>?startapp=room_<код> — сразу ведём в комнату.
+export default function StartParamRouter() {
+  const router = useRouter();
+  useEffect(() => {
+    let tries = 0;
+    const t = setInterval(() => {
+      const p = window.Telegram?.WebApp?.initDataUnsafe?.start_param;
+      if (p || ++tries > 20) clearInterval(t);
+      if (!p || sessionStorage.getItem('pc_start_done') === p) return;
+      sessionStorage.setItem('pc_start_done', p);
+      const m = p.match(/^room_([a-z0-9]+)$/i);
+      if (m) router.push(`/rooms/${m[1].toLowerCase()}`);
+    }, 100);
+    return () => clearInterval(t);
+  }, [router]);
+  return null;
+}
