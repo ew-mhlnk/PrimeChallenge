@@ -171,3 +171,25 @@ def test_spam_limits(rooms):
     more = [api.post("/rooms", json={"name": f"Кэт {i}"}).json()["code"] for i in range(3)]
     current["u"] = BOB
     assert [api.post(f"/rooms/{c}/join").status_code for c in more] == [200, 200, 429]
+
+
+def test_rooms_rating(rooms):
+    api, current = rooms
+    big = api.post("/rooms", json={"name": "Большая"}).json()["code"]   # Ann + Bob
+    current["u"] = BOB
+    api.post(f"/rooms/{big}/join")
+    solo = api.post("/rooms", json={"name": "Боб один"}).json()["code"]  # только Bob
+    current["u"] = CAT
+    api.post("/rooms", json={"name": "Пустая"})                          # никто не играл — не в рейтинге
+
+    # Сезон 2026: Большая = Ann 18 + Bob 12 = 30, Боб один = 12
+    current["u"] = ANN
+    res = api.get("/rooms/rating", params={"year": 2026}).json()
+    assert [(x["name"], x["score"], x["played"], x["avg"], x["rank"], x["is_mine"]) for x in res["rows"]] == [
+        ("Большая", 30, 2, 15.0, 1, True), ("Боб один", 12, 1, 12.0, 2, False)]
+    # Турнир 902: играла только Ann
+    res = api.get("/rooms/rating", params={"tournament_id": 902}).json()
+    assert [(x["code"], x["score"]) for x in res["rows"]] == [(big, 8)]
+    # Гость тоже видит
+    current["u"] = None
+    assert api.get("/rooms/rating", params={"year": 2026}).json()["total"] == 2
