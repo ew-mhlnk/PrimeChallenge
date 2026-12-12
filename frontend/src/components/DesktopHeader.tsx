@@ -11,6 +11,7 @@ const LINKS = [
   { label: 'Дейли', path: '/daily' },
   { label: 'Турниры', path: '/archive' },
   { label: 'Лидеры', path: '/leaderboard' },
+  { label: 'Комнаты', path: '/rooms' },
   { label: 'Профиль', path: '/profile' },
 ];
 

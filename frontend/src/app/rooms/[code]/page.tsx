@@ -1,0 +1,239 @@
+'use client';
+
+import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { useHapticFeedback } from '@/hooks/useHapticFeedback';
+import useTournaments from '@/hooks/useTournaments';
+import { requireLogin } from '@/lib/loginPrompt';
+import { Room, RoomRow, roomsApi, shareInvite } from '@/lib/rooms';
+import Sheet, { ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
+
+const BackIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
+);
+const ShareIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><path d="M16 6l-4-4-4 4" /><path d="M12 2v13" />
+  </svg>
+);
+
+type Board = { room: Room; season: number | null; tournament_id: number | null; rows: RoomRow[] };
+const MEDAL = ['#FFD60A', '#C7C7CC', '#D08C4A'];
+
+export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = use(params);
+  const router = useRouter();
+  const search = useSearchParams();
+  const { impact, notification } = useHapticFeedback();
+  const { tournaments } = useTournaments();
+
+  const [board, setBoard] = useState<Board | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [scope, setScope] = useState<number | 'season'>('season');
+  const [sheet, setSheet] = useState<'manage' | 'rename' | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const closeSheet = useCallback(() => setSheet(null), []);
+
+  const load = useCallback(async () => {
+    const q = scope === 'season' ? '' : `?tournament_id=${scope}`;
+    try {
+      setBoard(await roomsApi<Board>(`/${code}/leaderboard${q}`));
+    } catch (e) {
+      if ((e as Error).message.includes('не найдена')) setMissing(true);
+      else toast.error((e as Error).message);
+    }
+  }, [code, scope]);
+  useEffect(() => { load(); }, [load]);
+
+  // Только что создали — сразу предлагаем позвать друзей
+  useEffect(() => {
+    if (search.get('new') && board?.room) {
+      toast.success('Комната готова. Позови друзей по ссылке!');
+      router.replace(`/rooms/${code}`);
+    }
+  }, [search, board?.room, code, router]);
+
+  // Турниры для переключателя: идущие и прошедшие, свежие первыми
+  const tabs = useMemo(() => (tournaments || [])
+    .filter((t) => ['ACTIVE', 'CLOSED', 'COMPLETED'].includes(String(t.status).toUpperCase()))
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .slice(0, 12), [tournaments]);
+
+  const room = board?.room;
+
+  const join = async () => {
+    if (!requireLogin('Чтобы вступить в комнату и попасть в её таблицу, нужен аккаунт.')) return;
+    setBusy(true);
+    try {
+      await roomsApi(`/${code}/join`, { method: 'POST' });
+      notification('success');
+      toast.success('Ты в комнате!');
+      await load();
+    } catch (e) { toast.error((e as Error).message); }
+    setBusy(false);
+  };
+
+  const share = async () => {
+    if (!room) return;
+    impact('light');
+    try {
+      const how = await shareInvite(room);
+      if (how === 'copied') toast.success('Ссылка скопирована');
+    } catch { toast.error('Не получилось поделиться'); }
+  };
+
+  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true);
+    try { await fn(); if (ok) toast.success(ok); } catch (e) { toast.error((e as Error).message); }
+    setBusy(false);
+  };
+
+  const leave = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); router.replace('/rooms'); }, 'Ты вышел из комнаты');
+  const remove = (uid: number) => act(async () => { await roomsApi(`/${code}/members/${uid}`, { method: 'DELETE' }); await load(); });
+  const del = () => {
+    if (!window.confirm('Удалить комнату для всех участников?')) return;
+    act(async () => { await roomsApi(`/${code}`, { method: 'DELETE' }); router.replace('/rooms'); }, 'Комната удалена');
+  };
+  const rename = () => act(async () => {
+    await roomsApi(`/${code}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+    setSheet(null); await load();
+  });
+
+  if (missing) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#141414] px-8 text-center text-white">
+        <p className="text-[18px] font-semibold">Комната не найдена</p>
+        <p className="text-[14px] text-[#8E8E93]">Возможно, её удалили или в ссылке опечатка.</p>
+        <button onClick={() => router.replace('/rooms')} className={`${primaryBtn} max-w-[240px]`}>К комнатам</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#141414] pb-32 text-white lg:pb-16">
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#141414]/95 px-6 pb-4 pt-6 backdrop-blur-md lg:top-16">
+        <div className="relative flex min-h-[40px] items-center justify-center">
+          <button onClick={() => { impact('light'); router.push('/rooms'); }} aria-label="Назад"
+            className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-[#1C1C1E] transition-transform active:scale-90">
+            <BackIcon />
+          </button>
+          <div className="max-w-[60%] text-center">
+            <h1 className="truncate text-[20px] font-bold leading-none tracking-tight">{room?.name || ' '}</h1>
+            {room && <p className="mt-1.5 text-[12px] text-[#8E8E93]">{room.members_count} в комнате · создал {room.owner_name}</p>}
+          </div>
+          {room?.is_member && (
+            <button onClick={share} aria-label="Позвать друзей"
+              className="absolute right-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-[#1C1C1E] text-[#00B2FF] transition-transform active:scale-90">
+              <ShareIcon />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="mt-5 flex flex-col gap-4 px-4">
+        {/* Приглашение: ещё не в комнате */}
+        {room && !room.is_member && (
+          <div className="rounded-[24px] border border-[#00B2FF]/20 bg-gradient-to-br from-[#00B2FF]/[0.12] to-transparent p-5">
+            <p className="text-[17px] font-semibold">Тебя позвали в «{room.name}»</p>
+            <p className="mt-1.5 text-[14px] leading-snug text-[#A1A1A6]">Вступай, и твои очки за турниры появятся в таблице комнаты.</p>
+            <button onClick={join} disabled={busy} className={`${primaryBtn} mt-4`}>Вступить в комнату</button>
+          </div>
+        )}
+
+        {/* Позвать друзей: в комнате только создатель */}
+        {room?.is_member && room.members_count === 1 && (
+          <button onClick={share} className="login-press flex items-center justify-between gap-4 rounded-[24px] border border-white/5 bg-[#1C1C1E] p-5 text-left">
+            <span>
+              <span className="block text-[16px] font-semibold">Позови друзей</span>
+              <span className="mt-1 block text-[13px] text-[#8E8E93]">Отправь ссылку: кто откроет и вступит, попадёт в таблицу</span>
+            </span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00B2FF] text-white"><ShareIcon /></span>
+          </button>
+        )}
+
+        {/* Сезон или турнир */}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-hide">
+          {[{ id: 'season' as const, label: `Сезон ${new Date().getFullYear()}` }, ...tabs.map((t) => ({ id: Number(t.id), label: t.name }))].map((t) => (
+            <button key={String(t.id)} onClick={() => { impact('light'); setScope(t.id); }}
+              className={`flex-shrink-0 rounded-full px-4 py-2 text-[12px] font-bold transition-[transform,background-color,color] duration-150 active:scale-[0.97]
+                ${scope === t.id ? 'bg-white text-black' : 'border border-white/5 bg-[#1C1C1E] text-[#8E8E93]'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Таблица */}
+        <section className="overflow-hidden rounded-[24px] border border-white/5 bg-[#1C1C1E]">
+          <div className="grid grid-cols-[40px_1fr_auto_auto] gap-3 border-b border-white/5 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">
+            <span>#</span><span>Игрок</span><span className="w-14 text-right">Угадал</span><span className="w-12 text-right">Очки</span>
+          </div>
+          {!board ? (
+            [0, 1, 2].map((i) => <div key={i} className="mx-4 my-3 h-8 animate-pulse rounded-[10px] bg-white/[0.04]" />)
+          ) : (
+            board.rows.map((r) => (
+              <div key={r.user_id}
+                className={`grid grid-cols-[40px_1fr_auto_auto] items-center gap-3 px-4 py-3 text-[14px] ${r.is_me ? 'bg-[#00B2FF]/[0.08]' : ''} border-b border-white/[0.04] last:border-b-0`}>
+                <span className="font-bold tabular-nums" style={{ color: MEDAL[r.rank - 1] || '#8E8E93' }}>{r.rank}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className={`truncate ${r.is_me ? 'font-semibold text-white' : 'text-white'}`}>{r.username}</span>
+                  {r.is_me && <span className="shrink-0 text-[11px] text-[#00B2FF]">ты</span>}
+                  {r.is_owner && <span aria-label="создатель" title="создатель" className="shrink-0 text-[12px]">👑</span>}
+                </span>
+                <span className="w-14 text-right tabular-nums text-[#8E8E93]">{r.correct_picks}</span>
+                <span className="w-12 text-right font-bold tabular-nums">{r.score}</span>
+              </div>
+            ))
+          )}
+        </section>
+
+        {room?.is_member && (
+          <div className="flex justify-center gap-2 pt-2">
+            {room.is_owner ? (
+              <button onClick={() => { impact('light'); setSheet('manage'); }} className="rounded-full px-4 py-2 text-[13px] font-semibold text-[#8E8E93] transition-transform active:scale-[0.97]">
+                Управление комнатой
+              </button>
+            ) : (
+              <button onClick={leave} disabled={busy} className="rounded-full px-4 py-2 text-[13px] font-semibold text-[#8E8E93] transition-transform active:scale-[0.97]">
+                Выйти из комнаты
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Управление для создателя */}
+      <Sheet open={sheet === 'manage'} onClose={closeSheet} title="Управление комнатой">
+        <div className="grid gap-2.5">
+          <button onClick={() => { setName(room?.name || ''); setSheet('rename'); }} className="login-press flex h-12 items-center justify-between rounded-[14px] bg-[#2C2C2E] px-4 text-[15px] font-semibold">
+            Переименовать <span className="text-[#8E8E93]">{room?.name}</span>
+          </button>
+          <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#5F6067]">Участники</p>
+          <div className="max-h-[40vh] overflow-y-auto rounded-[14px] bg-[#141414]">
+            {board?.rows.map((r) => (
+              <div key={r.user_id} className="flex items-center justify-between border-b border-white/[0.04] px-4 py-2.5 text-[14px] last:border-b-0">
+                <span className="truncate">{r.username}{r.is_owner ? ' 👑' : ''}</span>
+                {!r.is_owner && (
+                  <button onClick={() => remove(r.user_id)} disabled={busy} className="text-[13px] font-semibold text-[#FF453A] transition-transform active:scale-[0.97]">Убрать</button>
+                )}
+              </div>
+            ))}
+          </div>
+          <button onClick={del} disabled={busy} className="login-press mt-2 flex h-12 items-center justify-center rounded-[14px] text-[15px] font-semibold text-[#FF453A]">
+            Удалить комнату
+          </button>
+          <button onClick={closeSheet} className={ghostBtn}>Закрыть</button>
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'rename'} onClose={closeSheet} title="Новое название">
+        <form onSubmit={(e) => { e.preventDefault(); rename(); }} className="grid gap-2.5">
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className={inputCls} />
+          <button type="submit" disabled={busy || !name.trim()} className={`${primaryBtn} mt-2`}>Сохранить</button>
+          <button type="button" onClick={closeSheet} className={ghostBtn}>Отмена</button>
+        </form>
+      </Sheet>
+    </div>
+  );
+}

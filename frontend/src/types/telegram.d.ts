@@ -7,7 +7,9 @@ interface TelegramWebApp {
       username?: string;
       photo_url?: string;
     };
+    start_param?: string;
   };
+  openTelegramLink?: (url: string) => void;
   ready: () => void;
   // --- ДОБАВЛЯЕМ ЭТО ---
   HapticFeedback: {

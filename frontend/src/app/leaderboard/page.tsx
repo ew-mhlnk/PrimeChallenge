@@ -141,6 +141,43 @@ export default function LeaderboardHub() {
             </div>
           </motion.div>
 
+          {/* ========================================== */}
+          {/* КАРТОЧКА 3: КОМНАТЫ (ТАБЛИЦА С ДРУЗЬЯМИ) */}
+          {/* ========================================== */}
+          <motion.div
+            whileTap={{ scale: 0.98 }}
+            onClick={() => handleNav('/rooms')}
+            className="relative w-full cursor-pointer group"
+          >
+            <div className="relative h-[160px] w-full rounded-[24px] bg-[#161616] border border-white/5 overflow-hidden flex items-center shadow-2xl">
+                <div
+                    className="absolute right-[-10%] bottom-[-40%] w-[90%] h-[160%] pointer-events-none"
+                    style={{
+                        background: 'radial-gradient(50% 50% at 50% 50%, rgba(0, 178, 255, 0.35) 0%, rgba(26, 25, 28, 0) 100%)',
+                        filter: 'blur(35px)',
+                    }}
+                />
+                <div className="absolute inset-0 bg-noise pointer-events-none opacity-20" />
+                <div className="relative z-30 pl-8 flex flex-col justify-center h-full w-[52%]">
+                    <span className="text-[20px] font-medium text-white uppercase tracking-wide leading-tight drop-shadow-md">
+                        Комнаты
+                    </span>
+                    <span className="text-[12px] text-[#8E8E93] font-medium mt-1 leading-snug pr-2">
+                        Своя таблица с друзьями по турнирам и за сезон
+                    </span>
+                </div>
+                {/* Аватарки друзей */}
+                <div className="absolute right-[24px] top-1/2 z-20 flex -translate-y-1/2 items-center pointer-events-none">
+                    {['#00B2FF', '#FFD60A', '#30D158'].map((c, i) => (
+                        <span key={c} className="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-[#161616] text-[15px] font-bold text-black/70"
+                          style={{ background: c, marginLeft: i ? -12 : 0, zIndex: 3 - i }}>
+                          {['А', 'М', 'К'][i]}
+                        </span>
+                    ))}
+                </div>
+            </div>
+          </motion.div>
+
       </main>
     </div>
   );

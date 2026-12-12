@@ -104,7 +104,7 @@ export default function Navigation() {
             "
           >
             {navItems.map((item) => {
-              const isActive = pathname === item.path;
+              const isActive = pathname === item.path || (item.path === '/leaderboard' && pathname.startsWith('/rooms'));
               const Icon = item.icon;
 
               return (

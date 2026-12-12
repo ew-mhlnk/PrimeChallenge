@@ -13,6 +13,7 @@ import AuthGate from "@/components/AuthGate";
 import DesktopHeader from "@/components/DesktopHeader";
 import PageFrame from "@/components/PageFrame";
 import LoginSheet from "@/components/LoginSheet";
+import StartParamRouter from "@/components/StartParamRouter";
 
 // Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
 const inter = { className: "font-inter" };
@@ -89,6 +90,7 @@ export default function RootLayout({
               <PageFrame>{children}</PageFrame>
               <Navigation />
               <LoginSheet />
+              <StartParamRouter />
             </AuthGate>
           </ProfileProvider>
         </TournamentProvider>
