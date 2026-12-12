@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { isGuest, requireLogin } from '@/lib/loginPrompt';
 import { Room, roomsApi } from '@/lib/rooms';
-import Sheet, { ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
+import Sheet, { GlobeIcon, LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
 
 const BackIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
@@ -24,15 +24,54 @@ function codeFrom(input: string) {
   return (m ? m[1] : input.trim()).toLowerCase();
 }
 
+function RoomCard({ r, onClick }: { r: Room; onClick: () => void }) {
+  return (
+    <Link href={`/rooms/${r.code}`} onClick={onClick}
+      className="login-press flex items-center justify-between gap-4 rounded-[24px] border border-white/5 bg-[#1C1C1E] px-5 py-4">
+      <div className="min-w-0">
+        <p className="flex items-center gap-1.5 truncate text-[16px] font-semibold">
+          {r.is_private && <span className="shrink-0 text-[#8E8E93]"><LockIcon /></span>}
+          <span className="truncate">{r.name}</span>
+        </p>
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-[#8E8E93]">
+          <PeopleIcon /> {r.members_count}
+          {r.is_owner && <span className="ml-2 rounded-full bg-[#00B2FF]/10 px-2 py-0.5 text-[11px] font-semibold text-[#00B2FF]">ты создатель</span>}
+          {r.is_owner && !!r.requests?.length && <span className="rounded-full bg-[#FF9F0A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF9F0A]">заявки: {r.requests.length}</span>}
+          {r.is_pending && <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-semibold text-[#A1A1A6]">заявка отправлена</span>}
+          {!r.is_member && !r.is_pending && <span className="ml-1">· {r.owner_name}</span>}
+        </p>
+      </div>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F6067" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
+    </Link>
+  );
+}
+
 export default function RoomsPage() {
+  return <Suspense fallback={null}><RoomsInner /></Suspense>;
+}
+
+function RoomsInner() {
   const router = useRouter();
+  const params = useSearchParams();
   const { impact } = useHapticFeedback();
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [guest, setGuest] = useState(false);
   const [sheet, setSheet] = useState<'create' | 'join' | null>(null);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
-  const close = useCallback(() => { setSheet(null); setValue(''); }, []);
+  const [priv, setPriv] = useState(false);
+  const [err, setErr] = useState('');
+  const [pub, setPub] = useState<Room[] | null>(null);
+  const [q, setQ] = useState('');
+  const close = useCallback(() => { setSheet(null); setValue(''); setErr(''); setPriv(false); }, []);
+
+  // Каталог открытых комнат (виден и гостям), поиск с задержкой
+  useEffect(() => {
+    const t = setTimeout(() => {
+      roomsApi<Room[]>(`/public${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`).then(setPub).catch(() => setPub([]));
+    }, q ? 300 : 0);
+    return () => clearTimeout(t);
+  }, [q]);
 
   useEffect(() => {
     const g = isGuest();
@@ -40,6 +79,14 @@ export default function RoomsPage() {
     if (g) { setRooms([]); return; }
     roomsApi<Room[]>('').then(setRooms).catch((e) => { toast.error(e.message); setRooms([]); });
   }, []);
+
+  // С главной: /rooms?create=1 сразу открывает создание
+  useEffect(() => {
+    if (params.get('create')) {
+      router.replace('/rooms');
+      if (requireLogin('Чтобы создать комнату, нужен аккаунт.')) setSheet('create');
+    }
+  }, [params, router]);
 
   const open = (k: 'create' | 'join') => {
     if (!requireLogin(k === 'create' ? 'Чтобы создать комнату, нужен аккаунт.' : 'Чтобы вступить в комнату, нужен аккаунт.')) return;
@@ -50,15 +97,16 @@ export default function RoomsPage() {
   const submit = async () => {
     if (!value.trim()) return;
     setBusy(true);
+    setErr('');
     try {
       if (sheet === 'create') {
-        const room = await roomsApi<Room>('', { method: 'POST', body: JSON.stringify({ name: value.trim() }) });
+        const room = await roomsApi<Room>('', { method: 'POST', body: JSON.stringify({ name: value.trim(), is_private: priv }) });
         router.push(`/rooms/${room.code}?new=1`);
       } else {
         router.push(`/rooms/${codeFrom(value)}`);
       }
     } catch (e) {
-      toast.error((e as Error).message);
+      setErr((e as Error).message);
       setBusy(false);
     }
   };
@@ -99,19 +147,21 @@ export default function RoomsPage() {
             </div>
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
-              {rooms.map((r) => (
-                <Link key={r.code} href={`/rooms/${r.code}`} onClick={() => impact('light')}
-                  className="login-press flex items-center justify-between gap-4 rounded-[24px] border border-white/5 bg-[#1C1C1E] px-5 py-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-[16px] font-semibold">{r.name}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[#8E8E93]">
-                      <PeopleIcon /> {r.members_count}
-                      {r.is_owner && <span className="ml-2 rounded-full bg-[#00B2FF]/10 px-2 py-0.5 text-[11px] font-semibold text-[#00B2FF]">ты создатель</span>}
-                    </p>
-                  </div>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F6067" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
-                </Link>
-              ))}
+              {rooms.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}
+            </div>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <h2 className="flex items-center gap-1.5 px-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]"><GlobeIcon /> Открытые комнаты</h2>
+          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Найти по названию" className={inputCls} />
+          {pub === null ? (
+            <div className="h-[76px] animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E]" />
+          ) : pub.filter((r) => !r.is_member).length === 0 ? (
+            <p className="px-2 py-4 text-center text-[13px] text-[#5F6067]">{q ? 'Ничего не нашлось' : 'Открытых комнат пока нет. Создай первую!'}</p>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {pub.filter((r) => !r.is_member).map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}
             </div>
           )}
         </section>
@@ -119,8 +169,11 @@ export default function RoomsPage() {
 
       <Sheet open={sheet !== null} onClose={close} title={sheet === 'create' ? 'Новая комната' : 'Вступить по коду'}>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid gap-2.5">
-          <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} maxLength={sheet === 'create' ? 60 : 200}
-            placeholder={sheet === 'create' ? 'Например, «Теннис по пятницам»' : 'Код или ссылка-приглашение'} className={inputCls} />
+          <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setErr(''); }} maxLength={sheet === 'create' ? 60 : 200}
+            placeholder={sheet === 'create' ? 'Например, «Теннис по пятницам»' : 'Код или ссылка-приглашение'}
+            className={`${inputCls} ${err ? 'border-[#FF453A]/70' : ''}`} aria-invalid={!!err} />
+          {err && <p className="px-1 text-[13px] text-[#FF453A]">{err}</p>}
+          {sheet === 'create' && <div className="mt-1"><PrivacyPicker value={priv} onChange={setPriv} /></div>}
           <button type="submit" disabled={busy || !value.trim()} className={`${primaryBtn} mt-2`}>
             {sheet === 'create' ? 'Создать' : 'Открыть комнату'}
           </button>

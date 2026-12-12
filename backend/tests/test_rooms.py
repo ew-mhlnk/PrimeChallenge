@@ -76,3 +76,47 @@ def test_guest_sees_invite_preview(rooms):
     current["u"] = None
     card = api.get(f"/rooms/{code}").json()
     assert card["name"] == "Друзья" and card["owner_name"] == "ann" and not card["is_member"]
+
+
+def test_private_room_requests(rooms):
+    api, current = rooms
+    code = api.post("/rooms", json={"name": "Только свои", "is_private": True}).json()["code"]
+
+    # Боб просится: он ещё не участник, таблица ему не видна, в каталоге комнаты нет
+    current["u"] = BOB
+    r = api.post(f"/rooms/{code}/join").json()
+    assert r["is_pending"] and not r["is_member"] and r["members_count"] == 1
+    lb = api.get(f"/rooms/{code}/leaderboard").json()
+    assert lb["hidden"] and lb["rows"] == []
+    assert api.get("/rooms/public").json() == []
+    assert api.post(f"/rooms/{code}/requests/601/approve").status_code == 403
+
+    # Создатель видит заявку и принимает
+    current["u"] = ANN
+    card = api.get(f"/rooms/{code}").json()
+    assert [x["user_id"] for x in card["requests"]] == [601]
+    card = api.post(f"/rooms/{code}/requests/601/approve").json()
+    assert card["members_count"] == 2 and card["requests"] == []
+
+    # Кэт просится, создатель отклоняет
+    current["u"] = CAT
+    api.post(f"/rooms/{code}/join")
+    current["u"] = ANN
+    assert api.delete(f"/rooms/{code}/requests/602").json()["requests"] == []
+
+    # Комнату открыли: появилась в каталоге, ждущие заявки приняты
+    current["u"] = CAT
+    api.post(f"/rooms/{code}/join")
+    current["u"] = ANN
+    card = api.patch(f"/rooms/{code}", json={"is_private": False}).json()
+    assert not card["is_private"] and card["members_count"] == 3
+    assert [x["code"] for x in api.get("/rooms/public", params={"q": "свои"}).json()] == [code]
+
+
+def test_room_name_filter(rooms):
+    api, _ = rooms
+    for bad in ("Х у й", "заебали", "fuck club", "пиздец"):
+        r = api.post("/rooms", json={"name": bad})
+        assert r.status_code == 422, bad
+    code = api.post("/rooms", json={"name": "Корабля и Хлеб"}).json()["code"]
+    assert api.patch(f"/rooms/{code}", json={"name": "сука"}).status_code == 422
