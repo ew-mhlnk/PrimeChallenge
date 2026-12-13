@@ -20,6 +20,9 @@ from aiogram.enums import ParseMode
 from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from html import escape
+
+import v2_replace
 
 load_dotenv()
 
@@ -90,6 +93,25 @@ class StatsState(StatesGroup):
     waiting_for_match_id = State()
 
 # --- ХЕЛПЕРЫ ---
+
+async def _try_v2(callback: types.CallbackQuery, state: FSMContext, action) -> bool:
+    """Если турнир новой системы (v2), делает замену по ID игроков и отвечает админу.
+    Возвращает False для старых турниров: тогда работает прежняя замена по именам в user_picks."""
+    data = await state.get_data()
+    try:
+        with engine.connect() as conn:
+            if not v2_replace.is_v2(conn, data['tour_id']):
+                return False
+            msg = action(conn)
+            conn.commit()
+        await callback.message.edit_text(f"✅ {escape(msg)}\nОчки пересчитаются в течение нескольких минут.")
+    except v2_replace.ReplaceError as e:
+        await callback.message.edit_text(f"❌ {escape(str(e))}")
+    except Exception as e:
+        await callback.message.edit_text(f"❌ Ошибка: {escape(str(e))}")
+    await state.clear()
+    return True
+
 def get_all_user_ids():
     if not engine: return []
     try:
@@ -269,6 +291,8 @@ async def execute_simple_replace(callback: types.CallbackQuery, state: FSMContex
         return await callback.message.edit_text("❌ Отменено.")
 
     data = await state.get_data()
+    if await _try_v2(callback, state, lambda conn: v2_replace.replace_simple(conn, data['tour_id'], data['old_name'], data['new_name'])):
+        return
     try:
         with engine.connect() as conn:
             query = text("""
@@ -343,6 +367,8 @@ async def execute_opp_replace(callback: types.CallbackQuery, state: FSMContext):
         return await callback.message.edit_text("❌ Отменено.")
 
     data = await state.get_data()
+    if await _try_v2(callback, state, lambda conn: v2_replace.replace_with_opponent(conn, data['tour_id'], data['old_name'], data['opponent'], data['new_name'])):
+        return
     try:
         with engine.connect() as conn:
             query = text("""
@@ -504,6 +530,8 @@ async def execute_edit_pick(callback: types.CallbackQuery, state: FSMContext):
         await state.clear()
         return
     data = await state.get_data()
+    if await _try_v2(callback, state, lambda conn: v2_replace.edit_one_pick(conn, data['tour_id'], data['user_id'], data['round_name'], data['old_name'], data['new_name'])):
+        return
     try:
         with engine.connect() as conn:
             query = text("""
