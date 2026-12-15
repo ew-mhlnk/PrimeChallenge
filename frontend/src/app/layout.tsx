@@ -66,7 +66,8 @@ export default function RootLayout({
     <html lang="ru" suppressHydrationWarning>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-        <script src="https://telegram.org/js/telegram-web-app.js" async />
+        {/* Своя копия SDK мини-аппа (Bot API 8.0, из @twa-dev/sdk): telegram.org в РФ без VPN часто не открывается */}
+        <script src="/telegram-web-app.js" async />
       </head>
       
       {/* 👇 Восстановил классы шрифтов и фона, чтобы дизайн работал */}
