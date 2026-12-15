@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import useTournaments from '@/hooks/useTournaments';
-import { requireLogin } from '@/lib/loginPrompt';
-import { Room, RoomRow, roomsApi, shareInvite } from '@/lib/rooms';
+import { isGuest, requireLogin } from '@/lib/loginPrompt';
+import { Room, RoomRow, roomsApi, shareInvite, telegramRoomUrl } from '@/lib/rooms';
 import Sheet, { LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
 
 const BackIcon = () => (
@@ -63,6 +63,13 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     .slice(0, 12), [tournaments]);
 
   const room = board?.room;
+
+  // Гость на сайте (часто это встроенный браузер Telegram, где окно входа не открывается):
+  // предлагаем открыть комнату прямо в мини-аппе, там вход не нужен
+  const [tgUrl, setTgUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (isGuest()) telegramRoomUrl(code).then(setTgUrl);
+  }, [code]);
 
   const join = async () => {
     if (!requireLogin('Чтобы вступить в комнату и попасть в её таблицу, нужен аккаунт.')) return;
@@ -171,7 +178,14 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
                 ? 'Отправь заявку: как только создатель её примет, твои очки появятся в таблице.'
                 : 'Вступай, и твои очки за турниры появятся в таблице комнаты.'}
             </p>
-            <button onClick={join} disabled={busy} className={`${primaryBtn} mt-4`}>{room.is_private ? 'Отправить заявку' : 'Вступить в комнату'}</button>
+            {tgUrl ? (
+              <>
+                <a href={tgUrl} className={`${primaryBtn} mt-4`}>Открыть в Telegram</a>
+                <button onClick={join} disabled={busy} className={`${ghostBtn} mt-2`}>Войти на сайте</button>
+              </>
+            ) : (
+              <button onClick={join} disabled={busy} className={`${primaryBtn} mt-4`}>{room.is_private ? 'Отправить заявку' : 'Вступить в комнату'}</button>
+            )}
           </div>
         )}
 
