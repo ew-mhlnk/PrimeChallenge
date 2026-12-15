@@ -92,6 +92,15 @@ const TgIcon = ({ className = '' }: { className?: string }) => (
 function TelegramButton({ botId, onUser, t }: { botId: string; onUser: (u: TgUser) => void; t: Texts }) {
   useEffect(() => { loadTelegramLogin(t.tgDown).catch(() => {}); }, [t.tgDown]);
   const go = () => {
+    // На телефоне и во встроенных браузерах (Telegram, Instagram) всплывающее окно входа
+    // не открывается или не может вернуть ответ. Там уходим на страницу Telegram и возвращаемся
+    // на /login с #tgAuthResult=… (страница, откуда пришли, уже лежит в sessionStorage).
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      const origin = window.location.origin;
+      const q = new URLSearchParams({ bot_id: botId, origin, request_access: 'write', lang: t.tgLang, return_to: `${origin}/login` });
+      window.location.href = `https://oauth.telegram.org/auth?${q}`;
+      return;
+    }
     loadTelegramLogin(t.tgDown)
       .then((tg) => tg.auth({ bot_id: botId, request_access: 'write', lang: t.tgLang }, (u) => { if (u) onUser(u); }))
       .catch((e) => toast.error((e as Error).message));
@@ -207,6 +216,21 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
 
   useEffect(() => {
     if (getSiteToken()) { afterLogin(router); return; }
+    // Вернулись со страницы Telegram: ответ в #tgAuthResult=<base64 JSON>
+    const hash = window.location.hash.match(/tgAuthResult=([^&]+)/);
+    if (hash) {
+      window.history.replaceState(null, '', '/login');
+      try {
+        const b64 = hash[1].replace(/-/g, '+').replace(/_/g, '/');
+        const json = decodeURIComponent(escape(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))));
+        const u = JSON.parse(json) as TgUser | false;
+        if (u) {
+          setBusy(true);
+          finish('/auth/telegram', { ...u, id: Number(u.id), auth_date: Number(u.auth_date) }, router, T[lang].fail)
+            .catch((e) => { toast.error((e as Error).message); setBusy(false); });
+        }
+      } catch { toast.error(T[lang].fail); }
+    }
     // Вернулись от Telegram с подписанными полями
     const p = new URLSearchParams(window.location.search);
     if (p.get('hash') && p.get('id') && p.get('auth_date')) {

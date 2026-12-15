@@ -29,13 +29,31 @@ export function inviteUrl(code: string) {
   return `${window.location.origin}/rooms/${code}`;
 }
 
+// Имя бота для ссылок t.me: берём из /api/auth/config (бэкенд знает его по токену), один раз за сессию
+let botName: Promise<string> | null = null;
+export function getBotUsername(): Promise<string> {
+  if (!botName) {
+    botName = fetch('/api/auth/config').then((r) => r.json())
+      .then((c: { telegram_bot?: string }) => c.telegram_bot || 'prime_challenge_bot')
+      .catch(() => 'prime_challenge_bot');
+  }
+  return botName;
+}
+
+/** Ссылка, которая открывает мини-апп сразу в комнате: в Telegram человек уже вошёл, логин не нужен. */
+export async function telegramRoomUrl(code: string) {
+  return `https://t.me/${await getBotUsername()}?startapp=room_${code}`;
+}
+
 /** Поделиться приглашением: в Telegram — окно выбора чата, на телефоне — системное меню, иначе копируем ссылку. */
 export async function shareInvite(room: Room): Promise<'shared' | 'copied'> {
-  const url = inviteUrl(room.code);
-  const text = `Залетай в мою комнату «${room.name}» в Теннисном челлендже: угадываем сетки турниров и смотрим, кто лучше`;
   const tg = window.Telegram?.WebApp;
-  if (tg?.initData && tg.openTelegramLink) {
-    tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+  const fromTelegram = !!(tg?.initData && tg.openTelegramLink);
+  // Из Telegram зовём сразу в мини-апп: друг откроет комнату без входа. С сайта — обычная ссылка на сайт.
+  const url = fromTelegram ? await telegramRoomUrl(room.code) : inviteUrl(room.code);
+  const text = `Залетай в мою комнату «${room.name}» в Теннисном челлендже: угадываем сетки турниров и смотрим, кто лучше`;
+  if (fromTelegram) {
+    tg!.openTelegramLink!(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
     return 'shared';
   }
   if (navigator.share) {
