@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useProfileContext } from '@/context/ProfileContext';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { TournamentHistoryRow } from '@/types';
+import { getSiteUser, inTelegram, logout, SiteUser } from '@/lib/auth';
 import { Achievements, SummaryTiles, SurfaceMatrix, TrophyShelf, useCabinet } from '@/components/profile/Cabinet';
 
 // --- ИКОНКИ ---
@@ -144,6 +145,15 @@ export default function ProfilePage() {
   const { stats, isLoading, error } = useProfileContext();
   const cabinet = useCabinet();
   const [historyTag, setHistoryTag] = useState<string>('ВСЕ');
+  // Вход на сайте (Telegram-виджет или Яндекс ID): можно выйти и зайти в другой аккаунт.
+  // В мини-аппе аккаунт = аккаунт Telegram, выходить там некуда.
+  const [siteUser, setSiteUser] = useState<SiteUser | null>(null);
+  useEffect(() => { if (!inTelegram()) setSiteUser(getSiteUser()); }, []);
+  const signOut = () => {
+    impact('light');
+    logout();
+    window.location.replace('/');  // полная перезагрузка: сбрасываем данные прошлого аккаунта из памяти
+  };
 
   // История из кабинета: место из таблицы турнира и точность не выше 100%
   const historyRows: TournamentHistoryRow[] = cabinet
@@ -292,6 +302,19 @@ export default function ProfilePage() {
                     <span className="text-[11px] text-[#8E8E93]">Как считаются очки?</span>
                 </div>
             </BentoCard>
+
+            {siteUser && (
+                <div className="col-span-2 flex items-center justify-between gap-3 rounded-[24px] border border-white/5 bg-[#1C1C1E] p-5 lg:col-span-4">
+                    <div className="min-w-0">
+                        <span className="block text-[11px] text-[#8E8E93]">Аккаунт</span>
+                        <span className="block truncate text-[15px] font-semibold text-white">{siteUser.first_name || siteUser.username || 'Игрок'}</span>
+                    </div>
+                    <button type="button" onClick={signOut}
+                        className="login-press h-10 shrink-0 rounded-[12px] bg-white/[0.06] px-4 text-[14px] font-semibold text-[#FF453A] outline-none focus-visible:ring-2 focus-visible:ring-white/30">
+                        Выйти
+                    </button>
+                </div>
+            )}
 
         </div>
       </main>
