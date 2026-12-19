@@ -1,5 +1,5 @@
-/* Цвета дизайна. Для ATP меняются только базовые тона */
-.page, .card, .loading {
+/* Карточка на главной: свой прежний вид */
+.card {
   --bg: #1b0029;
   --row: #2d0046;
   --slot: #2c0048;
@@ -34,7 +34,7 @@
 }
 
 /* ATP Finals: цвета из макета */
-.page[data-tag='ATP'], .card[data-tag='ATP'], .loading[data-tag='ATP'] {
+.card[data-tag='ATP'] {
   --bg: #0d0f7e;
   --row: #001346;
   --slot: #001346;
@@ -65,6 +65,42 @@
   --card-dates: #a9b8ea;
 }
 
+/* Экран итогового турнира в общих цветах (tailwind pc-*): поверхность, чип, лайм, цвет тура */
+.page, .loading {
+  --bg: #0B0E14;
+  --row: #141923;
+  --slot: #141923;
+  --line: rgba(190, 215, 255, 0.08);
+  --slot-line: rgba(190, 215, 255, 0.08);
+  --muted: #C9D0DC;
+  --faint: rgba(201, 208, 220, 0.5);
+  --ink: #0B0E14;
+  --mint: #B8F227;
+  --green: #B8F227;
+  --red: #FF6B4A;
+  --accent: #7C3AED;
+  --picked: linear-gradient(90deg, #7C3AED, #9963F5);
+  --correct: rgba(184, 242, 39, 0.14);
+  --wrong: rgba(255, 107, 74, 0.16);
+  --cta: #B8F227;
+  --tab: #141923;
+  --tab-text: #F2F5FA;
+  --tab-active-text: var(--accent);
+  --picked-solid: var(--accent);
+  --picked-border: transparent;
+  --picked-text: #F2F5FA;
+  --correct-border: rgba(184, 242, 39, 0.4);
+  --wrong-border: rgba(255, 107, 74, 0.5);
+  --wrong-text: #FFB4A3;
+  --bracket-line: rgba(242, 245, 250, 0.7);
+  --dot: #F2F5FA;
+  --legend-text: #C9D0DC;
+}
+.page[data-tag='ATP'], .loading[data-tag='ATP'] {
+  --accent: #1677FF;
+  --picked: linear-gradient(90deg, #1677FF, #50A6F6);
+}
+
 /* Страница */
 .loading {
   min-height: 100vh;
@@ -76,8 +112,8 @@
 .spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid var(--mint);
-  border-top-color: transparent;
+  border: 2px solid #232A38;
+  border-top-color: #F2F5FA;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -88,7 +124,7 @@
   display: flex;
   justify-content: center;
   background: var(--bg);
-  color: #fff;
+  color: #F2F5FA;
 }
 .column {
   width: 100%;
@@ -97,15 +133,16 @@
   padding: max(14px, env(safe-area-inset-top)) 0 124px;
 }
 .back {
-  width: 32px;
-  height: 32px;
-  margin: 0 0 10px 16px;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 8px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--row);
-  color: #fff;
+  background: #232A38;
+  color: #F2F5FA;
+  transition: background-color 150ms, transform 120ms;
 }
 
 /* Шапка */
@@ -117,7 +154,14 @@
   padding: 0 16px;
 }
 .logo { display: block; width: 186px; max-width: 46vw; height: auto; }
-.title { min-width: 0; font-size: 28px; font-weight: 900; line-height: 1.05; }
+.title {
+  min-width: 0;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 44px;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
 .points {
   flex: none;
   min-width: 96px;
@@ -128,45 +172,54 @@
   color: #fff;
 }
 .points strong {
-  font-size: clamp(56px, 18vw, 76px);
-  font-weight: 900;
+  font-size: 56px;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -2px;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
-.points span { margin-top: 8px; font-size: 20px; font-weight: 800; letter-spacing: 0.2px; text-transform: uppercase; }
-.points small { margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--mint); }
+.points span {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--muted);
+}
+.points small {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Вкладки */
 .tabs {
   display: flex;
-  gap: 60px;
-  margin-top: 32px;
+  gap: 8px;
+  margin-top: 24px;
   padding: 0 16px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
 }
 .tab {
   flex: none;
-  width: 286px;
-  max-width: calc(100vw - 70px);
-  height: 48px;
+  min-width: 96px;
+  height: 40px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: 24px;
-  scroll-snap-align: start;
-  scroll-margin-left: 16px;
+  gap: 6px;
+  border-radius: 20px;
   background: var(--tab);
+  box-shadow: 0 0 0 1px rgba(190, 215, 255, 0.08);
   color: var(--tab-text);
   font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  transition: background 0.3s, color 0.3s;
+  font-weight: 600;
+  line-height: 20px;
+  transition: background-color 150ms, color 150ms, transform 120ms;
 }
-.tabActive { background: var(--cta); color: var(--tab-active-text); }
+.tabActive {background: #F2F5FA; color: var(--tab-active-text); }
 .tabDone {
   width: 16px;
   height: 16px;
@@ -177,8 +230,9 @@
   background: var(--mint);
   color: var(--ink);
   font-size: 10px;
+  font-weight: 700;
 }
-.tabActive .tabDone { background: var(--ink); color: var(--mint); }
+.tabActive .tabDone {background: var(--accent); color: #F2F5FA; }
 
 /* Экраны этапов */
 .panels {
@@ -190,36 +244,38 @@
 .panel {
   flex: 0 0 100%;
   min-width: 0;
-  padding: 22px 16px 0;
+  padding: 24px 16px 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
 .hintRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 20px; }
-.status { font-size: 12px; font-weight: 700; color: var(--mint); }
-.hint { margin-top: 4px; font-size: 12px; font-weight: 600; line-height: 1.35; color: var(--muted); text-wrap: pretty; }
+.status {font-size: 13px; font-weight: 600; line-height: 18px; color: var(--mint); }
+.hint {margin-top: 4px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--muted); text-wrap: pretty; }
 .stageScore {
   flex: none;
-  padding: 5px 10px;
-  border-radius: 12px;
-  background: rgba(0, 233, 178, 0.1);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(184, 242, 39, 0.12);
   color: var(--mint);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .warning {
   margin-top: 12px;
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 12px;
   background: rgba(255, 196, 0, 0.12);
   color: #ffd76a;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
 }
 .empty { padding: 56px 16px; text-align: center; color: var(--muted); font-size: 14px; }
-.summary { margin-top: 16px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--muted); }
+.summary {margin-top: 16px; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--muted); }
 
 /* Таблица группы */
-.groups { display: flex; flex-direction: column; gap: 30px; margin-top: 14px; }
+.groups {display: flex; flex-direction: column; gap: 24px; margin-top: 16px; }
 .groupHeader, .groupRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(4, clamp(30px, 9.3vw, 41px)) clamp(36px, 13vw, 59px);
@@ -229,9 +285,9 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 0 0 10px 12px;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 0 0 8px 12px;
+  font-size: 15px;
+  font-weight: 600;
 }
 .count { font-size: 10px; font-weight: 700; color: var(--faint); }
 .countDone { font-size: 10px; font-weight: 700; color: var(--mint); }
@@ -247,7 +303,7 @@
   font-weight: 700;
 }
 .wlTitle { padding-bottom: 6px; text-align: center; font-size: 10px; font-weight: 800; }
-.groupBody { border: 1px solid var(--line); border-bottom: 0; }
+.groupBody {border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgba(190, 215, 255, 0.08); }
 .groupRow {
   position: relative;
   width: 100%;
@@ -274,8 +330,8 @@
   align-items: center;
   gap: 6px;
   padding: 4px 4px 4px 12px;
-  font-size: clamp(11px, 3.1vw, 12px);
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 .playerName span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .playerName b { flex: none; font-size: 11px; font-weight: 900; }
@@ -290,7 +346,7 @@
   line-height: 1.1;
 }
 .wlCell { font-size: 10px; font-weight: 800; }
-.scoreCellEmpty { background: rgba(10, 0, 20, 0.35); }
+.scoreCellEmpty {background: rgba(11, 14, 20, 0.45); }
 .rowPicked { background: var(--picked); }
 .rowPicked .playerName { color: var(--picked-text); }
 .rowCorrect { background: var(--correct); }
@@ -315,11 +371,11 @@
   padding: 0 14px;
   overflow: hidden;
   border: 1px solid var(--slot-line);
-  border-radius: 14px;
-  background: var(--slot);
-  color: #fff;
+  border-radius: 12px;
+  background: #232A38;
+  color: #F2F5FA;
   text-align: left;
-  transition: background 0.25s, border-color 0.25s;
+  transition: background 0.15s, border-color 0.15s;
 }
 .slot::before {
   content: '';
@@ -338,8 +394,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
 }
 .slotPlaceholder { color: var(--faint); }
 .slotPicked { border-color: var(--picked-border); background: var(--picked); color: var(--picked-text); }
@@ -364,23 +420,23 @@
   font-size: 11px;
   font-weight: 900;
 }
-.dotActive { background: var(--cta); box-shadow: 0 0 0 6px rgba(0, 233, 178, 0.15), 0 0 24px rgba(0, 233, 178, 0.5); }
+.dotActive {background: var(--cta); color: var(--ink); box-shadow: 0 0 0 6px rgba(184, 242, 39, 0.15); }
 .championCard {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-top: 24px;
-  padding: 14px 16px;
-  border: 1px solid var(--slot-line);
-  border-radius: 14px;
-  background: var(--slot);
+  padding: 16px;
+  border-radius: 20px;
+  background: #141923;
+  box-shadow: 0 0 0 1px rgba(190, 215, 255, 0.08);
 }
 .championCardPicked { background: var(--picked); }
 .championCardCorrect { border-color: var(--correct-border); background: var(--correct); }
 .championCard i {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -391,12 +447,12 @@
   font-style: normal;
 }
 .championCard div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.championCard span { font-size: 10px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); }
-.championCard strong { font-size: 14px; font-weight: 800; }
+.championCard span {font-size: 12px; font-weight: 600; line-height: 16px; color: var(--muted); }
+.championCard strong {font-size: 17px; font-weight: 600; line-height: 22px; }
 
 /* Легенда */
-.legend { display: flex; flex-wrap: wrap; gap: 14px 18px; margin-top: 28px; }
-.legendItem { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; color: var(--legend-text); }
+.legend {display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 24px; }
+.legendItem {display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--legend-text); }
 .legendItem i { width: 18px; height: 12px; border-left: 3px solid; border-radius: 3px; }
 .legendPicked { background: var(--picked-solid); border-color: var(--picked-solid); }
 .legendEmpty { background: var(--row); border-color: var(--row); }
@@ -418,23 +474,27 @@
 .ctaBar > div {
   width: 100%;
   max-width: 480px;
-  padding: 18px 16px max(22px, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, var(--bg) 40%);
-  pointer-events: auto;
+  display: flex;
+  justify-content: center;
+  padding: 40px 16px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, var(--bg) 60%);
+  pointer-events: none;
 }
 .cta {
-  width: 100%;
-  height: 52px;
-  border-radius: 26px;
+  min-width: 200px;
+  height: 48px;
+  padding: 0 28px;
+  border-radius: 24px;
   background: var(--cta);
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  transition: all 0.25s;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(11, 14, 20, 0.6);
+  transition: background-color 150ms, transform 120ms;
 }
-.cta:disabled { background: var(--line); color: var(--muted); }
+.cta:disabled {background: #232A38; color: var(--muted); }
 
 /* Карточка на главной */
 .card {
@@ -476,4 +536,18 @@
   max-width: 40%;
   object-fit: contain;
   pointer-events: none;
+}
+
+/* Состояния: hover только для мыши, нажатие для всех */
+@media (hover: hover) {
+  .back:hover { background: #2D3647; }
+  .tab:hover:not(.tabActive) { background: #1C2333; }
+  .cta:hover:not(:disabled) { background: #C9F75C; }
+  .groupRow:hover:not(.rowPicked):not(.rowCorrect):not(.rowWrong) { background: #1C2333; }
+}
+.back:active, .tab:active, .cta:active:not(:disabled) { transform: scale(0.97); }
+.cta:active:not(:disabled) { background: #A0D81A; }
+.back:focus-visible, .tab:focus-visible, .cta:focus-visible, .groupRow:focus-visible, .slot:focus-visible {
+  outline: 2px solid #F2F5FA;
+  outline-offset: 2px;
 }

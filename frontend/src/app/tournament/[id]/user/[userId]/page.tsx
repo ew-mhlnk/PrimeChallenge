@@ -55,21 +55,23 @@ export default function UserBracketPage({ params }: { params: Promise<{ id: stri
       load();
   }, [id, userId]);
 
-  if (loading) return <div className="min-h-screen bg-[#141414] flex items-center justify-center text-[#5F6067]">Загрузка сетки...</div>;
-  if (error) return <div className="min-h-screen bg-[#141414] flex items-center justify-center text-red-500">{error}</div>;
+  if (loading) return <div className="flex min-h-dvh items-center justify-center bg-pc-base font-onest"><span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" aria-label="Загрузка сетки" /></div>;
+  if (error) return <div className="flex min-h-dvh items-center justify-center bg-pc-base px-8 text-center font-onest text-[15px] text-pc-muted">{error}</div>;
   if (!data) return null;
 
   return (
     <div className="relative">
         {/* Плашка сверху, чтобы было понятно, чью сетку мы смотрим */}
-        <div className="fixed top-[15px] left-0 right-0 z-50 flex justify-center pointer-events-none">
-            <div className="bg-[#00B2FF]/90 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/20 shadow-xl pointer-events-auto flex items-center gap-2">
-                <span className="text-[12px] font-bold text-white">Сетка игрока: {userName}</span>
-                <button 
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-16 font-onest lg:top-[80px]">
+            <div className="pointer-events-auto flex h-10 min-w-0 items-center gap-2 rounded-full bg-pc-base/70 pl-4 pr-1 shadow-[0_0_0_1px_rgba(190,215,255,0.08)] backdrop-blur-md">
+                <span className="truncate text-[13px] font-semibold leading-[18px] text-pc-text">Сетка игрока: {userName}</span>
+                <button
+                    type="button"
+                    aria-label="Закрыть"
                     onClick={() => { impact('light'); router.back(); }}
-                    className="w-5 h-5 flex items-center justify-center bg-white/20 rounded-full ml-1"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-pc-chip text-pc-text transition-[background-color,transform] duration-150 [@media(hover:hover)]:hover:bg-pc-chip-hover active:scale-[0.97] outline-none focus-visible:ring-2 focus-visible:ring-pc-text"
                 >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden><path d="M18 6L6 18M6 6l12 12" /></svg>
                 </button>
             </div>
         </div>

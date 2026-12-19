@@ -24,7 +24,9 @@ function useNow(stepMs = 30_000) {
 
 const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base';
 
-export default function BracketHeader({ tournament, accent, status }: { tournament: Tournament; accent: Accent; status?: string }) {
+export default function BracketHeader({ tournament, accent, status, badge, showInfo = true }: {
+  tournament: Tournament; accent: Accent; status?: string; badge?: string; showInfo?: boolean;
+}) {
   const router = useRouter();
   const { impact } = useHapticFeedback();
   const [info, setInfo] = useState(false);
@@ -52,18 +54,21 @@ export default function BracketHeader({ tournament, accent, status }: { tourname
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 19l-7-7 7-7" /></svg>
         </button>
-        <h1 className="absolute inset-x-4 bottom-3 truncate text-[40px] font-black uppercase leading-[44px] tracking-[-0.01em] text-pc-text">
+        <h1 className={`absolute inset-x-4 bottom-3 line-clamp-2 font-black uppercase tracking-[-0.01em] text-pc-text [text-wrap:balance] ${tournament.name.length > 14 ? 'text-[32px] leading-[36px]' : 'text-[40px] leading-[44px]'}`}>
           {tournament.name}
         </h1>
       </div>
 
       <div className="mx-4 flex h-11 items-center gap-2 border-b border-pc-stroke lg:mx-0">
-        <span className={`inline-flex h-6 items-center rounded-[6px] px-2 text-[13px] font-semibold leading-[18px] text-pc-text ${accent.fill}`}>{accent.tour}</span>
+        <span className={`inline-flex h-6 items-center rounded-[6px] px-2 text-[13px] font-semibold leading-[18px] ${accent.labelCls}`}>{accent.label}</span>
         {tournament.surface && (
           <span className="inline-flex h-6 items-center rounded-[6px] bg-pc-chip px-2 text-[13px] font-semibold leading-[18px] text-pc-text">{tournament.surface}</span>
         )}
-        {timer && <span className="min-w-0 truncate text-[14px] font-medium leading-[20px] tabular-nums text-pc-muted">{timer}</span>}
-        {tournament.description && (
+        {badge && (
+          <span className="inline-flex h-6 items-center rounded-[6px] bg-pc-chip px-2 text-[13px] font-semibold leading-[18px] text-pc-text">{badge}</span>
+        )}
+        {!badge && timer && <span className="min-w-0 truncate text-[14px] font-medium leading-[20px] tabular-nums text-pc-muted">{timer}</span>}
+        {showInfo && tournament.description && (
           <button
             type="button"
             aria-label="О турнире"
@@ -78,7 +83,7 @@ export default function BracketHeader({ tournament, accent, status }: { tourname
       </div>
 
       <AnimatePresence initial={false}>
-        {info && tournament.description && (
+        {showInfo && info && tournament.description && (
           <motion.p
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
