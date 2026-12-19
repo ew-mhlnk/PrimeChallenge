@@ -17,16 +17,19 @@ const Row = ({ name, state, layoutId, disabled, onClick }: {
   const on = state !== 'idle';
   return (
     <button type="button" disabled={disabled} onClick={onClick}
-      className="relative flex h-[38px] w-full items-center gap-3 rounded-[11px] px-3 text-left disabled:cursor-default">
+      aria-pressed={on}
+      className="relative flex h-[38px] w-full touch-manipulation items-center gap-3 rounded-[11px] px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-pc-text disabled:cursor-default">
       {on && (
         <motion.span layoutId={layoutId} transition={SPRING}
           className={`absolute inset-0 rounded-[11px] ${state === 'wrong' ? 'bg-pc-live/25' : 'bg-pc-lime'}`} />
       )}
-      <span className={`relative h-[26px] w-[26px] shrink-0 rounded-full transition-colors duration-200 ${on && state !== 'wrong' ? 'bg-pc-base' : 'bg-[#D9D9D9]'}`} />
-      <span className={`relative truncate text-[17px] font-semibold leading-[22px] transition-colors duration-200 ${on && state !== 'wrong' ? 'text-pc-on-accent' : on ? 'text-pc-text' : 'text-pc-muted'}`}>
+      <span aria-hidden className={`relative h-[26px] w-[26px] shrink-0 rounded-full transition-colors duration-200 ${on && state !== 'wrong' ? 'bg-pc-base' : 'bg-[#D9D9D9]'}`} />
+      <span className={`relative min-w-0 truncate text-[17px] font-semibold leading-[22px] transition-colors duration-200 ${on && state !== 'wrong' ? 'text-pc-on-accent' : on ? 'text-pc-text' : 'text-pc-muted'}`}>
         {name}
       </span>
-      {state === 'correct' && <span className="relative ml-auto text-[13px] font-semibold text-pc-on-accent">+1</span>}
+      {/* Итог не только цветом: подпись справа */}
+      {state === 'correct' && <span className="relative ml-auto shrink-0 text-[13px] font-semibold text-pc-on-accent">Угадал</span>}
+      {state === 'wrong' && <span className="relative ml-auto shrink-0 text-[13px] font-semibold text-pc-text">Мимо</span>}
     </button>
   );
 };
@@ -43,7 +46,7 @@ const MatchCard = ({ m, onPick }: { m: DailyMatch; onPick: (id: string, w: 1 | 2
   const locked = status !== 'PLANNED';
 
   return (
-    <div className={`${SURFACE} relative flex w-[320px] shrink-0 snap-start flex-col gap-1 rounded-[20px] px-3 py-5 lg:w-full`}>
+    <div className={`${SURFACE} relative flex w-[320px] shrink-0 snap-start flex-col gap-1 rounded-[23px] px-3 py-5 lg:w-full`}>
       {status === 'LIVE' && (
         <span className="absolute right-3 top-1.5 rounded-[6px] bg-pc-live px-1.5 text-[10px] font-semibold leading-[14px] text-pc-surface">LIVE</span>
       )}
@@ -55,7 +58,7 @@ const MatchCard = ({ m, onPick }: { m: DailyMatch; onPick: (id: string, w: 1 | 2
 
 // Счётчик «2/8»: цифра выбранных мягко перекатывается при новом выборе
 const Counter = ({ done, total }: { done: number; total: number }) => (
-  <span className="inline-flex overflow-hidden opacity-60">
+  <span className="inline-flex overflow-hidden tabular-nums opacity-60" aria-label={`выбрано ${done} из ${total}`}>
     <AnimatePresence mode="popLayout" initial={false}>
       <motion.span key={done}
         initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }}

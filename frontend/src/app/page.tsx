@@ -28,10 +28,10 @@ export default function Home() {
           {guest ? (
             <header className="mt-12 flex flex-col gap-5 rounded-[24px] bg-pc-surface p-6 lg:mt-0 lg:flex-row lg:items-center lg:justify-between lg:p-8">
               <div>
-                <h1 className="text-[28px] font-bold leading-[34px] lg:text-[36px] lg:leading-[42px]">
+                <h1 className="text-balance text-[28px] font-bold leading-[34px] tracking-[-0.02em] lg:text-[36px] lg:leading-[42px]">
                   Прогнозы на теннис: <span className="text-pc-lime">угадай сетку</span>
                 </h1>
-                <p className="mt-2 max-w-[560px] text-[16px] leading-[24px] text-pc-muted">
+                <p className="mt-2 max-w-[560px] text-pretty text-[16px] leading-[24px] text-pc-muted">
                   Заполняй сетки турниров ATP и WTA, угадывай победителей матчей дня и поднимайся в рейтинге. Бесплатно и без ставок.
                 </p>
               </div>
@@ -46,7 +46,7 @@ export default function Home() {
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={user.photoUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
                 : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-pc-chip text-[17px] font-bold text-pc-muted">{name.slice(0, 1)}</span>}
-              <h1 className="truncate text-[20px] font-bold leading-[26px] lg:text-[28px] lg:leading-[34px]">{name}</h1>
+              <h1 className="truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] lg:text-[28px] lg:tracking-[-0.02em] lg:leading-[34px]">{name}</h1>
             </header>
           )}
 
