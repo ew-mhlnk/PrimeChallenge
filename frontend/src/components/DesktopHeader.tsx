@@ -15,6 +15,9 @@ const LINKS = [
   { label: 'Профиль', path: '/profile' },
 ];
 
+// Экраны, уже переведённые на новый дизайн (фон bg/base)
+const NEW_BG = [/^\/$/, /^\/archive/];
+
 const HIDDEN = [/^\/login/, /^\/en(\/|$)/, /^\/auth\//, /^\/admin/];
 
 // Верхнее меню для компьютера (от 1024px). На телефоне и в мини-аппе — нижняя панель Navigation.
@@ -33,8 +36,8 @@ export default function DesktopHeader() {
   const active = (p: string) => (p === '/' ? pathname === '/' : pathname.startsWith(p));
 
   return (
-    // Фон шапки совпадает с фоном страницы: главная уже на новом bg/base, остальные экраны пока на старом #141414
-    <header className={`sticky top-0 z-50 hidden border-b border-white/[0.06] font-onest backdrop-blur-xl lg:block ${pathname === '/' ? 'bg-pc-base/85' : 'bg-[#141414]/85'}`}>
+    // Фон шапки совпадает с фоном страницы: главная и календарь уже на новом bg/base, остальные экраны пока на старом #141414
+    <header className={`sticky top-0 z-50 hidden border-b border-white/[0.06] font-onest backdrop-blur-xl lg:block ${NEW_BG.some((r) => r.test(pathname)) ? 'bg-pc-base/85' : 'bg-[#141414]/85'}`}>
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-8">
         <Link href="/" className="rounded-md text-[17px] font-bold leading-[22px] tracking-[-0.01em] text-pc-text outline-none focus-visible:ring-2 focus-visible:ring-pc-text">
           Prime <span className="text-pc-lime">Bracket</span>
