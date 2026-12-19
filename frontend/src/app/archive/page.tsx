@@ -179,7 +179,10 @@ function TournamentsContent() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-clip bg-pc-base pb-32 font-onest text-pc-text lg:pb-16">
-        <div className="mx-auto w-full max-w-[1200px] lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10 lg:px-8 lg:pt-10">
+        {/* Сетка компьютера: контейнер 1280, 12 колонок с промежутком 24 (как на главной и в шапке).
+            Слева 4 колонки, справа 8; на широком экране карточки по 4 колонки, то есть панель и обе карточки одной ширины
+            и стоят ровно по линиям сетки. Вертикаль на шаге 8: строка заголовка 34, под ней 16, между карточками 24. */}
+        <div className="mx-auto w-full max-w-[1280px] lg:grid lg:grid-cols-12 lg:gap-x-6 lg:px-8 lg:pt-10">
 
           {/* ===== ТЕЛЕФОН И ПЛАНШЕТ: липкая шапка ===== */}
           <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-pc-base/90 pb-3 pt-[calc(16px+env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
@@ -212,9 +215,10 @@ function TournamentsContent() {
           </header>
 
           {/* ===== КОМПЬЮТЕР: левая колонка ===== */}
-          <aside className="hidden lg:block">
-            <div className="sticky top-[104px] flex flex-col gap-6">
-              <div className="flex items-center justify-between">
+          <aside className="hidden lg:col-span-4 lg:block">
+            <div className="sticky top-[104px] flex flex-col gap-4">
+              {/* Та же строка 34px, что у заголовка месяца справа: верх панели и верх первой карточки на одной линии */}
+              <div className="flex h-[34px] items-center">
                 <h1 className="text-[28px] font-bold leading-[34px] tracking-[-0.02em]">Календарь</h1>
               </div>
               <div className={`${SURFACE} rounded-[24px] p-3`}>
@@ -244,7 +248,7 @@ function TournamentsContent() {
           </aside>
 
           {/* ===== СПИСОК ===== */}
-          <main className="mx-auto mt-6 w-full max-w-[720px] px-4 md:px-6 lg:mx-0 lg:mt-0 lg:max-w-none lg:px-0">
+          <main className="mx-auto mt-6 w-full max-w-[720px] px-4 md:px-6 lg:col-span-8 lg:mx-0 lg:mt-0 lg:max-w-none lg:px-0">
             <div className="mb-3 flex h-[26px] items-center justify-between lg:mb-4 lg:h-[34px]">
               <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-muted lg:text-[28px] lg:leading-[34px] lg:tracking-[-0.02em] lg:text-pc-text">
                 {title}
@@ -259,7 +263,7 @@ function TournamentsContent() {
             </div>
 
             {isLoading ? (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:gap-4">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-6 xl:grid-cols-2">
                 {[0, 1, 2, 3].map((i) => <div key={i} className="h-[140px] animate-pulse rounded-[24px] bg-pc-surface" />)}
               </div>
             ) : error ? (
@@ -286,7 +290,7 @@ function TournamentsContent() {
               </div>
             ) : (
               // Смена месяца или тура: список целиком мягко проявляется (CSS, 220мс, без каскада — экран частый)
-              <div key={key(selected) + selectedTag} className="cal-list grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:gap-4">
+              <div key={key(selected) + selectedTag} className="cal-list grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:grid-cols-1 lg:gap-6 xl:grid-cols-2">
                 {list.map((t) => <CalendarCard key={t.id} t={t} />)}
               </div>
             )}

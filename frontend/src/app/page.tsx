@@ -24,7 +24,7 @@ export default function Home() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-hidden bg-pc-base pb-32 font-onest text-pc-text lg:pb-16">
-        <main className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:max-w-[1200px] lg:gap-12 lg:px-8 lg:pt-10">
+        <main className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:max-w-[1280px] lg:gap-12 lg:px-8 lg:pt-10">
 
           {guest ? (
             <header className="mt-12 flex flex-col gap-5 rounded-[24px] bg-pc-surface p-6 lg:mt-0 lg:flex-row lg:items-center lg:justify-between lg:p-8">
