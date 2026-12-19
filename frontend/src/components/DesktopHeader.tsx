@@ -33,7 +33,7 @@ export default function DesktopHeader() {
   const active = (p: string) => (p === '/' ? pathname === '/' : pathname.startsWith(p));
 
   return (
-    <header className="sticky top-0 z-50 hidden border-b border-white/5 bg-[#141414]/85 backdrop-blur-xl lg:block">
+    <header className={`sticky top-0 z-50 hidden border-b border-white/5 backdrop-blur-xl lg:block ${pathname === '/' ? 'bg-[#0B0E14]/85' : 'bg-[#141414]/85'}`}>
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-8">
         <Link href="/" className="text-[15px] font-bold tracking-tight text-white">
           Prime <span className="text-[#00B2FF]">Bracket</span>

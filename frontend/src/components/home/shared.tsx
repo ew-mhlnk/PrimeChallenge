@@ -29,26 +29,34 @@ export const TourTag = ({ tour, size = 'sm' }: { tour: 'ATP' | 'WTA' | null; siz
 };
 
 // Заголовок секции: «Матчи дня 2/8 ··· Все >»
-export const SectionHead = ({ title, extra, href, link, onLink }: {
-  title: string; extra?: React.ReactNode; href: string; link: string; onLink?: () => void;
+export const SectionHead = ({ title, extra, href, link, onLink, className = '' }: {
+  title: string; extra?: React.ReactNode; href?: string; link?: string; onLink?: () => void; className?: string;
 }) => (
-  <div className="mb-3 flex items-center justify-between">
+  <div className={`mb-3 flex h-[26px] items-center justify-between ${className}`}>
     <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-muted">
       {title}
       {extra}
     </h2>
-    <Link href={href} onClick={onLink}
-      className={`-mr-2 flex h-10 items-center rounded-full px-2 outline-none focus-visible:ring-2 focus-visible:ring-pc-text text-[15px] font-medium leading-[20px] text-pc-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-pc-text`}>
+    {href && link && <Link href={href} onClick={onLink}
+      className={`-my-[7px] -mr-2 flex h-10 items-center rounded-full px-2 text-[15px] font-medium leading-[20px] ${TEXT_LINK}`}>
       {link}
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ml-0.5 opacity-70" aria-hidden>
         <path d="M9 6l6 6-6 6" />
       </svg>
-    </Link>
+    </Link>}
   </div>
 );
 
 // Карточка-поверхность: фон bg/surface, контур 1px тенью-кольцом (мягче жёсткой рамки и не занимает место) и блик сверху
 export const SURFACE = 'bg-pc-surface shadow-[0_0_0_1px_rgba(190,215,255,0.08),inset_0_1px_0_0_rgba(255,255,255,0.06)]';
+
+// Состояния. Hover только для мыши (на телефоне он «залипает» после тапа), нажатие для всех.
+const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base';
+export const BTN_LIME = `bg-pc-lime text-pc-on-accent transition-colors duration-150 [@media(hover:hover)]:hover:bg-pc-lime-hover active:bg-pc-lime-press ${RING}`;
+export const BTN_CHIP = `bg-pc-chip text-pc-text transition-colors duration-150 [@media(hover:hover)]:hover:bg-pc-chip-hover active:bg-pc-chip-press ${RING}`;
+// Кликабельная карточка: фон светлеет, контур становится заметнее
+export const CARD_LINK = `transition-[background-color,box-shadow] duration-150 [@media(hover:hover)]:hover:bg-pc-surface-hover [@media(hover:hover)]:hover:shadow-[0_0_0_1px_rgba(190,215,255,0.16),inset_0_1px_0_0_rgba(255,255,255,0.08)] active:bg-pc-surface-press ${RING}`;
+export const TEXT_LINK = `transition-colors duration-150 text-pc-muted [@media(hover:hover)]:hover:text-pc-text active:text-pc-muted/70 ${RING}`;
 
 // «dd.mm.yyyy HH:MM» по Москве → Date
 export function parseMsk(s?: string): Date | null {

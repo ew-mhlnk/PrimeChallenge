@@ -8,10 +8,11 @@ import { HomeRooms } from '@/components/rooms/HomeRooms';
 import { BracketHero } from '@/components/home/BracketHero';
 import { DailyStrip } from '@/components/home/DailyStrip';
 import { WeekTournaments } from '@/components/home/WeekTournaments';
+import { SectionHead } from '@/components/home/shared';
 
 // Главная по макету Figma «TennisChallenge → Clean → 01 Главная».
 // Телефон: одна колонка 16px от краёв. Планшет: колонка до 720px.
-// Компьютер (от 1024px): слева «Моя сетка» и турниры в две колонки, справа лента «Матчи дня».
+// Компьютер (от 1024px): «Моя сетка» и «Матчи дня» рядом одной высоты, ниже турниры и комнаты.
 export default function Home() {
   const { tournaments, error } = useTournaments();
   const { user, isLoading: authLoading } = useAuth();
@@ -23,7 +24,7 @@ export default function Home() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-hidden bg-pc-base pb-32 font-onest text-pc-text lg:pb-16">
-        <main className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:max-w-[1200px] lg:gap-10 lg:px-8 lg:pt-10">
+        <main className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:max-w-[1200px] lg:gap-12 lg:px-8 lg:pt-10">
 
           {guest ? (
             <header className="mt-12 flex flex-col gap-5 rounded-[24px] bg-pc-surface p-6 lg:mt-0 lg:flex-row lg:items-center lg:justify-between lg:p-8">
@@ -52,11 +53,15 @@ export default function Home() {
 
           {error && <p className="text-[15px] text-pc-live">Не получилось загрузить турниры: {error}</p>}
 
-          {/* Один блок «Матчи дня» на все ширины: на телефоне он идёт после сетки, на компьютере стоит справа */}
-          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-10 lg:gap-y-10">
-            <div className="min-w-0 lg:col-start-1 lg:row-start-1"><BracketHero tournaments={tournaments} /></div>
-            <div className="min-w-0 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"><DailyStrip /></div>
-            <div className="min-w-0 lg:col-start-1 lg:row-start-2"><WeekTournaments tournaments={tournaments} /></div>
+          {/* Компьютер: сетка 12 колонок. «Моя сетка» (8) и «Матчи дня» (4) одной высоты, у обеих заголовок
+              на одной линии; ниже «Турниры недели» и «Комнаты» во всю ширину. Телефон: всё по очереди. */}
+          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 lg:gap-y-12">
+            <section className="min-w-0 lg:col-span-8">
+              <SectionHead title="Моя сетка" className="hidden lg:flex" />
+              <BracketHero tournaments={tournaments} />
+            </section>
+            <div className="min-w-0 lg:col-span-4"><DailyStrip /></div>
+            <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={tournaments} /></div>
           </div>
 
           {!authLoading && <HomeRooms guest={guest} />}
