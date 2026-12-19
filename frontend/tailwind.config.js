@@ -11,10 +11,25 @@ module.exports = {
         // Подключаем наши переменные из layout.tsx
         cyber: ['var(--font-cyber)', 'sans-serif'],
         visby: ['var(--font-visby)', 'sans-serif'],
+        onest: ['"Onest Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       // Цвета shadcn/ui. Переменные заданы только внутри .admin (см. globals.css),
       // поэтому мини-апп эти классы не затрагивают.
       colors: {
+        // Токены нового дизайна (Figma TennisChallenge, секция Clean), 1:1 с переменными макета
+        pc: {
+          base: '#0B0E14',       // bg/base
+          surface: '#141923',    // bg/surface
+          chip: '#232A38',       // bg/chip
+          text: '#F2F5FA',       // text/primary
+          muted: '#C9D0DC',      // text/secondary
+          'on-accent': '#0B0E14',// text/on-accent
+          lime: '#B8F227',       // brand/lime
+          atp: '#1677FF',        // tour/atp
+          wta: '#7C3AED',        // tour/wta
+          live: '#FD2652',
+          stroke: 'rgba(190, 215, 255, 0.08)',
+        },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
