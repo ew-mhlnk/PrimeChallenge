@@ -41,10 +41,10 @@ const Slide = ({ t, now }: { t: Tournament; now: number }) => {
         <TourTag tour={tourOf(t)} />
         <span className="truncate text-[13px] font-semibold leading-[18px] text-pc-muted">{t.name}</span>
       </div>
-      <p className="relative mb-3 text-[14px] font-medium leading-[20px] text-pc-muted">{timer}</p>
+      <p className="relative mb-3 text-[14px] font-medium leading-[20px] tabular-nums text-pc-muted">{timer}</p>
       <motion.div whileTap={PRESS} className="relative">
         <Link href={`/tournament/${t.id}`} onClick={() => impact('medium')}
-          className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] transition-[filter] duration-150 [@media(hover:hover)]:hover:brightness-110 ${open ? 'bg-pc-lime text-pc-on-accent' : 'bg-pc-chip text-pc-text'}`}>
+          className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] outline-none transition-[filter] duration-150 focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-surface [@media(hover:hover)]:hover:brightness-110 ${open ? 'bg-pc-lime text-pc-on-accent' : 'bg-pc-chip text-pc-text'}`}>
           {open ? 'Заполнить сетку' : 'Смотреть сетку'}
         </Link>
       </motion.div>
@@ -99,14 +99,17 @@ export function BracketHero({ tournaments }: { tournaments: Tournament[] | null 
         {slides.map((t) => <Slide key={t.id} t={t} now={now} />)}
       </div>
       {slides.length > 1 && (
-        <div className="absolute bottom-[14px] left-1/2 flex -translate-x-1/2 items-center gap-1">
+        <div className="absolute bottom-[12px] left-1/2 flex -translate-x-1/2 items-center gap-[2px]">
           {slides.map((t, i) => (
-            <button key={t.id} type="button" aria-label={`Сетка ${i + 1}`} onClick={() => go(i)}
-              className="flex h-6 items-center justify-center px-[2px]">
+            // Точка 5px, но зона нажатия 24px (кнопки перекрывают друг друга, чтобы точки стояли плотно, как в макете)
+            <button key={t.id} type="button" aria-label={`Сетка ${i + 1}: ${t.name}`} aria-current={i === index}
+              onClick={() => go(i)}
+              className="relative flex h-6 w-[9px] items-center justify-center rounded-full outline-none after:absolute after:-inset-x-[8px] after:inset-y-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-pc-text">
+              {/* Анимируем только transform и opacity: ширина — свойство раскладки */}
               <motion.span
-                className="block h-[5px] rounded-full bg-pc-text"
+                className="block h-[5px] w-[5px] rounded-full bg-pc-text"
                 initial={false}
-                animate={{ width: i === index ? 14 : 5, opacity: i === index ? 1 : 0.35 }}
+                animate={{ scale: i === index ? 1.25 : 1, opacity: i === index ? 1 : 0.35 }}
                 transition={{ duration: 0.2, ease: EASE_OUT }}
               />
             </button>

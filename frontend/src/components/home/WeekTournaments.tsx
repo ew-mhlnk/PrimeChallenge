@@ -21,11 +21,11 @@ const Card = ({ t }: { t: Tournament }) => {
   return (
     <motion.div whileTap={PRESS}>
       <Link href={`/tournament/${t.id}`} onClick={() => impact('light')}
-        className={`${SURFACE} group relative flex h-[140px] flex-col justify-between overflow-hidden rounded-[24px] p-4 transition-colors duration-150 [@media(hover:hover)]:hover:border-white/15`}>
+        className={`${SURFACE} group relative flex h-[140px] flex-col justify-between overflow-hidden rounded-[24px] p-4 outline-none transition-shadow duration-150 focus-visible:ring-2 focus-visible:ring-pc-text [@media(hover:hover)]:hover:shadow-[0_0_0_1px_rgba(190,215,255,0.18),inset_0_1px_0_0_rgba(255,255,255,0.08)]`}>
         {t.image_url && (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={t.image_url} alt="" className={`pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 object-cover opacity-60 transition-transform duration-300 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]`} />
+            <img src={t.image_url} alt="" loading="lazy" className={`pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 object-cover opacity-60 transition-transform duration-300 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]`} />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-pc-surface from-35% to-pc-surface/10" />
           </>
         )}
@@ -34,7 +34,7 @@ const Card = ({ t }: { t: Tournament }) => {
           {isSlam(t) && <span className="inline-flex h-6 items-center rounded-[6px] bg-gradient-to-r from-[#FDF765] to-[#DAB07F] px-2 text-[13px] font-semibold leading-[18px] text-pc-on-accent">ТБШ</span>}
         </div>
         <div className="relative">
-          <h3 className="max-w-[70%] truncate text-[20px] font-bold leading-[26px] text-pc-text">{t.name}</h3>
+          <h3 className="max-w-[70%] truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text">{t.name}</h3>
           <div className="mt-1 flex items-center gap-2">
             {st && <span className={`inline-flex h-6 items-center rounded-[6px] px-2 text-[13px] font-semibold leading-[18px] ${st.cls}`}>{st.label}</span>}
             {t.dates && <span className="truncate text-[14px] font-medium leading-[20px] text-pc-muted">{t.dates}</span>}
@@ -56,7 +56,7 @@ export function WeekTournaments({ tournaments }: { tournaments: Tournament[] | n
       <SectionHead title="Турниры недели" href="/archive" link="Календарь" onLink={() => impact('light')} />
 
       <a href="https://vk.com/tennisprimesport" target="_blank" rel="noopener noreferrer"
-        className="relative block h-[72px] rounded-[16px] bg-gradient-to-r from-pc-base to-[#43557A] pt-2 text-center text-[13px] font-semibold leading-[18px] text-pc-muted">
+        className="relative block h-[72px] rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-pc-text bg-gradient-to-r from-pc-base to-[#43557A] pt-2 text-center text-[13px] font-semibold leading-[18px] text-pc-muted">
         Смотрим турнир вместе на ПраймСпорт
       </a>
 

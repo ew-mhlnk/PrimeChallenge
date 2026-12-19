@@ -33,22 +33,22 @@ export const SectionHead = ({ title, extra, href, link, onLink }: {
   title: string; extra?: React.ReactNode; href: string; link: string; onLink?: () => void;
 }) => (
   <div className="mb-3 flex items-center justify-between">
-    <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-[26px] text-pc-muted">
+    <h2 className="flex items-baseline gap-2 text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-muted">
       {title}
       {extra}
     </h2>
     <Link href={href} onClick={onLink}
-      className={`-mr-2 flex h-10 items-center rounded-full px-2 text-[15px] font-medium leading-[20px] text-pc-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-pc-text`}>
+      className={`-mr-2 flex h-10 items-center rounded-full px-2 outline-none focus-visible:ring-2 focus-visible:ring-pc-text text-[15px] font-medium leading-[20px] text-pc-muted transition-colors duration-150 [@media(hover:hover)]:hover:text-pc-text`}>
       {link}
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ml-0.5" aria-hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ml-0.5 opacity-70" aria-hidden>
         <path d="M9 6l6 6-6 6" />
       </svg>
     </Link>
   </div>
 );
 
-// Карточка-поверхность: фон bg/surface, тонкая обводка и блик сверху, как в макете
-export const SURFACE = 'bg-pc-surface border border-pc-stroke shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]';
+// Карточка-поверхность: фон bg/surface, контур 1px тенью-кольцом (мягче жёсткой рамки и не занимает место) и блик сверху
+export const SURFACE = 'bg-pc-surface shadow-[0_0_0_1px_rgba(190,215,255,0.08),inset_0_1px_0_0_rgba(255,255,255,0.06)]';
 
 // «dd.mm.yyyy HH:MM» по Москве → Date
 export function parseMsk(s?: string): Date | null {
