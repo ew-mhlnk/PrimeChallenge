@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/onest/wght.css";
 import localFont from 'next/font/local';
 import "./globals.css";
 import { SITE_URL, DESCRIPTION_RU, KEYWORDS_RU, KEYWORDS_EN } from "@/lib/seo";
