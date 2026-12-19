@@ -19,12 +19,13 @@ module.exports = {
         // Токены нового дизайна (Figma TennisChallenge, секция Clean), 1:1 с переменными макета
         pc: {
           base: '#0B0E14',       // bg/base
-          surface: '#141923',    // bg/surface
-          chip: '#232A38',       // bg/chip
+          // Состояния: hover на 4–6% светлее, нажатие на 3–4% темнее базового цвета
+          surface: { DEFAULT: '#141923', hover: '#1C2333', press: '#10141C' }, // bg/surface
+          chip: { DEFAULT: '#232A38', hover: '#2D3647', press: '#1B212C' },    // bg/chip
           text: '#F2F5FA',       // text/primary
           muted: '#C9D0DC',      // text/secondary
           'on-accent': '#0B0E14',// text/on-accent
-          lime: '#B8F227',       // brand/lime
+          lime: { DEFAULT: '#B8F227', hover: '#C9F75C', press: '#A0D81A' }, // brand/lime
           atp: '#1677FF',        // tour/atp
           wta: '#7C3AED',        // tour/wta
           live: '#FD2652',

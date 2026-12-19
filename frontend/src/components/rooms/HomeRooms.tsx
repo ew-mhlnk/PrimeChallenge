@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { Room, roomsApi } from '@/lib/rooms';
 import { LockIcon } from '@/components/rooms/Sheet';
+import { SectionHead } from '@/components/home/shared';
 
 // Раздел «Комнаты» на главной: свои комнаты карточками, создать новую, для гостя — приглашение.
 const DOTS = ['#00B2FF', '#FFD60A', '#30D158', '#FF9F0A', '#BF5AF2'];
@@ -34,10 +35,8 @@ export function HomeRooms({ guest }: { guest: boolean }) {
 
   return (
     <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-[20px] font-bold tracking-tight text-white lg:text-[24px]">Комнаты</h2>
-        <Link href="/rooms" onClick={tap} className="text-[14px] font-medium text-[#00B2FF]">Все</Link>
-      </div>
+      {/* Заголовок как у остальных секций главной */}
+      <SectionHead title="Комнаты" href="/rooms" link="Все" onLink={tap} />
 
       {rooms === null ? (
         <div className="h-[132px] w-full animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E]" />
