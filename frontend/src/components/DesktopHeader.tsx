@@ -16,7 +16,7 @@ const LINKS = [
 ];
 
 // Экраны, уже переведённые на новый дизайн (фон bg/base)
-const NEW_BG = [/^\/$/, /^\/archive/];
+const NEW_BG = [/^\/$/, /^\/archive/, /^\/tournament\/[^/]+$/];
 
 const HIDDEN = [/^\/login/, /^\/en(\/|$)/, /^\/auth\//, /^\/admin/];
 

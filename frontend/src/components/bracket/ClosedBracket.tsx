@@ -1,83 +1,76 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence, Variants, PanInfo } from 'framer-motion';
-import styles from './Bracket.module.css';
+import { motion, AnimatePresence, PanInfo } from 'framer-motion';
 import { BracketMatch, Tournament } from '@/types';
 import { useClosedTournament } from '@/hooks/useClosedTournament';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { BracketMatchCard } from './BracketMatchCard';
-import { TournamentHero } from '../tournament/TournamentHero';
+import { BracketMatchCard, MatchPairs, RowStatus } from './BracketMatchCard';
+import BracketHeader from './BracketHeader';
+import RoundTabs from './RoundTabs';
+import { EASE_OUT } from '../home/shared';
+import { accentOf, roundLabel } from './theme';
 
-const variants: Variants = {
-  enter: (direction: number) => ({ x: direction > 0 ? 50 : -50, opacity: 0, scale: 0.95 }),
-  center: { x: 0, opacity: 1, scale: 1, position: 'relative' },
-  exit: (direction: number) => ({ x: direction < 0 ? 50 : -50, opacity: 0, scale: 0.95, position: 'absolute', top: 0, left: 0, width: '100%' })
-};
+// Результаты сетки, макет 03c: переключатель «Мой прогноз / Реальная сетка» и итог справа,
+// угаданный игрок на лайме, неугаданный на красном с подсказкой, кто прошёл на самом деле.
 
 const clean = (name: string | undefined | null) => {
-    if (!name || name === 'TBD') return "tbd";
-    if (name.toLowerCase() === 'bye') return "bye";
-    let n = name.replace(/\s*\(.*?\)/g, '');
-    n = n.replace(/[^a-zA-Zа-яА-Я0-9]/g, '').toLowerCase();
-    return n || "tbd";
+  if (!name || name === 'TBD') return 'tbd';
+  if (name.toLowerCase() === 'bye') return 'bye';
+  const n = name.replace(/\s*\(.*?\)/g, '').replace(/[^a-zA-Zа-яА-Я0-9]/g, '').toLowerCase();
+  return n || 'tbd';
 };
 
 const plural = (n: number, one: string, few: string, many: string) => {
-    const m10 = n % 10, m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
 };
+
+const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base';
 
 type View = 'mine' | 'real';
 
-interface ClosedBracketProps {
-    tournament: Tournament;
-}
-
-export default function ClosedBracket({ tournament }: ClosedBracketProps) {
+export default function ClosedBracket({ tournament }: { tournament: Tournament }) {
   const { tournament: loaded, userBracket, trueBracket, hasPicks, isLoading, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament.id.toString(), tournament);
-  
   const { selection } = useHapticFeedback();
   const [direction, setDirection] = useState(0);
   const [view, setView] = useState<View>('mine');
+  const accent = accentOf(tournament);
 
-  if (isLoading) return <div className="flex justify-center pt-20 text-[#5F6067]">Загрузка...</div>;
+  if (isLoading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-pc-base font-onest">
+        <span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" aria-label="Загрузка" />
+      </div>
+    );
+  }
   if (!selectedRound) return null;
 
-  let winnerName: string | null = null;
-  if (trueBracket['Champion']?.[0]) {
-      winnerName = trueBracket['Champion'][0].player1?.name || null;
-  }
-  if (!winnerName && tournament.status === 'COMPLETED' && tournament.true_draws) {
-       const w = tournament.true_draws.find(d => d.round === 'Champion');
-       if (w && w.winner) winnerName = w.winner;
-  }
-
-  const changeRound = (newRound: string) => {
+  const changeRound = (next: string) => {
     const idx = rounds.indexOf(selectedRound);
-    const nIdx = rounds.indexOf(newRound);
-    if (idx === nIdx) return;
+    const nIdx = rounds.indexOf(next);
+    if (idx === nIdx || nIdx < 0) return;
     selection();
     setDirection(nIdx > idx ? 1 : -1);
-    setSelectedRound(newRound);
+    setSelectedRound(next);
   };
 
-  const handleDragEnd = (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    const idx = rounds.indexOf(selectedRound);
+  const onDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (Math.abs(info.offset.y) > Math.abs(info.offset.x)) return;
-    if (info.offset.x < -50 && idx < rounds.length - 1) changeRound(rounds[idx + 1]);
-    else if (info.offset.x > 50 && idx > 0) changeRound(rounds[idx - 1]);
+    const idx = rounds.indexOf(selectedRound);
+    if (info.offset.x < -60 && idx < rounds.length - 1) changeRound(rounds[idx + 1]);
+    else if (info.offset.x > 60 && idx > 0) changeRound(rounds[idx - 1]);
   };
 
-  // «Мой прогноз» — сетка пользователя с раскраской угадал/не угадал, «Реальная сетка» — как сыграли на самом деле
   const showMine = hasPicks && view === 'mine';
   const displayBracket = showMine ? userBracket : trueBracket;
   const data = loaded || tournament;
   const points = data.score ?? 0;
   const correct = data.correct_picks ?? 0;
   const viewingOther = !!(data as { viewing_user_name?: string }).viewing_user_name;
+  const finished = tournament.status === 'COMPLETED';
 
   const switchView = (v: View) => {
     if (v === view) return;
@@ -85,163 +78,113 @@ export default function ClosedBracket({ tournament }: ClosedBracketProps) {
     setView(v);
   };
 
+  // Как в макете 03c: в каждом матче красится только мой выбор. Угадал победителя матча — лайм,
+  // не угадал — красный с подсказкой, кто прошёл на самом деле. Пока матч не сыгран, выбор цвета тура.
+  const statusOf = (name: string | null | undefined, pick: string, winner: string): RowStatus => {
+    const c = clean(name);
+    if (c === 'tbd' || c === 'bye') return 'tbd';
+    if (!showMine || pick !== c) return 'default';
+    if (winner === 'tbd') return 'selected';
+    return winner === c ? 'correct' : 'incorrect';
+  };
+
+  const matches: BracketMatch[] = displayBracket[selectedRound] || [];
+  const cards = matches.map((m) => {
+    const trueMatch = trueBracket[selectedRound]?.find((x) => x.match_number === m.match_number);
+    const winner = clean(trueMatch?.actual_winner);
+    const loser: 1 | 2 | null = winner === 'tbd' ? null : clean(m.player1?.name) === winner ? 2 : clean(m.player2?.name) === winner ? 1 : null;
+    const pick = clean(m.predicted_winner);
+    const s1 = statusOf(m.player1?.name, pick, winner);
+    const s2 = statusOf(m.player2?.name, pick, winner);
+    const hint = (s: RowStatus) => (s === 'incorrect' ? trueMatch?.actual_winner ?? null : null);
+
+    if (selectedRound === 'Champion') {
+      return <BracketMatchCard key={m.id} isChampion accent={accent} player1={m.player1} p1Status={s1} p1Hint={hint(s1)} />;
+    }
+    return (
+      <BracketMatchCard
+        key={m.id}
+        accent={accent}
+        player1={m.player1}
+        player2={m.player2}
+        scores={trueMatch?.scores || []}
+        p1Status={s1}
+        p2Status={s2}
+        p1Hint={hint(s1)}
+        p2Hint={hint(s2)}
+        loser={loser}
+      />
+    );
+  });
+
   return (
-    <div className={styles.container}>
-      <div className={styles.side}>
-      <div className={styles.heroCard}><TournamentHero tournament={tournament} winnerName={winnerName} /></div>
-
-      {hasPicks && (
-        <div className={styles.summaryBar}>
-          <div role="tablist" aria-label="Что показать" className="relative flex shrink-0 rounded-full bg-[#1C1C1E] p-[3px]">
-            {([['mine', viewingOther ? 'Прогноз' : 'Мой прогноз'], ['real', 'Реальная сетка']] as [View, string][]).map(([v, label]) => (
-              <button
-                key={v}
-                role="tab"
-                aria-selected={view === v}
-                onClick={() => switchView(v)}
-                className={`relative h-[30px] rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-200 active:scale-[0.97] ${view === v ? 'text-white' : 'text-[#5F6067]'}`}
-              >
-                {view === v && (
-                  <motion.span layoutId="closed-view-pill" className="absolute inset-0 rounded-full bg-[#2C2C2E]" transition={{ type: 'spring', duration: 0.3, bounce: 0 }} />
-                )}
-                <span className="relative">{label}</span>
-              </button>
-            ))}
+    <div className="min-h-dvh overflow-x-clip bg-pc-base font-onest text-pc-text">
+      <div className="mx-auto w-full max-w-[1280px] lg:grid lg:grid-cols-12 lg:gap-x-6 lg:px-8 lg:pb-16 lg:pt-10">
+        <aside className="lg:col-span-4">
+          <div className="lg:sticky lg:top-[104px]">
+            <BracketHeader tournament={tournament} accent={accent} status={finished ? 'Турнир завершён' : 'Прогнозы закрыты'} />
+            <div className="px-4 lg:px-0">
+              <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col items-end leading-tight">
-            <span className="text-[17px] font-bold tabular-nums text-white">{points} <span className="text-[13px] font-medium text-[#8E8E93]">{plural(points, 'очко', 'очка', 'очков')}</span></span>
-            <span className="text-[11px] font-medium tabular-nums text-[#5F6067]">угадано: {correct}</span>
-          </div>
-        </div>
-      )}
+        </aside>
 
-      <div className={styles.roundsContainer}>
-        {rounds.map((round) => (
-          <button key={round} onClick={() => changeRound(round)} className={`${styles.roundButton} ${selectedRound === round ? styles.activeRound : ''}`}>{round}</button>
-        ))}
-      </div>
+        <main className="px-4 pb-16 lg:col-span-8 lg:px-0 lg:pb-0">
+          {/* Итог и переключатель вида: на телефоне под разделителем, на компьютере на линии верха обложки */}
+          {hasPicks && (
+            <div className="mb-4 flex items-center justify-between gap-3 border-t border-pc-stroke pt-4 lg:h-[34px] lg:border-t-0 lg:pt-0">
+              <div role="tablist" aria-label="Что показать" className="flex gap-2">
+                {([['mine', viewingOther ? 'Прогноз' : 'Мой прогноз'], ['real', 'Реальная сетка']] as [View, string][]).map(([v, label]) => (
+                  <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => switchView(v)}
+                    className={`relative h-7 rounded-[8px] px-3 text-[12px] font-semibold leading-[16px] transition-colors duration-150 ${view === v ? 'text-pc-surface' : 'bg-pc-surface text-pc-text [@media(hover:hover)]:hover:bg-pc-surface-hover'} ${RING}`}>
+                    {view === v && (
+                      <motion.span layoutId="closed-view-pill" className="absolute inset-0 rounded-[8px] bg-pc-text" transition={{ type: 'spring', duration: 0.3, bounce: 0 }} />
+                    )}
+                    <span className="relative">{label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-start gap-2 text-right">
+                <span className="flex flex-col items-center">
+                  <span className="text-[28px] font-bold leading-[34px] tabular-nums">{points}</span>
+                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">{plural(points, 'Очко', 'Очка', 'Очков')}</span>
+                </span>
+                <span aria-hidden className="mt-[15px] size-1 rounded-full bg-pc-text" />
+                <span className="flex flex-col items-center">
+                  <span className="text-[28px] font-bold leading-[34px] tabular-nums">{correct}</span>
+                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">Угадано</span>
+                </span>
+              </div>
+            </div>
+          )}
+          {!hasPicks && (
+            <div className="mb-4 hidden h-[34px] items-center lg:flex">
+              <h2 className="text-[28px] font-bold leading-[34px] tracking-[-0.01em]">{roundLabel(selectedRound)}</h2>
+            </div>
+          )}
 
-      </div>
-
-      <div className={`${styles.bracketWindow} ${['SF', 'F', 'Champion'].includes(selectedRound) ? styles.bracketWindowCompact : styles.bracketWindowFull}`}>
-        <div className={styles.scrollArea}>
-          <AnimatePresence initial={false} custom={direction} mode="popLayout">
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
             <motion.div
-              key={selectedRound} custom={direction} variants={variants} initial="enter" animate="center" exit="exit" transition={{ duration: 0.5, ease: [0.32, 0.72, 0, 1] }}
-              layout drag="x" dragConstraints={{ left: 0, right: 0 }} dragElastic={0.2} dragDirectionLock={true} onDragEnd={handleDragEnd}
-              className={styles.sliderWrapper}
+              key={`${view}-${selectedRound}`}
+              initial={{ opacity: 0, x: direction * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: direction * -24, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.22, ease: EASE_OUT }}
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.15}
+              dragDirectionLock
+              onDragEnd={onDragEnd}
+              className="touch-pan-y"
             >
-              {displayBracket[selectedRound]?.length > 0 ? (
-                displayBracket[selectedRound].map((match: BracketMatch) => {
-                  
-                  const trueMatch = trueBracket[selectedRound]?.find(m => m.match_number === match.match_number);
-                  const scores = trueMatch?.scores || []; 
-
-                  const uP1 = match.player1;
-                  const uP2 = match.player2;
-
-                  // === ЛОГИКА СТАТУСОВ ===
-                  const getStatus = (playerName: string | null | undefined, slotStatus: string | undefined, isUserPick: boolean) => {
-                      const safeName = playerName || 'TBD';
-                      const cleanName = clean(safeName);
-                      
-                      // 0. Без прогнозов или режим «Реальная сетка»
-                      if (!showMine) {
-                          if (cleanName === 'bye' || cleanName === 'tbd') return 'tbd';
-                          return 'default';
-                      }
-                      
-                      if (cleanName === 'bye' || cleanName === 'tbd') return 'tbd';
-                      
-                      // 1. СТАРТОВЫЙ РАУНД -> НЕЙТРАЛЬНЫЙ или СИНИЙ
-                      // Здесь мы еще ничего не "угадали", мы просто сделали ставку.
-                      // Поэтому Correct быть не может, только Selected или Default.
-                      const isFirstRound = rounds.length > 0 && selectedRound === rounds[0];
-                      if (isFirstRound) {
-                          if (isUserPick) return 'selected'; // Синий (мой выбор)
-                          return 'default'; // Серый (не выбрал)
-                      }
-
-                      // 2. СЛЕДУЮЩИЕ РАУНДЫ
-                      
-                      // A. Игрок стоит в слоте ПРАВИЛЬНО (совпадает с реальностью)
-                      // Значит, пользователь угадал предыдущий матч. Это УСПЕХ.
-                      // Красим в ЗЕЛЕНЫЙ, даже если он не выбран победителем текущего матча.
-                      if (slotStatus === 'CORRECT') {
-                          // Если я его выбрал и дальше - отлично, но статус "правильности попадания сюда" все равно зеленый.
-                          // Примечание: isUserPick поменяет стиль (добавит галочку или синюю рамку), но цвет текста диктуется 'correct'.
-                          // Если нужно отличать "Правильно пришел + Выбран дальше" от "Правильно пришел + Не выбран",
-                          // то это делается через пропс showCheck или p1Status='selected' (синий).
-                          
-                          // Но по твоему запросу: "Зайдель (выбрана ранее) должна быть зеленой".
-                          return 'correct'; 
-                      }
-
-                      // B. Игрок стоит НЕПРАВИЛЬНО (в реальности там другой)
-                      if (slotStatus === 'INCORRECT') {
-                          return 'incorrect'; // Красный (зачеркнутый)
-                      }
-                      
-                      // C. Игрок просто выбран пользователем (но статус пока неизвестен/pending)
-                      if (isUserPick) return 'selected';
-
-                      return 'default';
-                  };
-
-                  const myPick = match.predicted_winner;
-                  const p1IsPick = clean(myPick) === clean(uP1.name);
-                  const p2IsPick = clean(myPick) === clean(uP2.name);
-                  
-                  const p1Stat = getStatus(uP1.name, match.player1_status, p1IsPick);
-                  const p2Stat = getStatus(uP2.name, match.player2_status, p2IsPick);
-
-                  const getHint = (status: string, realName?: string) => {
-                      if (status === 'incorrect' && realName && clean(realName) !== 'tbd' && clean(realName) !== 'bye') {
-                          return realName;
-                      }
-                      return null;
-                  };
-
-                  if (selectedRound === 'Champion') {
-                      return (
-                          <div key={match.id} className="w-full">
-                              <BracketMatchCard 
-                                  player1={uP1} 
-                                  player2={null} 
-                                  p1Status={p1Stat as any} 
-                                  p1Hint={getHint(p1Stat, match.real_player1)} 
-                                  isChampion={true} 
-                                  showChecks={false}
-                              />
-                          </div>
-                      );
-                  }
-
-                  return (
-                    <div key={match.id} className="w-full">
-                      <BracketMatchCard 
-                          player1={uP1} 
-                          player2={uP2} 
-                          scores={scores} 
-                          
-                          p1Status={p1Stat as any} 
-                          p2Status={p2Stat as any} 
-                          
-                          p1Hint={getHint(p1Stat, match.real_player1)} 
-                          p2Hint={getHint(p2Stat, match.real_player2)}
-                          
-                          // Показываем галочку (синюю), только если это текущий выбор юзера
-                          // Но сам текст будет зеленым благодаря статусу 'correct'
-                          showChecks={false} 
-                          showConnector={selectedRound !== 'F'}
-                      />
-                    </div>
-                  );
-                })
-              ) : <div className="flex h-full items-center justify-center py-20"><p className="text-[#5F6067] text-sm">Нет матчей</p></div>}
+              {cards.length > 0 ? (
+                <MatchPairs connect={!['F', 'Champion'].includes(selectedRound)}>{cards}</MatchPairs>
+              ) : (
+                <p className="py-20 text-center text-[15px] text-pc-muted">В этом раунде нет матчей</p>
+              )}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </main>
       </div>
     </div>
   );
