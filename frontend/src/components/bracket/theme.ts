@@ -42,3 +42,29 @@ export function closeText(ms: number): string {
   if (h > 0) return `${h} ч. ${m} мин.`;
   return `${Math.max(m, 1)} мин.`;
 }
+
+// Флаг страны лежит в начале имени игрока эмодзи («🇷🇺 Д. Медведев (1)»).
+// Достаём код страны для картинки /flags/XX.svg и имя без флага.
+const SUBDIVISIONS: Record<string, string> = { gbeng: 'GB-ENG', gbsct: 'GB-SCT', gbwls: 'GB-WLS', gbnir: 'GB-NIR' };
+
+export function splitFlag(raw?: string | null): { code: string | null; name: string } {
+  const s = (raw || '').trimStart();
+  const cps = Array.from(s);
+  const ri = (c?: string) => { const p = c?.codePointAt(0) ?? 0; return p >= 0x1f1e6 && p <= 0x1f1ff ? String.fromCharCode(p - 0x1f1e6 + 65) : null; };
+  const a = ri(cps[0]);
+  const b = ri(cps[1]);
+  if (a && b) return { code: a + b, name: cps.slice(2).join('').trim() };
+  // Англия, Шотландия, Уэльс: 🏴 и теговые символы
+  if (cps[0] === '\u{1F3F4}') {
+    let tag = '';
+    let i = 1;
+    for (; i < cps.length; i++) {
+      const p = cps[i].codePointAt(0) ?? 0;
+      if (p === 0xe007f) { i++; break; }
+      if (p >= 0xe0061 && p <= 0xe007a) tag += String.fromCharCode(p - 0xe0000);
+      else break;
+    }
+    return { code: SUBDIVISIONS[tag] || null, name: cps.slice(i).join('').trim() };
+  }
+  return { code: null, name: s.trim() };
+}
