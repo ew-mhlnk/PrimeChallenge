@@ -1,7 +1,8 @@
 'use client';
 
 import { Player } from '@/types';
-import { Accent } from './theme';
+import { useState } from 'react';
+import { Accent, splitFlag } from './theme';
 
 // Карточка матча по макетам 03a/03b/03c: поверхность с двумя строками игроков.
 // Отступы по сетке 4/8 и концентрические радиусы: строка 12 + отступ 16 = карточка 28.
@@ -41,7 +42,19 @@ interface RowProps {
   onClick?: () => void;
 }
 
+// Кружок у игрока — флаг его страны (макет 03a). Нет флага — серый кружок из макета.
+const Flag = ({ code, onAccent, faded }: { code: string | null; onAccent: boolean; faded: boolean }) => {
+  const [broken, setBroken] = useState(false);
+  const src = code && !broken ? `/flags/${code}.svg` : onAccent ? '/icons/bracket/avatar-on-accent.svg' : '/icons/bracket/avatar.svg';
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={24} height={24} onError={() => setBroken(true)}
+      className={`size-6 shrink-0 rounded-full object-cover shadow-[0_0_0_1px_rgba(11,14,20,0.12)] ${faded ? 'opacity-20' : ''}`} />
+  );
+};
+
 const Row = ({ player, status, accent, sets = [], hint, dim, onClick }: RowProps) => {
+  const { code, name: cleanName } = splitFlag(player?.name);
   const name = player?.name || 'TBD';
   const tbd = status === 'tbd' || name === 'TBD';
   const onColor = status === 'correct' || status === 'incorrect';
@@ -66,14 +79,13 @@ const Row = ({ player, status, accent, sets = [], hint, dim, onClick }: RowProps
       {...(Tag === 'button' ? { type: 'button' as const, onClick, 'aria-pressed': status === 'selected' } : {})}
       className={`flex h-12 w-full min-w-0 items-center gap-3 rounded-[12px] pl-3 pr-2 text-left transition-[background-color,filter,transform] duration-150 ${bg} ${text} ${hover} ${Tag === 'button' ? `active:scale-[0.98] ${RING}` : ''}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={status === 'correct' ? '/icons/bracket/avatar-on-accent.svg' : '/icons/bracket/avatar.svg'} alt="" width={24} height={24} className={`shrink-0 ${tbd ? 'opacity-20' : ''}`} />
+      <Flag key={code || "none"} code={tbd ? null : code} onAccent={status === 'correct'} faded={tbd} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className={`truncate text-[17px] font-semibold leading-[22px] ${status === 'incorrect' ? 'line-through decoration-1' : ''}`}>{tbd ? 'Ждём соперника' : name}</span>
+          <span className={`truncate text-[17px] font-semibold leading-[22px] ${status === 'incorrect' ? 'line-through decoration-1' : ''}`}>{tbd ? 'Ждём соперника' : cleanName}</span>
           {!tbd && player?.seed ? <span className="shrink-0 text-[12px] font-semibold leading-[16px] tabular-nums opacity-60">{player.seed}</span> : null}
         </span>
-        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">Прошёл {hint}</span>}
+        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">Прошёл {splitFlag(hint).name}</span>}
       </span>
       {sets.length > 0 && (
         <span className="flex shrink-0 tabular-nums">
@@ -123,23 +135,3 @@ export const BracketMatchCard = ({
     )}
   </div>
 );
-
-// Пары матчей, ведущие в один матч следующего раунда, связаны скобкой справа (макет 03a)
-export const MatchPairs = ({ children, connect }: { children: React.ReactNode[]; connect: boolean }) => {
-  const pairs: React.ReactNode[][] = [];
-  for (let i = 0; i < children.length; i += 2) pairs.push(children.slice(i, i + 2));
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:gap-6 xl:grid-cols-2">
-      {pairs.map((p, i) => (
-        <div key={i} className={`relative flex flex-col gap-3 ${connect ? 'pr-4' : ''}`}>
-          {p}
-          {connect && p.length === 2 && (
-            <span aria-hidden className="pointer-events-none absolute bottom-[calc(25%-3px)] right-[6px] top-[calc(25%-3px)] w-2.5 rounded-r-[10px] border border-l-0 border-pc-text/70">
-              <span className="absolute -right-[5px] top-1/2 size-[9px] -translate-y-1/2 rounded-full bg-pc-text" />
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-};

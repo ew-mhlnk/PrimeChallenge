@@ -36,24 +36,21 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
 
   if (!fullData) {
       return (
-        <div className="min-h-screen bg-[#141414] flex items-center justify-center">
-            <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 border-2 border-[#00B2FF] border-t-transparent rounded-full animate-spin" />
-                <span className="text-[#5F6067] text-sm">Загрузка турнира...</span>
-            </div>
+        <div className="flex min-h-dvh items-center justify-center bg-pc-base font-onest">
+            <span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" aria-label="Загрузка турнира" />
         </div>
       );
   }
 
   // Итоговые турниры живут на своем экране, этапы открываются по датам из листа
   if (isFinalsTournament(fullData)) {
-      return <div className="lg:mx-auto lg:max-w-[720px]"><FinalsTournament tournamentId={id} tag={fullData.tag} /></div>;
+      return <div className="bg-pc-base"><FinalsTournament tournamentId={id} tag={fullData.tag} /></div>;
   }
 
   const { status } = fullData;
 
   if (status === 'PLANNED') {
-      return <div className="lg:mx-auto lg:max-w-[720px]"><PlannedTournamentView tournament={fullData} /></div>;
+      return <PlannedTournamentView tournament={fullData} />;
   } 
   
   if (status === 'ACTIVE') {

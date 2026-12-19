@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence, PanInfo } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { BracketMatch, Tournament } from '@/types';
 import { useActiveTournament } from '@/hooks/useActiveTournament';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { BracketMatchCard, MatchPairs, RowStatus } from './BracketMatchCard';
+import { BracketMatchCard, RowStatus } from './BracketMatchCard';
+import RoundsTrack from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
 import { EASE_OUT, BTN_LIME, PRESS } from '../home/shared';
@@ -50,7 +51,6 @@ const clean = (name: string | undefined | null) => (!name || name === 'TBD' || n
 export default function ActiveBracket({ tournament }: { tournament: Tournament }) {
   const { bracket, isLoading, selectedRound, setSelectedRound, rounds, handlePick, savePicks, saveStatus } = useActiveTournament(tournament.id.toString());
   const { impact, notification, selection } = useHapticFeedback();
-  const [direction, setDirection] = useState(0);
   const accent = accentOf(tournament);
 
   useEffect(() => {
@@ -87,49 +87,38 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
     const nIdx = rounds.indexOf(next);
     if (idx === nIdx || nIdx < 0) return;
     selection();
-    setDirection(nIdx > idx ? 1 : -1);
     setSelectedRound(next);
   };
 
-  const pick = (matchId: string, player: string) => {
+  const pick = (round: string, matchId: string, player: string) => {
     if (player === 'TBD' || player === 'Bye') return;
     impact('light');
-    handlePick(selectedRound, matchId, player);
-  };
-
-  const onDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (Math.abs(info.offset.y) > Math.abs(info.offset.x)) return;
-    const idx = rounds.indexOf(selectedRound);
-    if (info.offset.x < -60 && idx < rounds.length - 1) changeRound(rounds[idx + 1]);
-    else if (info.offset.x > 60 && idx > 0) changeRound(rounds[idx - 1]);
+    handlePick(round, matchId, player);
   };
 
   const save = () => { impact('medium'); savePicks(); };
-  const matches: BracketMatch[] = bracket[selectedRound] || [];
-
-  const cards = matches.map((m) => {
+  const renderCard = (round: string, m: BracketMatch) => {
     const myPick = m.predicted_winner;
     const status = (name: string | null | undefined): RowStatus => {
       if (!name || name === 'TBD') return 'tbd';
       return clean(myPick) === clean(name) ? 'selected' : 'default';
     };
-    if (selectedRound === 'Champion') {
-      return <BracketMatchCard key={m.id} isChampion accent={accent} player1={m.player1} p1Status={status(m.player1?.name)} />;
+    if (round === 'Champion') {
+      return <BracketMatchCard isChampion accent={accent} player1={m.player1} p1Status={status(m.player1?.name)} />;
     }
     return (
       <BracketMatchCard
-        key={m.id}
         accent={accent}
         player1={m.player1}
         player2={m.player2}
         scores={m.scores || []}
         p1Status={status(m.player1?.name)}
         p2Status={status(m.player2?.name)}
-        onP1Click={() => pick(m.id, m.player1.name)}
-        onP2Click={() => pick(m.id, m.player2.name)}
+        onP1Click={() => pick(round, m.id, m.player1.name)}
+        onP2Click={() => pick(round, m.id, m.player2.name)}
       />
     );
-  });
+  };
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-pc-base font-onest text-pc-text">
@@ -155,28 +144,16 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
             )}
           </div>
 
-          <AnimatePresence mode="wait" initial={false} custom={direction}>
-            <motion.div
-              key={selectedRound}
-              custom={direction}
-              initial={{ opacity: 0, x: direction * 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: direction * -24, transition: { duration: 0.12 } }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              drag="x"
-              dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.15}
-              dragDirectionLock
-              onDragEnd={onDragEnd}
-              className="touch-pan-y"
-            >
-              {cards.length > 0 ? (
-                <MatchPairs connect={!['F', 'Champion'].includes(selectedRound)}>{cards}</MatchPairs>
-              ) : (
-                <p className="py-20 text-center text-[15px] text-pc-muted">В этом раунде пока нет матчей</p>
-              )}
-            </motion.div>
-          </AnimatePresence>
+          <RoundsTrack
+            rounds={rounds}
+            active={selectedRound}
+            matchesOf={(r) => bracket[r] || []}
+            keyOf={(m) => m.id}
+            renderCard={renderCard}
+            connect={(r) => !['F', 'Champion'].includes(r)}
+            onSwipe={(dir) => { const i = rounds.indexOf(selectedRound) + dir; if (i >= 0 && i < rounds.length) changeRound(rounds[i]); }}
+            empty={<p className="py-20 text-center text-[15px] text-pc-muted">В этом раунде пока нет матчей</p>}
+          />
         </main>
       </div>
 
