@@ -1,113 +1,63 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { MotionConfig } from 'framer-motion';
 import { useDailyChallenge } from '@/hooks/useDailyChallenge';
 import { DateSelector } from '@/components/daily/DateSelector';
 import { DailyMatchCard } from '@/components/daily/DailyMatchCard';
-import { motion, AnimatePresence } from 'framer-motion';
-import styles from '@/components/daily/Daily.module.css'; // Импортируем стили
+import { EmptyState } from '@/components/home/shared';
 
-const BackIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
-);
+// Экран Дейли по макетам «04 Календарь — есть матчи» и «05 Календарь — нет матчей» (Figma: Clean).
+// Сверху неделя, под ней 32 и карточки матчей через 12. Телефон: поля 16; планшет и компьютер: колонка 720.
+
+const sameDay = (a: Date, b: Date) =>
+  a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
 
 export default function DailyPage() {
-  const router = useRouter();
   const { matches, isLoading, makePick, selectedDate, setSelectedDate } = useDailyChallenge();
 
-  // 1. Считаем статистику для хедера
-  const finishedOrLiveCount = matches.filter(m => m.status !== 'PLANNED').length;
-  const correctPicks = matches.filter(m => m.status === 'COMPLETED' && m.my_pick && m.my_pick === m.winner).length;
-  
-  // Показываем блок результатов, только если игра уже началась (есть Live или Completed)
-  const showResultBlock = finishedOrLiveCount > 0;
-
-  if (isLoading) {
-      return (
-        <div className="min-h-screen bg-[#141414] flex flex-col items-center justify-center gap-3">
-             <div className="w-8 h-8 border-2 border-[#00B2FF] border-t-transparent rounded-full animate-spin" />
-             <span className="text-[#5F6067] text-sm">Загрузка матчей...</span>
-        </div>
-      );
-  }
+  const completed = matches.filter((m) => m.status === 'COMPLETED' && Number(m.winner) > 0);
+  const guessed = completed.filter((m) => Number(m.my_pick) === Number(m.winner)).length;
+  const picked = matches.filter((m) => Number(m.my_pick) > 0).length;
+  const isPast = selectedDate < new Date(new Date().setHours(0, 0, 0, 0));
+  const isToday = sameDay(selectedDate, new Date());
 
   return (
-    <div className="min-h-screen bg-[#141414] text-white pb-24">
-        
-        {/* --- 1. ШАПКА --- */}
-        <header className="sticky top-0 z-30 bg-[#141414]/95 backdrop-blur-md pt-6 pb-2 px-6 border-b border-white/5">
-            <div className="relative flex items-center justify-center mb-6">
-                <button 
-                    onClick={() => router.back()} 
-                    className="absolute left-0 w-10 h-10 flex items-center justify-center rounded-full bg-[#1C1C1E] border border-white/5 active:scale-90 transition-transform"
-                >
-                    <BackIcon />
-                </button>
-                <h1 className="text-[20px] font-bold text-[#616171] tracking-tight">
-                    Дейли Челлендж
-                </h1>
-            </div>
-
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-pc-base pb-32 font-onest text-pc-text lg:pb-16">
+        <main className="mx-auto w-full max-w-[720px] px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:px-0 lg:pt-10">
+          <h1 className="sr-only">Матчи дня</h1>
+          <div className="mt-8 lg:mt-0">
             <DateSelector selectedDate={selectedDate} onSelect={setSelectedDate} />
-        </header>
+          </div>
 
-        {/* --- 2. КОНТЕНТ --- */}
-        <main className="px-4 mt-6">
-            
-            {/* БЛОК РЕЗУЛЬТАТА (Только если есть активность) */}
-            {showResultBlock && (
-                <motion.div 
-                    initial={{ opacity: 0, y: -10 }} 
-                    animate={{ opacity: 1, y: 0 }} 
-                    className={styles.resultBlock} // Используем стиль из CSS модуля
-                >
-                    <div className={styles.resultLabel}>
-                        <span className={styles.resultTitle}>Твой результат</span>
-                        <span className={styles.resultSubtitle}>за этот день</span>
-                    </div>
-                    <div className={styles.resultScore}>
-                        <span 
-                            className={styles.resultValue}
-                            style={{ color: correctPicks > 0 ? '#32D74B' : '#FFFFFF' }} // Зеленый только если > 0
-                        >
-                            {correctPicks}
-                        </span>
-                        {/* Показываем сколько всего матчей завершено/идет, а не всего вообще */}
-                        <span className={styles.resultTotal}>/ {finishedOrLiveCount}</span> 
-                    </div>
-                </motion.div>
-            )}
-
-            {/* СПИСОК МАТЧЕЙ */}
-            {matches.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 opacity-40 text-center">
-                    <div className="text-[40px] mb-2">🎾</div>
-                    <p className="text-sm font-medium">Матчей нет</p>
-                    <p className="text-xs text-[#616171]">На эту дату игр не запланировано</p>
-                </div>
+          <section className="mt-8" aria-live="polite">
+            {isLoading ? (
+              <div className="flex flex-col gap-3">
+                {[0, 1, 2].map((i) => <div key={i} className="h-[140px] animate-pulse rounded-[25px] bg-pc-surface" />)}
+              </div>
+            ) : matches.length === 0 ? (
+              <EmptyState
+                text={isPast ? 'В этот день игр не было' : isToday ? 'Игр нет, загляни завтра' : 'Игр пока нет, загляни позже'}
+                action={isToday ? undefined : { label: 'К сегодняшним', onClick: () => setSelectedDate(new Date()) }}
+                bare
+              />
             ) : (
+              <>
+                {/* Итог дня: сколько выбрано, а когда матчи сыграны — сколько угадано */}
+                <p className="mb-3 flex h-5 items-center justify-between text-[15px] font-medium leading-[20px] text-pc-muted">
+                  <span>Матчей: <span className="tabular-nums">{matches.length}</span></span>
+                  <span className="tabular-nums">
+                    {completed.length > 0 ? `Угадано ${guessed} из ${completed.length}` : `Выбрано ${picked} из ${matches.length}`}
+                  </span>
+                </p>
                 <div className="flex flex-col gap-3">
-                    <AnimatePresence mode='popLayout'>
-                        {matches.map((match) => (
-                            <motion.div 
-                                key={match.id} 
-                                initial={{ opacity: 0, y: 10 }} 
-                                animate={{ opacity: 1, y: 0 }} 
-                                transition={{ duration: 0.3 }}
-                            >
-                                <DailyMatchCard 
-                                    match={match} 
-                                    onPick={makePick} 
-                                    // ВАЖНО: Блокируем только если НЕ planned.
-                                    // Если PLANNED - можно кликать и менять выбор сколько угодно.
-                                    disabled={match.status !== 'PLANNED'} 
-                                />
-                            </motion.div>
-                        ))}
-                    </AnimatePresence>
+                  {matches.map((m) => <DailyMatchCard key={m.id} match={m} onPick={makePick} />)}
                 </div>
+              </>
             )}
+          </section>
         </main>
-    </div>
+      </div>
+    </MotionConfig>
   );
 }
