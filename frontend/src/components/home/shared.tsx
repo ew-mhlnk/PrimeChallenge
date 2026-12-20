@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 
 // Моушн главной по правилам из .claude/skills (Emil Kowalski):
@@ -75,3 +76,27 @@ export function untilText(ms: number): string {
   if (h > 0) return `${h} ч ${mm} мин`;
   return `${Math.max(mm, 1)} мин`;
 }
+
+// Пустое состояние: одна подпись и, если есть куда идти дальше, одна кнопка-чип 48 высотой.
+// Везде одинаково: «Моя сетка», «Матчи дня», «Турниры недели», экран Дейли.
+// bare — без своей карточки (на экране Дейли подпись стоит прямо на фоне, как в макете 05).
+export const EmptyState = ({ text, action, bare, className = '' }: {
+  text: string;
+  action?: { label: string; href?: string; onClick?: () => void };
+  bare?: boolean;
+  className?: string;
+}) => {
+  const btn = `flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`;
+  return (
+    <div className={`flex flex-col items-center justify-center gap-4 text-center ${bare ? 'py-2' : `${SURFACE} rounded-[24px] px-6`} ${className}`}>
+      <p className="text-pretty text-[15px] font-medium leading-[20px] text-pc-muted">{text}</p>
+      {action && (
+        <motion.div whileTap={PRESS}>
+          {action.href
+            ? <Link href={action.href} onClick={action.onClick} className={btn}>{action.label}</Link>
+            : <button type="button" onClick={action.onClick} className={btn}>{action.label}</button>}
+        </motion.div>
+      )}
+    </div>
+  );
+};

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { CARD_LINK, PRESS, SURFACE, SectionHead, TourTag, tourOf } from './shared';
+import { CARD_LINK, EmptyState, PRESS, SURFACE, SectionHead, TourTag, tourOf } from './shared';
 
 // «Турниры недели»: плашка ПраймСпорт выглядывает из-под первой карточки (макет: баннер 72, карточка 140).
 
@@ -68,12 +68,7 @@ export function WeekTournaments({ tournaments }: { tournaments: Tournament[] | n
         {!tournaments
           ? [0, 1].map((i) => <div key={i} className="h-[140px] animate-pulse rounded-[24px] bg-pc-surface" />)
           : list.length === 0
-            ? (
-              <div className={`${SURFACE} flex h-[140px] flex-col items-center justify-center gap-1 rounded-[24px] text-center`}>
-                <p className="text-[15px] font-medium leading-[20px] text-pc-muted">На этой неделе турниров нет</p>
-                <Link href="/archive" className="rounded text-[15px] font-semibold leading-[20px] text-pc-lime outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-pc-text [@media(hover:hover)]:hover:text-pc-lime-hover active:text-pc-lime-press">Открыть календарь</Link>
-              </div>
-            )
+            ? <EmptyState text="На этой неделе турниров нет" action={{ label: 'Календарь', href: '/archive', onClick: () => impact('light') }} className="h-[180px]" />
             : list.map((t) => <Card key={t.id} t={t} />)}
       </div>
     </section>

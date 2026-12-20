@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 // Календарь в духе shadcn/ui, в цветах приложения:
-// фон #1C1C1E, наведение #2C2C2E, выбранное #00B2FF, приглушённое #8E8E93.
+// поверхность bg/surface, наведение bg/chip, выбранное brand/lime, приглушённое text/secondary.
 
 const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -12,14 +12,14 @@ const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
 );
 
 const navBtn =
-  'inline-flex h-7 w-7 items-center justify-center rounded-[10px] border border-white/10 bg-transparent text-white opacity-60 ' +
-  'transition-[opacity,background-color,transform] duration-150 hover:bg-[#2C2C2E] hover:opacity-100 active:scale-[0.94] ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B2FF]/60';
+  'inline-flex h-7 w-7 items-center justify-center rounded-[10px] bg-pc-chip text-pc-text opacity-60 ' +
+  'transition-[opacity,background-color,transform] duration-150 hover:bg-pc-chip hover:opacity-100 active:scale-[0.94] ' +
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pc-text';
 
 const cell =
   'inline-flex items-center justify-center rounded-[10px] text-[13px] font-medium tabular-nums ' +
   'transition-[background-color,color,transform] duration-150 active:scale-[0.94] ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B2FF]/60';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pc-text';
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -51,13 +51,13 @@ export function DayCalendar({ selected, onSelect, marked }: {
       <div className="relative mb-3 flex h-7 items-center justify-center">
         <button type="button" aria-label="Предыдущий месяц" className={`${navBtn} absolute left-0`}
           onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}><Chevron dir="l" /></button>
-        <span className="text-[14px] font-semibold capitalize text-white">{caption}</span>
+        <span className="text-[14px] font-semibold capitalize text-pc-text">{caption}</span>
         <button type="button" aria-label="Следующий месяц" className={`${navBtn} absolute right-0`}
           onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}><Chevron dir="r" /></button>
       </div>
       <div className="grid grid-cols-7 gap-y-1">
         {WEEK.map((w) => (
-          <span key={w} className="flex h-8 w-9 items-center justify-center text-[12px] font-normal text-[#8E8E93]">{w}</span>
+          <span key={w} className="flex h-8 w-9 items-center justify-center text-[12px] font-normal text-pc-muted/60">{w}</span>
         ))}
         {monthGrid(view).map((d) => {
           const outside = d.getMonth() !== view.getMonth();
@@ -67,12 +67,12 @@ export function DayCalendar({ selected, onSelect, marked }: {
             <button key={d.toISOString()} type="button" onClick={() => onSelect(d)}
               aria-pressed={isSel} aria-current={isToday ? 'date' : undefined}
               className={`${cell} relative h-9 w-9
-                ${isSel ? 'bg-[#00B2FF] text-white hover:bg-[#00B2FF]'
-                  : isToday ? 'bg-[#2C2C2E] text-[#00B2FF]'
-                  : outside ? 'text-[#8E8E93]/50 hover:bg-[#2C2C2E]/60'
-                  : 'text-white hover:bg-[#2C2C2E]'}`}>
+                ${isSel ? 'bg-pc-lime text-pc-on-accent hover:bg-pc-lime-hover'
+                  : isToday ? 'bg-pc-chip text-pc-lime'
+                  : outside ? 'text-pc-muted/30 hover:bg-pc-chip/60'
+                  : 'text-pc-text hover:bg-pc-chip'}`}>
               {d.getDate()}
-              {marked?.(d) && !isSel && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#00B2FF]" />}
+              {marked?.(d) && !isSel && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-pc-lime" />}
             </button>
           );
         })}
@@ -96,7 +96,7 @@ export function MonthCalendar({ selected, onSelect, count }: {
     <div className="w-[264px] p-3">
       <div className="relative mb-3 flex h-7 items-center justify-center">
         <button type="button" aria-label="Предыдущий год" className={`${navBtn} absolute left-0`} onClick={() => setYear(year - 1)}><Chevron dir="l" /></button>
-        <span className="text-[14px] font-semibold tabular-nums text-white">{year}</span>
+        <span className="text-[14px] font-semibold tabular-nums text-pc-text">{year}</span>
         <button type="button" aria-label="Следующий год" className={`${navBtn} absolute right-0`} onClick={() => setYear(year + 1)}><Chevron dir="r" /></button>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
@@ -108,12 +108,12 @@ export function MonthCalendar({ selected, onSelect, count }: {
           return (
             <button key={label} type="button" onClick={() => onSelect(ym)} aria-pressed={isSel} aria-current={isNow ? 'date' : undefined}
               className={`${cell} h-12 flex-col gap-0.5
-                ${isSel ? 'bg-[#00B2FF] text-white'
-                  : isNow ? 'bg-[#2C2C2E] text-[#00B2FF]'
-                  : n ? 'text-white hover:bg-[#2C2C2E]'
-                  : 'text-[#8E8E93]/50 hover:bg-[#2C2C2E]/60'}`}>
+                ${isSel ? 'bg-pc-lime text-pc-on-accent'
+                  : isNow ? 'bg-pc-chip text-pc-lime'
+                  : n ? 'text-pc-text hover:bg-pc-chip'
+                  : 'text-pc-muted/30 hover:bg-pc-chip/60'}`}>
               <span>{label}</span>
-              {count && <span className={`text-[10px] leading-none ${isSel ? 'text-white/70' : 'text-[#8E8E93]'}`}>{n || ' '}</span>}
+              {count && <span className={`text-[10px] leading-none ${isSel ? 'text-pc-on-accent/70' : 'text-pc-muted/60'}`}>{n || ' '}</span>}
             </button>
           );
         })}
@@ -138,7 +138,7 @@ export function Popover({ open, onClose, children, align = 'end' }: {
   if (!open) return null;
   return (
     <div ref={ref} role="dialog"
-      className={`popover-in absolute top-full z-50 mt-2 rounded-[16px] border border-white/10 bg-[#1C1C1E] shadow-[0_16px_48px_-12px_rgba(0,0,0,0.7)]
+      className={`popover-in absolute top-full z-50 mt-2 rounded-[16px] bg-pc-surface font-onest shadow-[0_0_0_1px_rgba(190,215,255,0.12),inset_0_1px_0_0_rgba(255,255,255,0.06)]
         ${align === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'}`}>
       {children}
     </div>
