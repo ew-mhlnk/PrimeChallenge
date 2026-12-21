@@ -4,7 +4,7 @@
 отдельных таблиц под трофеи нет: пересчитали очки турнира — трофеи обновились сами.
 """
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import Date, cast, func
@@ -72,6 +72,35 @@ def _year(t: models.Tournament) -> Optional[int]:
     return int(m[-1]) if len(m) == 2 and m[-1].isdigit() else None
 
 
+def _start(t: models.Tournament) -> Optional[str]:
+    """Дата начала для графиков. Если точной даты нет, берём первое число месяца из «MM.YYYY»."""
+    if t.start_date:
+        return t.start_date.isoformat()[:10]
+    m = (t.month or "").split(".")
+    if len(m) == 2 and m[0].isdigit() and m[1].isdigit() and 1 <= int(m[0]) <= 12:
+        return f"{int(m[1]):04d}-{int(m[0]):02d}-01"
+    return None
+
+
+DAILY_WEEKS = 16
+
+
+def _daily_days(db: Session, user_id: int, today: date) -> list[dict]:
+    """Решённые прогнозы Daily по дням за последние недели (время матчей в базе московское)."""
+    since = datetime.combine(today - timedelta(days=DAILY_WEEKS * 7 + 1), datetime.min.time())
+    rows = (db.query(models.DailyMatch.start_time, models.DailyPick.is_correct, models.DailyPick.points)
+            .join(models.DailyPick, models.DailyPick.match_id == models.DailyMatch.id)
+            .filter(models.DailyPick.user_id == user_id, models.DailyPick.is_correct.isnot(None),
+                    models.DailyMatch.hidden.is_(False), models.DailyMatch.start_time >= since).all())
+    days = defaultdict(lambda: {"correct": 0, "total": 0, "points": 0})
+    for start, ok, pts in rows:
+        d = days[start.date().isoformat()]
+        d["correct"] += 1 if ok else 0
+        d["total"] += 1
+        d["points"] += pts or 0
+    return [{"date": k, **v} for k, v in sorted(days.items())]
+
+
 def _decided(db: Session, user_id: int) -> dict[int, int]:
     """Сколько прогнозов игрока уже решено (у матча есть победитель), по турнирам."""
     from utils.decided import decided_by_tournament
@@ -119,7 +148,7 @@ def build_cabinet(db: Session, user_id: int) -> dict:
             bucket["decided"] += d
             bucket["acc_correct"] += min(s.correct_picks or 0, d)
         history.append({"tournament_id": t.id, "name": t.name, "surface": sf, "category": cat, "tag": t.tag,
-                        "year": _year(t), "points": s.score or 0, "correct": s.correct_picks or 0, "decided": d,
+                        "year": _year(t), "start": _start(t), "points": s.score or 0, "correct": s.correct_picks or 0, "decided": d,
                         "accuracy": _acc(min(s.correct_picks or 0, d), d), "rank": ranks.get(t.id),
                         "participants": sizes.get(t.id, 0), "done": _done(t, today)})
     history.sort(key=lambda h: h["tournament_id"], reverse=True)
@@ -248,6 +277,7 @@ def build_cabinet(db: Session, user_id: int) -> dict:
         "matrix": {"surfaces": SURFACES, "categories": CATEGORIES, "cells": cells, "by_surface": by_surface,
                    "best_surface": best and best["surface"],
                    "unknown": sum(1 for h in history if not h["surface"])},
+        "daily_days": _daily_days(db, user_id, today),
         "trophies": trophies,
         "achievements": achievements,
         "history": history,
