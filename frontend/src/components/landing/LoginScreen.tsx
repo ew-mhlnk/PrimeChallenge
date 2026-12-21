@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { getSiteToken, saveSiteSession, SiteUser } from '@/lib/auth';
 import Faq from '@/components/Faq';
 import { FAQ_EN, FAQ_RU } from '@/lib/seo';
+import { BTN_CHIP, BTN_LIME, SURFACE, TEXT_LINK } from '@/components/home/shared';
 
 export type Lang = 'ru' | 'en';
 
@@ -21,7 +22,7 @@ const T = {
       { t: 'Рейтинг', d: 'Таблица лидеров по турнирам и по сезону. Бесплатно и без ставок' },
     ],
     cardTitle: 'Войти или создать аккаунт', cardSub: 'Регистрация не нужна: первый вход создаст профиль',
-    or: 'или', down: 'Вход временно недоступен, попробуй позже',
+    down: 'Вход временно недоступен, попробуй позже',
     note: 'Через Telegram попадёшь в тот же аккаунт, что и в боте: прогнозы и очки общие',
     rules: 'Правила игры', other: 'English', otherHref: '/en',
     faqTitle: 'Вопросы и ответы', faq: FAQ_RU,
@@ -37,7 +38,7 @@ const T = {
       { t: 'Leaderboard', d: 'Rankings per tournament and per season. Free, no betting' },
     ],
     cardTitle: 'Sign in or create an account', cardSub: 'No sign-up form: your first sign-in creates a profile',
-    or: 'or', down: 'Sign-in is temporarily unavailable, please try later',
+    down: 'Sign-in is temporarily unavailable, please try later',
     note: 'Telegram sign-in uses the same account as our Telegram bot: picks and points are shared',
     rules: 'Rules', other: 'Русский', otherHref: '/login',
     faqTitle: 'FAQ', faq: FAQ_EN,
@@ -107,7 +108,7 @@ function TelegramButton({ botId, onUser, t }: { botId: string; onUser: (u: TgUse
   };
   return (
     <button type="button" onClick={go}
-      className="login-press login-tg flex h-12 w-full items-center justify-center gap-2.5 rounded-[14px] bg-[#2AABEE] text-[15px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1C1C1E]">
+      className={`login-press flex h-12 w-full items-center justify-center gap-2 rounded-full text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
       <TgIcon className="h-[22px] w-[22px]" />
       {t.tg}
     </button>
@@ -125,7 +126,7 @@ function TelegramWidget({ bot }: { bot: string }) {
     s.async = true;
     s.setAttribute('data-telegram-login', bot);
     s.setAttribute('data-size', 'large');
-    s.setAttribute('data-radius', '14');
+    s.setAttribute('data-radius', '24');
     s.setAttribute('data-request-access', 'write');
     s.setAttribute('data-auth-url', `${window.location.origin}/login`);
     el.appendChild(s);
@@ -146,64 +147,38 @@ function YandexButton({ clientId, t }: { clientId: string; t: Texts }) {
   };
   return (
     <button type="button" onClick={go}
-      className="login-press login-yandex flex h-12 w-full items-center justify-center gap-2.5 rounded-[14px] bg-white text-[15px] font-semibold text-black outline-none focus-visible:ring-2 focus-visible:ring-[#00B2FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1C1C1E]">
-      <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#FC3F1D] text-[13px] font-bold leading-none text-white">Я</span>
+      className={`login-press flex h-12 w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>
+      <span aria-hidden className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#FC3F1D] text-[13px] font-bold leading-none text-pc-text">Я</span>
       {t.ya}
     </button>
   );
 }
 
-// Корт сверху в тонких линиях: декоративный фон героя
-function Court({ className = '' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 360 780" fill="none" aria-hidden className={className}>
-      <g stroke="currentColor" strokeWidth="2">
-        <rect x="1" y="1" width="358" height="778" rx="2" />
-        <line x1="45" y1="1" x2="45" y2="779" />
-        <line x1="315" y1="1" x2="315" y2="779" />
-        <line x1="45" y1="210" x2="315" y2="210" />
-        <line x1="45" y1="570" x2="315" y2="570" />
-        <line x1="180" y1="210" x2="180" y2="570" />
-        <line x1="180" y1="1" x2="180" y2="14" />
-        <line x1="180" y1="766" x2="180" y2="779" />
-      </g>
-      <line x1="-14" y1="390" x2="374" y2="390" stroke="currentColor" strokeWidth="3" strokeDasharray="2 5" />
-    </svg>
-  );
-}
-
 function Hero({ t }: { t: Texts }) {
   return (
-    <div>
-      <div className="login-rise flex items-center gap-2" style={{ ['--d' as string]: '0ms' }}>
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inset-0 rounded-full bg-[#00B2FF]" />
-          <span className="absolute -inset-1 rounded-full bg-[#00B2FF]/25" />
-        </span>
-        <span className="text-[12px] font-semibold uppercase tracking-[0.2em] text-[#8E8E93]">Prime Bracket</span>
-      </div>
-      <h1 className="login-rise mt-5 text-[40px] font-bold leading-[0.98] tracking-[-0.03em] lg:text-[64px]"
-        style={{ ['--d' as string]: '50ms' }}>
-        {t.h1a}<br />
-        <span className="bg-gradient-to-r from-[#00B2FF] to-[#7FD8FF] bg-clip-text text-transparent">{t.h1b}</span>
+    <div className="min-w-0">
+      <p className="login-rise text-[17px] font-bold leading-[22px] tracking-[-0.01em] text-pc-text" style={{ ['--d' as string]: '0ms' }}>
+        Prime <span className="text-pc-lime">Bracket</span>
+      </p>
+      <h1 className="login-rise mt-6 text-balance text-[34px] font-bold leading-[40px] tracking-[-0.02em] text-pc-text md:text-[44px] md:leading-[48px] lg:mt-8 lg:text-[56px] lg:leading-[60px]"
+        style={{ ['--d' as string]: '40ms' }}>
+        {t.h1a} {t.h1b}
       </h1>
-      <p className="login-rise mt-5 max-w-[420px] text-balance text-[16px] leading-[1.45] text-[#A1A1A6] lg:text-[18px]"
-        style={{ ['--d' as string]: '110ms' }}>
+      <p className="login-rise mt-4 max-w-[480px] text-pretty text-[16px] leading-[24px] text-pc-muted lg:mt-5 lg:text-[17px] lg:leading-[26px]"
+        style={{ ['--d' as string]: '80ms' }}>
         {t.lead}
       </p>
-      <ul className="mt-10 hidden max-w-[440px] gap-5 lg:grid">
+      <ol className="login-rise mt-10 hidden max-w-[480px] lg:block" style={{ ['--d' as string]: '120ms' }}>
         {t.features.map((f, i) => (
-          <li key={f.t} className="login-rise flex gap-4" style={{ ['--d' as string]: `${170 + i * 45 + (i > 1 ? 10 : 0)}ms` }}>
-            <span className="mt-[3px] flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#00B2FF]/30 bg-[#00B2FF]/10 text-[12px] font-semibold tabular-nums text-[#00B2FF]">
-              {i + 1}
-            </span>
-            <div>
-              <p className="text-[15px] font-semibold text-white">{f.t}</p>
-              <p className="mt-0.5 text-[14px] leading-snug text-[#8E8E93]">{f.d}</p>
+          <li key={f.t} className="flex gap-4 border-t border-pc-stroke py-4">
+            <span className="w-5 shrink-0 text-[15px] font-semibold leading-[20px] tabular-nums text-pc-lime">{i + 1}</span>
+            <div className="min-w-0">
+              <p className="text-[17px] font-semibold leading-[22px] text-pc-text">{f.t}</p>
+              <p className="mt-1 text-pretty text-[15px] leading-[20px] text-pc-muted">{f.d}</p>
             </div>
           </li>
         ))}
-      </ul>
+      </ol>
     </div>
   );
 }
@@ -253,33 +228,23 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
   const none = config && !config.telegram_bot && !config.telegram_bot_id && !config.yandex_client_id;
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-[#0E0E0F] text-white">
-      {/* Фон: свечение и корт */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-[#00B2FF]/[0.10] blur-[120px] lg:left-[30%]" />
-        <div className="login-court absolute left-1/2 top-[-120px] w-[340px] -translate-x-1/2 [perspective:900px] lg:left-auto lg:right-[-60px] lg:top-1/2 lg:w-[520px] lg:-translate-x-0 lg:-translate-y-1/2">
-          <Court className="w-full text-white/[0.06] [transform:rotateX(52deg)_rotateZ(-18deg)] lg:text-white/[0.07]" />
-        </div>
-        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#0E0E0F] to-transparent" />
-      </div>
+    <div className="min-h-[100dvh] bg-pc-base font-onest text-pc-text">
+      <main className="mx-auto grid min-h-[100dvh] w-full max-w-[720px] content-center gap-10 px-4 pb-[max(40px,env(safe-area-inset-bottom))] pt-[max(40px,env(safe-area-inset-top))] md:px-6 lg:max-w-[1280px] lg:grid-cols-12 lg:items-center lg:gap-6 lg:px-8">
+        <div className="lg:col-span-6"><Hero t={t} /></div>
 
-      <main className="relative mx-auto grid min-h-[100dvh] w-full max-w-[1120px] items-center gap-10 px-6 pb-[max(40px,env(safe-area-inset-bottom))] pt-[max(48px,env(safe-area-inset-top))] lg:grid-cols-[1.15fr_1fr] lg:gap-20 lg:px-12">
-        <Hero t={t} />
-
-        <section className="login-rise w-full max-w-[420px] justify-self-center lg:justify-self-end"
-          style={{ ['--d' as string]: '160ms' }}>
-          <div className="rounded-[28px] border border-white/[0.07] bg-[#1C1C1E]/80 p-6 shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_30px_80px_-20px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:p-8">
-            <h2 className="text-[20px] font-semibold tracking-[-0.01em]">{t.cardTitle}</h2>
-            <p className="mt-1.5 text-balance text-[14px] leading-snug text-[#8E8E93]">{t.cardSub}</p>
+        <section className="login-rise w-full lg:col-span-5 lg:col-start-8" style={{ ['--d' as string]: '100ms' }}>
+          <div className={`rounded-[24px] p-6 lg:p-8 ${SURFACE}`}>
+            <h2 className="text-balance text-[20px] font-bold leading-[26px] tracking-[-0.01em]">{t.cardTitle}</h2>
+            <p className="mt-2 text-pretty text-[15px] leading-[20px] text-pc-muted">{t.cardSub}</p>
 
             <div className="mt-6">
               {loading ? (
                 <div className="grid gap-3" aria-busy>
-                  <div className="h-12 animate-pulse rounded-[14px] bg-white/[0.06]" />
-                  <div className="h-12 animate-pulse rounded-[14px] bg-white/[0.06]" />
+                  <div className="h-12 animate-pulse rounded-full bg-pc-chip" />
+                  <div className="h-12 animate-pulse rounded-full bg-pc-chip" />
                 </div>
               ) : none ? (
-                <p className="rounded-[14px] bg-white/[0.04] px-4 py-3.5 text-center text-[14px] text-[#8E8E93]">
+                <p className="rounded-[16px] bg-pc-chip px-4 py-3.5 text-center text-[15px] leading-[20px] text-pc-muted">
                   {t.down}
                 </p>
               ) : (
@@ -287,30 +252,20 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
                   {config.telegram_bot_id
                     ? <TelegramButton botId={config.telegram_bot_id} onUser={onTelegram} t={t} />
                     : config.telegram_bot && <TelegramWidget bot={config.telegram_bot} />}
-                  {(config.telegram_bot_id || config.telegram_bot) && config.yandex_client_id && (
-                    <div className="flex items-center gap-3 py-0.5 text-[12px] text-[#636366]">
-                      <span className="h-px flex-1 bg-white/[0.08]" />{t.or}<span className="h-px flex-1 bg-white/[0.08]" />
-                    </div>
-                  )}
                   {config.yandex_client_id && <YandexButton clientId={config.yandex_client_id} t={t} />}
                 </div>
               )}
             </div>
 
-            <div className="mt-6 flex gap-3 rounded-[16px] bg-[#00B2FF]/[0.07] p-3.5">
-              <TgIcon className="mt-px h-[18px] w-[18px] shrink-0 text-[#00B2FF]" />
-              <p className="text-[13px] leading-snug text-[#C7C7CC]">
-                {t.note}
-              </p>
-            </div>
+            <p className="mt-5 text-pretty text-[13px] leading-[18px] text-pc-muted/80">{t.note}</p>
           </div>
-          <p className="mt-5 flex justify-center gap-5 text-[12px] text-[#636366]">
-            <a href="/rules" className="transition-colors duration-200 hover:text-[#8E8E93]">{t.rules}</a>
-            <a href={t.otherHref} hrefLang={lang === 'ru' ? 'en' : 'ru'} className="transition-colors duration-200 hover:text-[#8E8E93]">{t.other}</a>
-          </p>
+          <nav className="mt-4 flex justify-center gap-2 text-[13px] leading-[18px]">
+            <a href="/rules" className={`flex h-11 items-center rounded-full px-3 ${TEXT_LINK}`}>{t.rules}</a>
+            <a href={t.otherHref} hrefLang={lang === 'ru' ? 'en' : 'ru'} className={`flex h-11 items-center rounded-full px-3 ${TEXT_LINK}`}>{t.other}</a>
+          </nav>
         </section>
       </main>
-      <div className="relative"><Faq title={t.faqTitle} items={t.faq} /></div>
+      <Faq title={t.faqTitle} items={t.faq} />
     </div>
   );
 }
