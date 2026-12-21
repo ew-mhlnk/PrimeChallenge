@@ -27,6 +27,7 @@ module.exports = {
           'on-accent': '#0B0E14',// text/on-accent
           lime: { DEFAULT: '#B8F227', hover: '#C9F75C', press: '#A0D81A' }, // brand/lime
           atp: '#1677FF',        // tour/atp
+          blue: '#0F66E6',       // синяя плитка дашборда: tour/atp темнее, чтобы мелкий текст читался
           wta: '#7C3AED',        // tour/wta
           live: '#FD2652',
           stroke: 'rgba(190, 215, 255, 0.08)',

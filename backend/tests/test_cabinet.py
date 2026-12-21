@@ -82,6 +82,26 @@ def test_cabinet(client):
     assert ach["slams"]["value"] == 2
 
 
+def test_daily_days_and_start(client):
+    from datetime import timedelta
+    from services.profile_cabinet import build_cabinet
+    _seed()
+    day = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=2)
+    with SessionLocal() as db:
+        for i, (ok, hidden, when) in enumerate([(True, False, day), (False, False, day), (None, False, day),
+                                                (True, True, day), (True, False, day - timedelta(days=400))]):
+            db.add(m.DailyMatch(id=f"dd{i}", tournament="X", start_time=when, player1="a", player2="b", hidden=hidden))
+            db.flush()
+            db.add(m.DailyPick(user_id=700, match_id=f"dd{i}", predicted_winner=1, is_correct=ok, points=1 if ok else 0))
+        db.commit()
+        r = build_cabinet(db, 700)
+    # нерешённые, скрытые и старые матчи не попадают
+    mine = [d for d in r["daily_days"] if d["date"] == day.date().isoformat()]
+    assert mine == [{"date": day.date().isoformat(), "correct": 1, "total": 2, "points": 1}]
+    assert all(d["date"] > (day - timedelta(days=120)).date().isoformat() for d in r["daily_days"])
+    assert {h["name"]: h["start"] for h in r["history"]}["Roland Garros"] == "2025-06-01"
+
+
 def test_profile_stats_and_v2_decided(client):
     from routers import users
     from utils.auth import get_current_user

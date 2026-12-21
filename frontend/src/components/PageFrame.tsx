@@ -6,6 +6,6 @@ import { usePathname } from 'next/navigation';
 // Главная, админка и сетки турниров сами решают, как раскладываться на широком экране.
 export default function PageFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
-  const wide = pathname === '/' || pathname.startsWith('/archive') || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname === '/en' || pathname.startsWith('/auth/') || pathname.startsWith('/tournament/') || pathname.startsWith('/daily');
+  const wide = pathname === '/' || pathname.startsWith('/archive') || pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname === '/en' || pathname.startsWith('/auth/') || pathname.startsWith('/tournament/') || pathname.startsWith('/daily') || pathname.startsWith('/profile');
   return <div className={wide ? '' : 'lg:mx-auto lg:max-w-[720px]'}>{children}</div>;
 }
