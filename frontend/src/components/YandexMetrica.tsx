@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 
@@ -9,10 +9,15 @@ export function YandexMetrica() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isInit, setIsInit] = useState(false);
+  // Первый просмотр уже засчитан вызовом "init", поэтому hit шлём только при смене страницы
+  const lastUrl = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isInit) return;
     const url = `${pathname}?${searchParams}`;
+    if (lastUrl.current === null) { lastUrl.current = url; return; }
+    if (lastUrl.current === url) return;
+    lastUrl.current = url;
     // @ts-ignore
     if (typeof window !== 'undefined' && window.ym) {
       // @ts-ignore
