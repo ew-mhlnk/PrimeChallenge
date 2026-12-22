@@ -23,7 +23,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import bracket_v2, bracket_v2_public
+from services import admin_picks, bracket_v2, bracket_v2_public
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -433,6 +433,21 @@ def get_tournament(tid: int, _: int = Depends(require_admin), db: Session = Depe
             UNION ALL SELECT user_id FROM user_picks WHERE tournament_id = :t
             UNION ALL SELECT user_id FROM finals_picks WHERE tournament_id = :t) p"""), {"t": tid}).scalar() or 0
     return out
+
+
+@router.get("/tournaments/{tid}/picks")
+def tournament_picks(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Кто сделал прогноз на турнир. Админу видно и до закрытия прогнозов, игрокам чужие сетки в это время закрыты."""
+    return admin_picks.picks_list(db, _get_tournament(db, tid))
+
+
+@router.get("/tournaments/{tid}/picks/{user_id}")
+def tournament_user_picks(tid: int, user_id: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _get_tournament(db, tid)
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "Участник не найден")
+    return admin_picks.user_picks(db, t, user)
 
 
 @router.post("/tournaments", status_code=201)

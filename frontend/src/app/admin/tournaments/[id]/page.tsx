@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -17,6 +17,7 @@ import { Field, fromLocalInput, toLocalInput } from '@/components/admin/Field';
 import { readCache, writeCache } from '@/components/admin/useCached';
 import MatchSheet from '@/components/admin/MatchSheet';
 import LegacyMatchSheet, { LegacySel } from '@/components/admin/LegacyMatchSheet';
+import PicksTab from '@/components/admin/PicksTab';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -124,6 +125,14 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
 
 export default function TournamentPage() {
   const { id } = useParams<{ id: string }>();
+  // Вкладка и открытый участник живут в адресе, поэтому «назад» в браузере возвращает к списку участников
+  const params = useSearchParams();
+  const tab = params.get('tab') || 'draw';
+  const go = (next: string, user?: number) => {
+    const url = `/admin/tournaments/${id}${next === 'draw' ? '' : `?tab=${next}${user ? `&user=${user}` : ''}`}`;
+    if (user) window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+  };
   const [t, setT] = useState<Tournament | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -194,6 +203,15 @@ export default function TournamentPage() {
 
   const legacy = t.bracket_mode === 'legacy';
 
+  const picksTrigger = (
+    <TabsTrigger value="picks">Прогнозы{t.pickers ? <span className="ml-1 tabular-nums text-muted-foreground">· {t.pickers}</span> : null}</TabsTrigger>
+  );
+  const picksContent = (
+    <TabsContent value="picks">
+      <PicksTab tid={t.id} userId={params.get('user')} onOpen={(u) => go('picks', u)} onBack={() => go('picks')} />
+    </TabsContent>
+  );
+
   const createDraw = async () => {
     try {
       const d = await api<Draw>(`/tournaments/${id}/draw`, { method: 'POST', body: { draw_size: Number(newSize) } });
@@ -228,9 +246,10 @@ export default function TournamentPage() {
       />
 
       {legacy ? (
-        <Tabs defaultValue="draw">
+        <Tabs value={tab} onValueChange={(v) => go(v)}>
           <TabsList>
             <TabsTrigger value="draw">Сетка</TabsTrigger>
+            {picksTrigger}
             <TabsTrigger value="settings">Настройки</TabsTrigger>
           </TabsList>
           <TabsContent value="draw">
@@ -290,6 +309,7 @@ export default function TournamentPage() {
           )}
         </div>
           </TabsContent>
+          {picksContent}
           <TabsContent value="settings">
             <div className="grid gap-6">
               <SettingsForm t={t} onSaved={setT} />
@@ -298,9 +318,10 @@ export default function TournamentPage() {
           </TabsContent>
         </Tabs>
       ) : (
-        <Tabs defaultValue="draw">
+        <Tabs value={tab} onValueChange={(v) => go(v)}>
           <TabsList>
             <TabsTrigger value="draw">Сетка {draw && draw.issues.length > 0 && <span className="text-warning">· {draw.issues.length}</span>}</TabsTrigger>
+            {picksTrigger}
             <TabsTrigger value="settings">Настройки</TabsTrigger>
           </TabsList>
 
@@ -368,6 +389,7 @@ export default function TournamentPage() {
             )}
           </TabsContent>
 
+          {picksContent}
           <TabsContent value="settings">
             <div className="grid gap-6">
               <SettingsForm t={t} onSaved={setT} />
@@ -398,7 +420,7 @@ export default function TournamentPage() {
         onClose={() => setSelectedId(null)}
         onDraw={(d) => {
           setDraw(d);
-          setT(d.tournament);
+          setT({ ...d.tournament, pickers: t.pickers });
         }}
       />
     </>

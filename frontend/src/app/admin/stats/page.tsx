@@ -100,7 +100,11 @@ export default function StatsPage() {
                     <span className="ml-2 text-xs text-muted-foreground">{t.year ?? ''}</span>
                     {t.mode === 'legacy' && <Badge variant="outline" className="ml-2">архив</Badge>}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{t.participants}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {t.participants ? (
+                      <Link href={`/admin/tournaments/${t.id}?tab=picks`} className="hover:underline" title="Посмотреть прогнозы">{t.participants}</Link>
+                    ) : 0}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{t.avg_score ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{t.max_score ?? '—'}</TableCell>
                   <TableCell className="text-muted-foreground">{t.leader ?? '—'}</TableCell>
