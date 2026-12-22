@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import { SWRConfig, SWRConfiguration } from 'swr';
+import { SWRConfig, SWRConfiguration, useSWRConfig } from 'swr';
+import { urlOf } from '@/hooks/useApi';
+import { startLiveUpdates, topicsOf } from '@/lib/liveUpdates';
 
 const MAX_RETRIES = 3;
 
@@ -14,6 +16,15 @@ const config: SWRConfiguration = {
 };
 
 type TelegramEvents = { onEvent?: (name: string, cb: () => void) => void; offEvent?: (name: string, cb: () => void) => void };
+
+/** Пока экран открыт, следит за изменениями на сервере и обновляет только то, что изменилось. */
+function LiveUpdates() {
+  const { mutate } = useSWRConfig();
+  useEffect(() => startLiveUpdates((changed) => {
+    mutate((key) => topicsOf(urlOf(key)).some((topic) => changed.has(topic)));
+  }), [mutate]);
+  return null;
+}
 
 /** Общие настройки кэша данных. SWR сам обновляет открытый экран, когда вкладка снова видна. */
 export default function DataProvider({ children }: { children: React.ReactNode }) {
@@ -30,5 +41,5 @@ export default function DataProvider({ children }: { children: React.ReactNode }
     return () => { clearInterval(timer); webApp?.offEvent?.('activated', refresh); };
   }, []);
 
-  return <SWRConfig value={config}>{children}</SWRConfig>;
+  return <SWRConfig value={config}><LiveUpdates />{children}</SWRConfig>;
 }
