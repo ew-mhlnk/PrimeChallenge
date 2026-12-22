@@ -136,7 +136,7 @@ export default function TournamentLeaderboardPage({ params }: { params: Promise<
                 <div className="relative w-full h-[280px] mt-2 mb-0">
                     <div className="absolute bottom-0 left-0 right-0 h-[150px] z-10 flex justify-center items-end">
                         <div className="relative w-full max-w-[380px] h-full">
-                            <Image src="/images/stand.png" alt="Podium" fill className="object-contain object-bottom" priority quality={100} unoptimized />
+                            <Image src="/images/stand.webp" alt="Podium" fill className="object-contain object-bottom" priority quality={100} unoptimized />
                         </div>
                     </div>
                     {/* 2 МЕСТО */}

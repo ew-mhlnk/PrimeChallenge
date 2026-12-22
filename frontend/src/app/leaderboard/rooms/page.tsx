@@ -117,7 +117,7 @@ export default function RoomsRatingPage() {
             <div className="relative mb-0 mt-2 h-[280px] w-full">
               <div className="absolute bottom-0 left-0 right-0 z-10 flex h-[150px] items-end justify-center">
                 <div className="relative h-full w-full max-w-[380px]">
-                  <Image src="/images/stand.png" alt="" fill className="object-contain object-bottom" priority quality={100} unoptimized />
+                  <Image src="/images/stand.webp" alt="" fill className="object-contain object-bottom" priority quality={100} unoptimized />
                 </div>
               </div>
               <div className="absolute inset-0 mx-auto max-w-[380px]">

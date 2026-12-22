@@ -132,7 +132,7 @@ function GrandSlamContent() {
                             <div className="relative w-full h-[260px] mt-2 mb-2">
                                 <div className="absolute bottom-0 left-0 right-0 h-[140px] z-10 flex justify-center items-end">
                                     <div className="relative w-full max-w-[380px] h-full">
-                                        <Image src="/images/stand.png" alt="Podium" fill className="object-contain object-bottom" priority unoptimized />
+                                        <Image src="/images/stand.webp" alt="Podium" fill className="object-contain object-bottom" priority unoptimized />
                                     </div>
                                 </div>
                                 {top2 && <div className="absolute bottom-[115px] left-[12%] flex flex-col items-center z-20 w-[80px]"><Avatar user={top2} size="md" rank={2} /><span className="text-[11px] font-semibold mt-1 text-gray-300 truncate w-full text-center">{top2.username}</span><span className="text-[9px] bg-black/40 px-1.5 rounded mt-0.5">#{top2.rank}</span></div>}

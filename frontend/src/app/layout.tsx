@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/onest/wght.css";
-import localFont from 'next/font/local';
 import "./globals.css";
 import { SITE_URL, DESCRIPTION_RU, KEYWORDS_RU, KEYWORDS_EN } from "@/lib/seo";
 import Navigation from '@/components/Navigation';
@@ -18,20 +17,6 @@ import StartParamRouter from "@/components/StartParamRouter";
 
 // Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
 const inter = { className: "font-inter" };
-
-// --- КАСТОМНЫЕ ШРИФТЫ ---
-// Убедитесь, что файлы лежат в public/fonts/
-const cyberBrush = localFont({
-  src: '../../public/fonts/CyberBrush.otf', 
-  variable: '--font-cyber',
-  display: 'swap',
-});
-
-const visby = localFont({
-  src: '../../public/fonts/VisbyCF.otf', 
-  variable: '--font-visby',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -70,14 +55,7 @@ export default function RootLayout({
         {/* Своя копия SDK мини-аппа (Bot API 8.0, из @twa-dev/sdk): telegram.org в РФ без VPN часто не открывается */}
         <script src="/telegram-web-app.js" async />
       </head>
-      
-      {/* 👇 Восстановил классы шрифтов и фона, чтобы дизайн работал */}
-      <body className={`
-        ${inter.className} 
-        ${cyberBrush.variable} 
-        ${visby.variable} 
-        bg-[#141414] text-white antialiased
-      `}>
+      <body className={`${inter.className} bg-[#141414] text-white antialiased`}>
         <TournamentProvider>
           <ProfileProvider>
             <Toaster position="top-center" />

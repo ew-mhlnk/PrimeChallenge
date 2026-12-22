@@ -76,7 +76,7 @@ export default function LeaderboardHub() {
                 <div className="absolute right-[25px] bottom-0 w-[40%] h-[90%] z-20 flex items-end justify-center pointer-events-none pb-3">
                     <div className="relative w-full h-full"> 
                         <Image 
-                            src="/images/кубок.png" 
+                            src="/images/cup.webp" 
                             alt="Trophy" 
                             fill
                             className="object-contain object-bottom"
@@ -128,7 +128,7 @@ export default function LeaderboardHub() {
                 <div className="absolute right-[25px] bottom-0 w-[45%] h-[105%] z-20 flex items-end justify-center pointer-events-none pb-0">
                     <div className="relative w-full h-full translate-y-3"> 
                         <Image 
-                            src="/images/ракетка.png" 
+                            src="/images/racket.webp" 
                             alt="Racket" 
                             fill
                             className="object-contain object-bottom"
