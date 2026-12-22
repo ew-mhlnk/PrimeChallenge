@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { waitAuth } from '@/lib/auth';
+import useSWR from 'swr';
+import { getSiteUser, waitAuth } from '@/lib/auth';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { CARD_LINK, SURFACE, SectionHead } from '@/components/home/shared';
 
@@ -33,19 +33,19 @@ export type Cabinet = {
   history: HistoryRow[];
 };
 
+const loadCabinet = async ([url]: [string, number | null]): Promise<Cabinet> => {
+  const auth = await waitAuth();
+  if (!auth) throw new Error('no auth');
+  const r = await fetch(url, { headers: { Authorization: auth }, cache: 'no-store' });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+};
+
+/** Данные живут в кэше SWR: при возврате в профиль видны сразу, свежие подтягиваются в фоне */
 export function useCabinet() {
-  const [data, setData] = useState<Cabinet | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    (async () => {
-      const auth = await waitAuth();
-      if (!auth) return;
-      const r = await fetch('/api/users/profile/cabinet', { headers: { Authorization: auth }, cache: 'no-store' });
-      if (!r.ok) throw new Error(String(r.status));
-      setData(await r.json());
-    })().catch(() => setFailed(true));
-  }, []);
-  return { cabinet: data, failed };
+  // Игрок сайта в ключе, чтобы после смены аккаунта не показать чужой кабинет. В Telegram аккаунт один.
+  const { data, error } = useSWR(['/api/users/profile/cabinet', getSiteUser()?.id ?? null], loadCabinet, { revalidateOnFocus: false });
+  return { cabinet: data ?? null, failed: !!error };
 }
 
 const PLACE = ['', '#FFD60A', '#C7C7CC', '#D08C4A'];
