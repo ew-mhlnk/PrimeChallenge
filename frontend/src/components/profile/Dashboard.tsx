@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { EmptyState, SURFACE } from '@/components/home/shared';
+import { surfaceOf } from '@/components/tournament/CalendarCard';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import type { Cabinet, DailyDay, HistoryRow } from './Cabinet';
 
@@ -14,8 +15,11 @@ const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'и�
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const SURFACES = ['Хард', 'Грунт', 'Трава'];
 const ON_SURFACE: Record<string, string> = { 'Хард': 'на харде', 'Грунт': 'на грунте', 'Трава': 'на траве' };
+// Цвет покрытия один на всё приложение, берём его из календаря турниров
+const surfaceColor = (s: string) => surfaceOf(s)!.color;
 const CATEGORIES = ['ТБШ', '1000', '500', '250', 'Итоговые'];
-const CATEGORY_COLOR: Record<string, string> = { 'ТБШ': '#B8F227', '1000': '#1677FF', '500': '#FF8A4C', '250': '#C9D0DC', 'Итоговые': '#A78BFA' };
+// Категории не занимают цвета покрытий: синий, оранжевый и зелёный здесь не используем
+const CATEGORY_COLOR: Record<string, string> = { 'ТБШ': '#B8F227', '1000': '#A78BFA', '500': '#F2F5FA', '250': '#6B7688', 'Итоговые': '#F472B6' };
 
 const num = (n: number) => n.toLocaleString('ru-RU');
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
@@ -81,7 +85,7 @@ function AccuracyTile({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
-/** Синяя плитка: покрытия тремя кольцами */
+/** Покрытия тремя кольцами, у каждого свой цвет */
 function SurfaceTile({ rows }: { rows: HistoryRow[] }) {
   const data = SURFACES.map((s) => ({ s, ...summarize(rows.filter((h) => h.surface === s)) }));
   const played = data.filter((d) => d.tournaments > 0);
@@ -90,22 +94,22 @@ function SurfaceTile({ rows }: { rows: HistoryRow[] }) {
   const best = enough.length
     ? enough.reduce((a, b) => ((b.accuracy ?? 0) > (a.accuracy ?? 0) ? b : a))
     : played.length ? played.reduce((a, b) => (b.points / b.tournaments > a.points / a.tournaments ? b : a)) : null;
-  const ring = [{ r: 62, c: '#F2F5FA' }, { r: 45, c: '#B8F227' }, { r: 28, c: '#0B0E14' }];
+  const radius = [62, 45, 28];
 
   return (
-    <section className="col-span-2 flex flex-col rounded-[24px] bg-pc-blue p-5 text-pc-text lg:col-span-5 lg:p-6">
-      <TileTitle>Покрытия</TileTitle>
+    <section className={`${SURFACE} col-span-2 flex flex-col rounded-[24px] p-5 text-pc-text lg:col-span-5 lg:p-6`}>
+      <TileTitle className="text-pc-muted">Покрытия</TileTitle>
       <p className="mt-1 text-balance text-[28px] font-bold leading-[34px] tracking-[-0.02em]">
         {best ? `Лучше всего ${ON_SURFACE[best.s]}` : 'Пока не ясно'}
       </p>
       <div className="mt-5 flex items-center justify-between gap-4 lg:mt-auto">
         <ul className="flex min-w-0 flex-1 flex-col gap-3">
-          {data.map((d, i) => (
+          {data.map((d) => (
             <li key={d.s} className="flex items-start gap-2.5">
-              <span className="mt-[5px] h-3 w-3 shrink-0 rounded-full" style={{ background: ring[i].c }} aria-hidden />
+              <span className="mt-[5px] h-3 w-3 shrink-0 rounded-full" style={{ background: surfaceColor(d.s) }} aria-hidden />
               <span className="min-w-0">
                 <span className="block text-[16px] font-semibold leading-[22px]">{d.s} {d.accuracy !== null && pct(d.accuracy)}</span>
-                <span className="block text-[13px] leading-[18px]">
+                <span className="block text-[13px] leading-[18px] text-pc-muted">
                   {d.tournaments ? `${d.tournaments} ${plural(d.tournaments, 'турнир', 'турнира', 'турниров')}` : 'ещё не играл'}
                 </span>
               </span>
@@ -114,11 +118,11 @@ function SurfaceTile({ rows }: { rows: HistoryRow[] }) {
         </ul>
         <svg viewBox="0 0 140 140" className="h-[148px] w-[148px] shrink-0 -rotate-90 lg:h-[184px] lg:w-[184px]" aria-hidden>
           {data.map((d, i) => {
-            const len = 2 * Math.PI * ring[i].r;
+            const len = 2 * Math.PI * radius[i];
             return (
               <g key={d.s} fill="none" strokeWidth="13">
-                <circle cx="70" cy="70" r={ring[i].r} stroke="#F2F5FA" strokeOpacity="0.16" />
-                {!!d.accuracy && <circle cx="70" cy="70" r={ring[i].r} stroke={ring[i].c} strokeLinecap="round"
+                <circle cx="70" cy="70" r={radius[i]} stroke={surfaceColor(d.s)} strokeOpacity="0.2" />
+                {!!d.accuracy && <circle cx="70" cy="70" r={radius[i]} stroke={surfaceColor(d.s)} strokeLinecap="round"
                   strokeDasharray={`${(len * d.accuracy) / 100} ${len}`} />}
               </g>
             );
@@ -222,7 +226,7 @@ function PointsTile({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
-/** Матрица «покрытие × категория»: чем ярче, тем точнее */
+/** Матрица «покрытие × категория»: строка в цвете покрытия, чем ярче, тем точнее */
 function MatrixTile({ rows }: { rows: HistoryRow[] }) {
   const unknown = rows.filter((h) => !h.surface).length;
   return (
@@ -241,11 +245,11 @@ function MatrixTile({ rows }: { rows: HistoryRow[] }) {
               <th scope="row" className="text-left text-[13px] font-medium leading-[18px] text-pc-muted">{s}</th>
               {CATEGORIES.map((c) => {
                 const x = summarize(rows.filter((h) => h.surface === s && h.category === c));
-                const alpha = x.accuracy === null ? 0 : 0.08 + (x.accuracy / 100) * 0.92;
+                const alpha = x.accuracy === null ? 0 : 0.15 + (x.accuracy / 100) * 0.65;
                 return (
                   <td key={c} title={x.tournaments ? `${x.tournaments} ${plural(x.tournaments, 'турнир', 'турнира', 'турниров')}, угадано ${x.correct} из ${x.decided}` : 'Не играл'}
-                    className={`h-12 rounded-[10px] text-[15px] font-semibold tabular-nums ${alpha > 0.45 ? 'text-pc-on-accent' : alpha ? 'text-pc-text' : 'text-pc-muted/60'}`}
-                    style={{ background: alpha ? `rgba(184,242,39,${alpha})` : 'rgba(35,42,56,0.5)' }}>
+                    className={`h-12 rounded-[10px] text-[15px] font-semibold tabular-nums ${alpha ? 'text-pc-text' : 'text-pc-muted/60'}`}
+                    style={{ background: alpha ? `${surfaceColor(s)}${Math.round(alpha * 255).toString(16).padStart(2, '0')}` : 'rgba(35,42,56,0.5)' }}>
                     {x.accuracy !== null ? pct(x.accuracy) : x.tournaments ? '…' : '—'}
                   </td>
                 );
