@@ -77,7 +77,7 @@ async def log_requests(request: Request, call_next):
 # === ОСНОВНЫЕ РОУТЫ ===
 @app.get("/")
 async def root():
-    return {"status": "ok", "service": "Prime Bracket Backend"}
+    return {"status": "ok", "service": "Tennis Challenge Backend"}
 
 @app.get("/ping")
 async def ping():

@@ -35,8 +35,9 @@ export default function DesktopHeader() {
   return (
     <header className="sticky top-0 z-50 hidden border-b border-white/[0.06] font-onest backdrop-blur-xl lg:block bg-pc-base/85">
       <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-8 px-8">
-        <Link href="/" className="rounded-md text-[17px] font-bold leading-[22px] tracking-[-0.01em] text-pc-text outline-none focus-visible:ring-2 focus-visible:ring-pc-text">
-          Prime <span className="text-pc-lime">Bracket</span>
+        <Link href="/" className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pc-text">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="Tennis Challenge" width={118} height={40} className="block h-10 w-auto" />
         </Link>
         <nav className="flex items-center gap-1">
           {LINKS.map((l) => (
