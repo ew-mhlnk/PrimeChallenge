@@ -1,7 +1,7 @@
 'use client';
 
 import { waitAuth } from '@/lib/auth';
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from 'react';
 import { Tournament } from '@/types';
 
 interface TournamentContextType {
@@ -11,6 +11,7 @@ interface TournamentContextType {
   refreshTournaments: () => Promise<void>;
   getTournamentData: (id: string) => Tournament | null;
   loadTournament: (id: string, initData: string) => Promise<Tournament | null>;
+  setSavedBracket: (id: string, bracket: Tournament['bracket']) => void;
 }
 
 // Интерфейс данных, приходящих с бэкенда
@@ -101,7 +102,17 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
     return tournamentDetails[id] || null;
   }, [tournamentDetails]);
 
+  // Сколько раз игрок сохранял сетку. Ответ, запрошенный до сохранения, уже устарел, и в кэш он не попадает.
+  const savesRef = useRef<Record<string, number>>({});
+
+  // Сетку сохранили: кладём её в кэш, чтобы при возврате на экран не показать (и не сохранить) старую
+  const setSavedBracket = useCallback((id: string, bracket: Tournament['bracket']) => {
+    savesRef.current[id] = (savesRef.current[id] || 0) + 1;
+    setTournamentDetails((prev) => prev[id] ? { ...prev, [id]: { ...prev[id], bracket, has_picks: true } } : prev);
+  }, []);
+
   const loadTournament = useCallback(async (id: string, initData: string) => {
+    const saves = savesRef.current[id] || 0;
     try {
       const response = await fetch(`/api/tournament/${id}`, {
         headers: { Authorization: initData || '' },
@@ -114,6 +125,7 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
       if (data.status) data.status = data.status.toString().trim().toUpperCase();
       const tournamentData = data as Tournament;
 
+      if ((savesRef.current[id] || 0) !== saves) return null;
       setTournamentDetails(prev => ({ ...prev, [id]: tournamentData }));
       return tournamentData;
     } catch (e) {
@@ -133,7 +145,8 @@ export const TournamentProvider = ({ children }: { children: ReactNode }) => {
         error, 
         refreshTournaments: fetchTournaments,
         getTournamentData, 
-        loadTournament 
+        loadTournament,
+        setSavedBracket
     }}>
       {children}
     </TournamentContext.Provider>

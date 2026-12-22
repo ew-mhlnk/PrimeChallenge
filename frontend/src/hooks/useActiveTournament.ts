@@ -16,7 +16,7 @@ type PickPayload = {
 const waitForTelegram = () => waitAuth();
 
 export function useActiveTournament(id: string) {
-  const { getTournamentData, loadTournament } = useTournamentContext();
+  const { getTournamentData, loadTournament, setSavedBracket } = useTournamentContext();
   const cached = getTournamentData(id);
 
   const [bracket, setBracket] = useState<BracketRoundMap>(cached?.bracket || {}); 
@@ -25,7 +25,10 @@ export function useActiveTournament(id: string) {
   const [isLoading, setIsLoading] = useState(!cached);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'loading' | 'success'>('idle');
 
-  const isProcessed = useRef(false);
+  const processed = useRef<Tournament | null>(null);
+  // Номер последней правки и номер последней сохранённой. Не равны — на экране есть несохранённый выбор.
+  const edits = useRef(0);
+  const savedEdits = useRef(0);
 
   // 1. Создаем структуру (скелет)
   const ensureStructure = useCallback((base: BracketRoundMap, rList: string[], tId: number): BracketRoundMap => {
@@ -129,9 +132,10 @@ export function useActiveTournament(id: string) {
   useEffect(() => {
     let mounted = true;
     const init = async () => {
-      if (cached && !isProcessed.current) {
-          processData(cached);
-          isProcessed.current = true;
+      if (cached) {
+          // Свежие данные с сервера показываем, только если они не сотрут несохранённый выбор
+          if (processed.current !== cached && edits.current === savedEdits.current) processData(cached);
+          processed.current = cached;
           setIsLoading(false);
           return;
       }
@@ -142,7 +146,7 @@ export function useActiveTournament(id: string) {
             const data = await loadTournament(id, initData || '');
             if (mounted && data) {
                 processData(data);
-                isProcessed.current = true;
+                processed.current = data;
             }
           } catch (e) {
             console.error(e);
@@ -159,6 +163,7 @@ export function useActiveTournament(id: string) {
     if (!player || player === 'Bye' || player === 'TBD') return;
     if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return;
 
+    edits.current += 1;
     setBracket((prev) => {
       const nb: BracketRoundMap = JSON.parse(JSON.stringify(prev));
       const m = nb[round]?.find((x) => x.id === matchId);
@@ -176,6 +181,7 @@ export function useActiveTournament(id: string) {
   const savePicks = async () => {
     if (!requireLogin()) return;
     setSaveStatus('loading');
+    const savingEdits = edits.current;
     
     // Берем свежий initData перед отправкой
     const initData = getAuthSync();
@@ -222,6 +228,8 @@ export function useActiveTournament(id: string) {
             throw new Error('Ошибка сервера');
         }
 
+        savedEdits.current = savingEdits;
+        setSavedBracket(id, bracket);
         setSaveStatus('success');
         setTimeout(() => setSaveStatus('idle'), 2000);
         
