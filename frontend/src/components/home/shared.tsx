@@ -29,6 +29,11 @@ export const TourTag = ({ tour, size = 'sm' }: { tour: 'ATP' | 'WTA' | null; siz
   );
 };
 
+// Тег Большого шлема
+export const SlamTag = ({ size = 'md' }: { size?: 'sm' | 'md' }) => (
+  <span className={`inline-flex items-center bg-gradient-to-r from-[#FDF765] to-[#DAB07F] font-semibold text-pc-on-accent ${size === 'sm' ? 'h-4 rounded-[4px] px-1 text-[10px] leading-[12px]' : 'h-6 rounded-[6px] px-2 text-[13px] leading-[18px]'}`}>ТБШ</span>
+);
+
 // Заголовок секции: «Матчи дня 2/8 ··· Все >»
 export const SectionHead = ({ title, extra, href, link, onLink, className = '' }: {
   title: string; extra?: React.ReactNode; href?: string; link?: string; onLink?: () => void; className?: string;

@@ -4,8 +4,7 @@
 
 /* Базовые стили */
 body {
-  @apply bg-gray-900 text-white font-sans;
-  background-color: #141414; /* Жестко задаем черный фон */
+  @apply bg-pc-base text-pc-text font-sans;
 }
 
 /* Скрыть скроллбар */
@@ -25,15 +24,6 @@ body {
 
 .animate-shimmer {
   animation: shimmer 2s infinite linear;
-}
-
-/* --- НОВЫЕ СТИЛИ ДЛЯ ЛИДЕРБОРДА --- */
-
-/* 1. Эффект Шума (Noise) */
-.bg-noise {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
-  opacity: 0.4;
 }
 
 /* 2. Анимация плавания (Floating) */
@@ -76,16 +66,6 @@ body {
   animation: shine-slide 3s infinite linear; /* Ускорил до 3с для динамики */
   pointer-events: none;
   z-index: 5;
-}
-.leaderboard-card {
-  /* Сначала заливка фона (padding-box), потом заливка рамки (border-box) */
-  background: 
-    linear-gradient(90deg, #1B1A1F 0%, #161616 100%) padding-box,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, rgba(153, 153, 153, 0) 100%) border-box;
-  
-  /* Делаем рамку прозрачной, чтобы было видно градиент под ней */
-  border: 1px solid transparent;
-  border-radius: 16px; /* или 12px, как вам нравится */
 }
 
 /* --- ПЛАВНАЯ ОДНОСТОРОННЯЯ ТРАВЯНАЯ ОБВОДКА ДЛЯ ТБШ (УИМБЛДОН) --- */

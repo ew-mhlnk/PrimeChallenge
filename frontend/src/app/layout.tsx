@@ -10,7 +10,6 @@ import { Suspense } from "react";
 import { YandexMetrica } from "@/components/YandexMetrica";
 import AuthGate from "@/components/AuthGate";
 import DesktopHeader from "@/components/DesktopHeader";
-import PageFrame from "@/components/PageFrame";
 import LoginSheet from "@/components/LoginSheet";
 import StartParamRouter from "@/components/StartParamRouter";
 
@@ -54,9 +53,14 @@ export default function RootLayout({
         {/* Своя копия SDK мини-аппа (Bot API 8.0, из @twa-dev/sdk): telegram.org в РФ без VPN часто не открывается */}
         <script src="/telegram-web-app.js" async />
       </head>
-      <body className={`${inter.className} bg-[#141414] text-white antialiased`}>
+      <body className={`${inter.className} bg-pc-base text-pc-text antialiased`}>
         <DataProvider>
-          <Toaster position="top-center" />
+          <Toaster position="top-center" toastOptions={{
+            className: 'font-onest',
+            style: { background: '#232A38', color: '#F2F5FA', borderRadius: 16, fontSize: 15, lineHeight: '20px', boxShadow: '0 0 0 1px rgba(190, 215, 255, 0.12)' },
+            success: { iconTheme: { primary: '#B8F227', secondary: '#0B0E14' } },
+            error: { iconTheme: { primary: '#FD2652', secondary: '#F2F5FA' } },
+          }} />
           
           {/* Метрика */}
           <Suspense fallback={null}>
@@ -65,7 +69,7 @@ export default function RootLayout({
 
           <AuthGate>
             <DesktopHeader />
-            <PageFrame>{children}</PageFrame>
+            {children}
             <Navigation />
             <LoginSheet />
             <StartParamRouter />

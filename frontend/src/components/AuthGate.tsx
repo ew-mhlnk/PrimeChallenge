@@ -31,6 +31,6 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, [isPrivate, pathname, router]);
 
-  if (!ok) return <div className="min-h-screen bg-[#141414]" />;
+  if (!ok) return <div className="min-h-screen bg-pc-base" />;
   return <>{children}</>;
 }
