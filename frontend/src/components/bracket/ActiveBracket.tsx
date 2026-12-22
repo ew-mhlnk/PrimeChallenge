@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BracketMatch, Tournament } from '@/types';
 import { useActiveTournament } from '@/hooks/useActiveTournament';
@@ -49,7 +49,7 @@ const SaveButton = ({ onClick, status, picked, total }: { onClick: () => void; s
 const clean = (name: string | undefined | null) => (!name || name === 'TBD' || name.toLowerCase() === 'bye' ? 'tbd' : name);
 
 export default function ActiveBracket({ tournament }: { tournament: Tournament }) {
-  const { bracket, isLoading, selectedRound, setSelectedRound, rounds, handlePick, savePicks, saveStatus } = useActiveTournament(tournament.id.toString());
+  const { bracket, selectedRound, setSelectedRound, rounds, handlePick, savePicks, saveStatus } = useActiveTournament(tournament);
   const { impact, notification, selection } = useHapticFeedback();
   const accent = accentOf(tournament);
 
@@ -57,13 +57,6 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
     if (saveStatus === 'success') notification('success');
   }, [saveStatus, notification]);
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-pc-base font-onest">
-        <span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" aria-label="Загрузка" />
-      </div>
-    );
-  }
   if (!selectedRound) return null;
 
   // Сколько матчей раунда уже с выбранным победителем. Champion следует из финала и не считается.

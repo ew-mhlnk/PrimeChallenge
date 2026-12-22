@@ -1,143 +1,78 @@
 'use client';
 
-import { getAuthSync, waitAuth } from '@/lib/auth';
-import { requireLogin } from '@/lib/loginPrompt';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useSWRConfig } from 'swr';
 import toast from 'react-hot-toast';
+import { api, ApiError } from '@/lib/api';
+import { requireLogin } from '@/lib/loginPrompt';
+import { apiKey, useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { DailyMatch } from '@/types';
 
-// В Telegram ждём initData, на сайте гость сразу идёт без заголовка
-const waitForTelegram = () => waitAuth();
+const REFRESH_MS = 30_000;  // ловим LIVE-статусы; пока вкладка скрыта, опрос стоит
+const SAVE_DELAY_MS = 500;  // ждём, не передумает ли игрок
+const NONE: DailyMatch[] = [];
+
+// Вход протух: перезагрузка берёт новый. Не чаще раза в минуту, иначе с мёртвым токеном страница мигает без конца
+const RELOAD_KEY = 'pc_auth_reload';
+function reloadOnce() {
+  if (Date.now() - Number(sessionStorage.getItem(RELOAD_KEY) || 0) < 60_000) return;
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  window.location.reload();
+}
+
+const isAuthError = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
+
+const urlFor = (d: Date) =>
+  `/api/daily/matches?target_date=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function useDailyChallenge() {
-  const [matches, setMatches] = useState<DailyMatch[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const { impact, notification } = useHapticFeedback();
-  const [dayStatus, setDayStatus] = useState<'PLANNED' | 'ACTIVE' | 'COMPLETED'>('PLANNED');
+  const { mutate } = useSWRConfig();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const url = urlFor(selectedDate);
 
-  const isFirstLoad = useRef(true);
-  const debounceRefs = useRef<Record<string, NodeJS.Timeout>>({});
+  const { data, error } = useApi<DailyMatch[]>(url, {
+    refreshInterval: REFRESH_MS,
+    onError: (e) => { if (isAuthError(e)) reloadOnce(); },
+  });
 
-  const fetchMatches = useCallback(async () => {
-      if (isFirstLoad.current) {
-          setIsLoading(true);
-      }
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
+  const makePick = useCallback((matchId: string, winner: 1 | 2) => {
+    if (!requireLogin('Чтобы угадывать победителей матчей дня, нужен аккаунт.')) return;
+    impact('medium');
+
+    const key = apiKey(url);  // день, в котором выбирали: пока сохраняем, игрок может открыть другой
+    const show = () => mutate<DailyMatch[]>(key,
+      (list) => list?.map((m) => (m.id === matchId ? { ...m, my_pick: winner } : m)), { revalidate: false });
+    show();  // сразу красим кнопку, не дожидаясь сервера
+
+    clearTimeout(timers.current[matchId]);
+    const timer = setTimeout(async () => {
+      const latest = () => timers.current[matchId] === timer;
       try {
-          const initData = await waitForTelegram();
-          
-          const year = selectedDate.getFullYear();
-          const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
-          const day = String(selectedDate.getDate()).padStart(2, '0');
-          const dateStr = `${year}-${month}-${day}`;
-
-          // === АНТИ-КЭШ ХАК ===
-          // Добавляем timestamp, чтобы браузер не отдавал старую версию
-          const uniqueUrl = `/api/daily/matches?target_date=${dateStr}&_t=${Date.now()}`;
-
-          const res = await fetch(uniqueUrl, {
-              headers: { Authorization: initData || '' },
-              cache: 'no-store', // Жесткий запрет кэша
-              next: { revalidate: 0 } // Для Next.js
-          });
-          
-          if (!res.ok) {
-              if (res.status === 401 || res.status === 403) {
-                  window.location.reload();
-                  return;
-              }
-              throw new Error('Failed to fetch');
-          }
-          
-          const data: DailyMatch[] = await res.json();
-          setMatches(data);
-
-          const hasLive = data.some(m => m.status === 'LIVE');
-          const allFinished = data.length > 0 && data.every(m => m.status === 'COMPLETED');
-          
-          if (hasLive) setDayStatus('ACTIVE');
-          else if (allFinished) setDayStatus('COMPLETED');
-          else setDayStatus('PLANNED');
-
+        await api('/api/daily/pick', { method: 'POST', body: JSON.stringify({ match_id: matchId, winner }) });
+        // Пока сохраняли, опрос мог вернуть список без этого выбора
+        if (latest()) show();
       } catch (e) {
-          console.error(e);
-      } finally {
-          setIsLoading(false);
-          isFirstLoad.current = false;
+        console.error(e);
+        notification('error');
+        const text = (e as Error).message;
+        if (isAuthError(e)) {
+          toast.error('Сессия истекла. Обновите страницу!');
+          setTimeout(reloadOnce, 1500);
+        } else if (text === 'Match started' || text === 'Time expired') {
+          toast.error('Матч уже начался! Ставки закрыты.');
+        } else {
+          toast.error('Ошибка сети. Прогноз не сохранен.');
+        }
+        // Выбор не сохранился: возвращаем на экран то, что лежит на сервере
+        if (latest()) mutate(key);
       }
-  }, [selectedDate]);
+    }, SAVE_DELAY_MS);
+    timers.current[matchId] = timer;
+  }, [url, mutate, impact, notification]);
 
-  useEffect(() => {
-      isFirstLoad.current = true;
-      fetchMatches();
-      
-      // Обновляем данные каждые 30 секунд, чтобы ловить LIVE статусы
-      const intervalId = setInterval(() => {
-          fetchMatches();
-      }, 30000);
-      
-      return () => clearInterval(intervalId);
-  }, [fetchMatches]);
-
-  const makePick = useCallback(async (matchId: string, winner: 1 | 2) => {
-      if (!requireLogin('Чтобы угадывать победителей матчей дня, нужен аккаунт.')) return;
-      impact('medium');
-      
-      // 1. Оптимистичное обновление (Сразу красим кнопку)
-      setMatches(prev => prev.map(m => 
-          m.id === matchId ? { ...m, my_pick: winner } : m
-      ));
-
-      if (debounceRefs.current[matchId]) {
-          clearTimeout(debounceRefs.current[matchId]);
-      }
-
-      debounceRefs.current[matchId] = setTimeout(async () => {
-          try {
-              const initData = getAuthSync();
-              if (!initData) throw new Error('AUTH_EXPIRED');
-
-              const res = await fetch('/api/daily/pick', {
-                  method: 'POST',
-                  headers: { 
-                      'Content-Type': 'application/json',
-                      Authorization: initData 
-                  },
-                  body: JSON.stringify({ match_id: matchId, winner })
-              });
-              
-              if (!res.ok) {
-                  const err = await res.json();
-                  if (res.status === 401 || res.status === 403) {
-                      throw new Error('AUTH_EXPIRED');
-                  }
-                  // Если матч начался или другая ошибка
-                  throw new Error(err.detail || 'Save failed');
-              }
-          } catch (e: any) {
-              console.error(e);
-              notification('error');
-              
-              // === ОТКАТ ИНТЕРФЕЙСА ===
-              // Если ошибка, мы должны показать юзеру, что НЕ СОХРАНИЛОСЬ
-              if (e.message === 'AUTH_EXPIRED') {
-                  toast.error('Сессия истекла. Обновите страницу!');
-                  setTimeout(() => window.location.reload(), 1500);
-              } else if (e.message === 'Match started' || e.message === 'Time expired') {
-                  toast.error('Матч уже начался! Ставки закрыты.');
-              } else {
-                  toast.error('Ошибка сети. Прогноз не сохранен.');
-              }
-              
-              // Срочно перезагружаем реальные данные с сервера, чтобы убрать "фейковое" выделение
-              fetchMatches(); 
-          } finally {
-              delete debounceRefs.current[matchId];
-          }
-      }, 500);
-  }, [fetchMatches, impact, notification]);
-
-  return { matches, dayStatus, isLoading, makePick, refresh: fetchMatches, selectedDate, setSelectedDate };
+  return { matches: data ?? NONE, isLoading: !data && !error, makePick, selectedDate, setSelectedDate };
 }

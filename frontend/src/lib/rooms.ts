@@ -1,4 +1,4 @@
-import { getAuthSync, waitAuth } from '@/lib/auth';
+import { api } from '@/lib/api';
 
 // Комнаты друзей: запросы к /api/rooms и ссылка-приглашение.
 
@@ -13,17 +13,7 @@ export type RoomRow = {
   rank: number; is_owner: boolean; is_me: boolean;
 };
 
-export async function roomsApi<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const auth = (await waitAuth()) || getAuthSync();
-  const r = await fetch(`/api/rooms${path}`, {
-    ...init,
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}), ...(init.headers || {}) },
-  });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((data as { detail?: string }).detail || 'Что-то пошло не так');
-  return data as T;
-}
+export const roomsApi = <T,>(path: string, init?: RequestInit) => api<T>(`/api/rooms${path}`, init);
 
 export function inviteUrl(code: string) {
   return `${window.location.origin}/rooms/${code}`;

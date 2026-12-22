@@ -8,9 +8,6 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        // Подключаем наши переменные из layout.tsx
-        cyber: ['var(--font-cyber)', 'sans-serif'],
-        visby: ['var(--font-visby)', 'sans-serif'],
         onest: ['"Onest Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       // Цвета shadcn/ui. Переменные заданы только внутри .admin (см. globals.css),

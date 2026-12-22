@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MotionConfig } from 'framer-motion';
-import { useProfileContext } from '@/context/ProfileContext';
+import { useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
+import { ProfileStats } from '@/types';
 import { getSiteUser, inTelegram, logout, SiteUser } from '@/lib/auth';
 import { Achievements, HistoryRow, TrophyShelf, useCabinet } from '@/components/profile/Cabinet';
 import { Dashboard, plural } from '@/components/profile/Dashboard';
@@ -80,7 +81,7 @@ const Skeleton = () => (
 
 export default function ProfilePage() {
   const { impact } = useHapticFeedback();
-  const { stats, isLoading, error } = useProfileContext();
+  const { data: stats } = useApi<ProfileStats>('/api/users/profile/stats');
   const { cabinet, failed } = useCabinet();
   // Вход на сайте (Telegram-виджет или Яндекс ID): можно выйти и зайти в другой аккаунт.
   // В мини-аппе аккаунт = аккаунт Telegram, выходить там некуда.
@@ -95,7 +96,6 @@ export default function ProfilePage() {
   const name = stats?.name || cabinet?.user.name || '';
   const rank = stats?.cumulative.find((s) => s.category === 'Overall')?.rank;
   const since = cabinet?.user.since;
-  const broken = failed || !!error || (!isLoading && !stats);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -122,7 +122,7 @@ export default function ProfilePage() {
               <Achievements items={cabinet.achievements} />
               {cabinet.history.length > 0 && <History rows={cabinet.history} />}
             </>
-          ) : broken ? (
+          ) : failed ? (
             <EmptyState className="min-h-[220px]" text="Не удалось загрузить профиль"
               action={{ label: 'Повторить', onClick: () => window.location.reload() }} />
           ) : <Skeleton />}

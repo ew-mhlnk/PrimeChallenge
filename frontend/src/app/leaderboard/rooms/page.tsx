@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import useTournaments from '@/hooks/useTournaments';
-import { roomsApi } from '@/lib/rooms';
+import { useApi } from '@/hooks/useApi';
 import { LockIcon } from '@/components/rooms/Sheet';
+import { BackIcon } from '@/components/BackIcon';
 
 // Рейтинг комнат: чья компания сильнее. Очки комнаты = сумма очков её участников за турнир или сезон.
 
@@ -35,24 +36,31 @@ function RoomAvatar({ r, size }: { r: RatingRow; size: 'sm' | 'md' | 'lg' }) {
   );
 }
 
-const BackIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5" /></svg>
-);
-
 const sub = (r: RatingRow) => `${r.played} из ${r.members_count} играли · в среднем ${r.avg}`;
+
+function Podium({ r, place, onOpen }: { r?: RatingRow; place: 1 | 2 | 3; onOpen: () => void }) {
+  if (!r) return null;
+  const pos = place === 1 ? 'bottom-[160px] left-1/2 -translate-x-1/2 w-[110px] z-30'
+    : place === 2 ? 'bottom-[125px] left-[10%] w-[90px] z-20' : 'bottom-[105px] right-[10%] w-[90px] z-20';
+  return (
+    <Link href={`/rooms/${r.code}`} onClick={onOpen} className={`absolute flex flex-col items-center ${pos}`}>
+      {place === 1 && <div className="mb-1 text-lg text-[#FFD700] drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]">👑</div>}
+      <RoomAvatar r={r} size={place === 1 ? 'lg' : 'md'} />
+      <span className={`mt-1.5 w-full truncate text-center drop-shadow-md ${place === 1 ? 'text-[13px] font-bold text-white' : `text-[11px] font-semibold ${place === 2 ? 'text-gray-300' : 'text-[#B87C59]'}`}`}>{r.name}</span>
+      <span className={`mt-0.5 rounded bg-black/40 px-1.5 text-[10px] font-bold ${place === 1 ? 'text-[#FFD700]' : 'text-gray-400'}`}>{r.score} pts</span>
+    </Link>
+  );
+}
+
+const EMPTY: Rating = { season: null, tournament_id: null, rows: [], total: 0 };
 
 export default function RoomsRatingPage() {
   const router = useRouter();
   const { impact } = useHapticFeedback();
   const { tournaments } = useTournaments();
   const [scope, setScope] = useState<number | 'season'>('season');
-  const [data, setData] = useState<Rating | null>(null);
-
-  useEffect(() => {
-    setData(null);
-    roomsApi<Rating>(`/rating${scope === 'season' ? '' : `?tournament_id=${scope}`}`)
-      .then(setData).catch(() => setData({ season: null, tournament_id: null, rows: [], total: 0 }));
-  }, [scope]);
+  const { data: rating, error } = useApi<Rating>(`/api/rooms/rating${scope === 'season' ? '' : `?tournament_id=${scope}`}`);
+  const data = rating ?? (error ? EMPTY : null);
 
   const tabs = useMemo(() => (tournaments || [])
     .filter((t) => ['ACTIVE', 'CLOSED', 'COMPLETED'].includes(String(t.status).toUpperCase()))
@@ -62,20 +70,6 @@ export default function RoomsRatingPage() {
   const rows = data?.rows || [];
   const [top1, top2, top3] = rows;
   const mine = rows.filter((r) => r.is_mine).sort((a, b) => a.rank - b.rank)[0];
-
-  const Podium = ({ r, place }: { r?: RatingRow; place: 1 | 2 | 3 }) => {
-    if (!r) return null;
-    const pos = place === 1 ? 'bottom-[160px] left-1/2 -translate-x-1/2 w-[110px] z-30'
-      : place === 2 ? 'bottom-[125px] left-[10%] w-[90px] z-20' : 'bottom-[105px] right-[10%] w-[90px] z-20';
-    return (
-      <Link href={`/rooms/${r.code}`} onClick={() => impact('light')} className={`absolute flex flex-col items-center ${pos}`}>
-        {place === 1 && <div className="mb-1 text-lg text-[#FFD700] drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]">👑</div>}
-        <RoomAvatar r={r} size={place === 1 ? 'lg' : 'md'} />
-        <span className={`mt-1.5 w-full truncate text-center drop-shadow-md ${place === 1 ? 'text-[13px] font-bold text-white' : `text-[11px] font-semibold ${place === 2 ? 'text-gray-300' : 'text-[#B87C59]'}`}`}>{r.name}</span>
-        <span className={`mt-0.5 rounded bg-black/40 px-1.5 text-[10px] font-bold ${place === 1 ? 'text-[#FFD700]' : 'text-gray-400'}`}>{r.score} pts</span>
-      </Link>
-    );
-  };
 
   return (
     <div className="min-h-screen bg-[#141414] pb-32 text-white lg:pb-16">
@@ -117,13 +111,13 @@ export default function RoomsRatingPage() {
             <div className="relative mb-0 mt-2 h-[280px] w-full">
               <div className="absolute bottom-0 left-0 right-0 z-10 flex h-[150px] items-end justify-center">
                 <div className="relative h-full w-full max-w-[380px]">
-                  <Image src="/images/stand.png" alt="" fill className="object-contain object-bottom" priority quality={100} unoptimized />
+                  <Image src="/images/stand.webp" alt="" fill className="object-contain object-bottom" priority quality={100} unoptimized />
                 </div>
               </div>
               <div className="absolute inset-0 mx-auto max-w-[380px]">
-                <Podium r={top2} place={2} />
-                <Podium r={top1} place={1} />
-                <Podium r={top3} place={3} />
+                <Podium r={top2} place={2} onOpen={() => impact('light')} />
+                <Podium r={top1} place={1} onOpen={() => impact('light')} />
+                <Podium r={top3} place={3} onOpen={() => impact('light')} />
               </div>
             </div>
 

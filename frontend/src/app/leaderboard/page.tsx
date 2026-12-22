@@ -4,10 +4,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import Image from 'next/image';
-
-const BackIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5"/></svg>
-);
+import { BackIcon } from '@/components/BackIcon';
 
 export default function LeaderboardHub() {
   const router = useRouter();
@@ -76,7 +73,7 @@ export default function LeaderboardHub() {
                 <div className="absolute right-[25px] bottom-0 w-[40%] h-[90%] z-20 flex items-end justify-center pointer-events-none pb-3">
                     <div className="relative w-full h-full"> 
                         <Image 
-                            src="/images/кубок.png" 
+                            src="/images/cup.webp" 
                             alt="Trophy" 
                             fill
                             className="object-contain object-bottom"
@@ -88,7 +85,6 @@ export default function LeaderboardHub() {
                 </div>
             </div>
           </motion.div>
-
 
           {/* ========================================== */}
           {/* КАРТОЧКА 2: ДЕЙЛИ ЧЕЛЛЕНДЖ (РАКЕТКА) */}
@@ -128,7 +124,7 @@ export default function LeaderboardHub() {
                 <div className="absolute right-[25px] bottom-0 w-[45%] h-[105%] z-20 flex items-end justify-center pointer-events-none pb-0">
                     <div className="relative w-full h-full translate-y-3"> 
                         <Image 
-                            src="/images/ракетка.png" 
+                            src="/images/racket.webp" 
                             alt="Racket" 
                             fill
                             className="object-contain object-bottom"

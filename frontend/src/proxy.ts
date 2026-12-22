@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 
 const API_URL = process.env.API_URL || 'https://primechallenge.onrender.com';
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Перехватываем все запросы на /api/
@@ -15,8 +15,6 @@ export function middleware(request: NextRequest) {
     // Адрес бэкенда берется из API_URL (задается при сборке, см. frontend/Dockerfile).
     // search - это параметры запроса (?id=1&sort=date)
     const targetUrl = new URL(targetPath + search, API_URL);
-
-    console.log(`[Middleware] Proxying: ${pathname} -> ${targetUrl.toString()}`);
 
     // Делаем Rewrite (подмена адреса "под капотом")
     return NextResponse.rewrite(targetUrl);

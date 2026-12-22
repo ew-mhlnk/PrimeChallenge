@@ -1,71 +1,16 @@
 'use client';
 
-import { inTelegram, getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
-import { use, useEffect, useState } from 'react';
+import { currentUserId as currentUserIdOf } from '@/lib/auth';
+import { use } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import useSWR from 'swr';
+import { useApi } from '@/hooks/useApi';
 import Link from 'next/link'; // <--- Импорт Link
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { LeaderboardEntry, Tournament } from '@/types';
-
-// --- ХЕЛПЕРЫ ---
-const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const fetcher = async (url: string) => {
-    let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
-    
-    const res = await fetch(url, {
-        headers: { Authorization: initData || '' }
-    });
-    if (!res.ok) throw new Error('Failed to load');
-    return res.json();
-};
-
-const getPremiumGradient = (id: number) => {
-    const gradients = [
-        'bg-gradient-to-br from-[#141E30] to-[#243B55]', 
-        'bg-gradient-to-br from-[#232526] to-[#414345]', 
-        'bg-gradient-to-br from-[#1e130c] to-[#9a8478]', 
-        'bg-gradient-to-br from-[#000000] to-[#434343]', 
-        'bg-gradient-to-br from-[#16222A] to-[#3A6073]', 
-        'bg-gradient-to-br from-[#191654] to-[#43C6AC]', 
-    ];
-    return gradients[id % gradients.length];
-};
-
-const BackIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5" /></svg>
-);
-
-const Avatar = ({ user, size = 'md', rank = 0 }: { user?: LeaderboardEntry, size?: 'sm'|'md'|'lg', rank?: number }) => {
-    if (!user) return <div className="w-10 h-10 rounded-full bg-white/5" />;
-    
-    let sizeClass = 'w-10 h-10 text-xs'; 
-    if (size === 'md') sizeClass = 'w-12 h-12 text-sm';
-    if (size === 'lg') sizeClass = 'w-16 h-16 text-lg';
-
-    let ringColor = 'ring-white/10'; 
-    if (rank === 1) ringColor = 'ring-[#FFD700] shadow-[0_0_15px_rgba(255,215,0,0.3)]'; 
-    if (rank === 2) ringColor = 'ring-[#C0C0C0] shadow-[0_0_10px_rgba(192,192,192,0.2)]'; 
-    if (rank === 3) ringColor = 'ring-[#CD7F32] shadow-[0_0_10px_rgba(205,127,50,0.2)]'; 
-
-    return (
-        <div className={`
-            ${sizeClass} rounded-full flex items-center justify-center 
-            font-bold text-white/90 ring-1 ${ringColor} 
-            ${getPremiumGradient(user.user_id)}
-            relative z-10
-        `}>
-            {getInitials(user.username)}
-        </div>
-    );
-};
+import useTournaments from '@/hooks/useTournaments';
+import { LeaderboardEntry } from '@/types';
+import { BackIcon } from '@/components/BackIcon';
+import { Avatar } from '@/components/leaderboard/Avatar';
 
 export default function TournamentLeaderboardPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -73,26 +18,13 @@ export default function TournamentLeaderboardPage({ params }: { params: Promise<
   const router = useRouter();
   const { impact } = useHapticFeedback();
   
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-
-  useEffect(() => {
-      setCurrentUserId(currentUserIdOf());
-  }, []);
-
-  const { data: leaderboardData, isLoading: lbLoading } = useSWR<LeaderboardEntry[]>(
-      `/api/leaderboard/tournament/${id}`, 
-      fetcher,
-      { dedupingInterval: 60000, revalidateOnFocus: false } 
-  );
-
-  const { data: tournamentInfo, isLoading: infoLoading } = useSWR<Tournament>(
-      `/api/tournament/${id}`,
-      fetcher,
-      { dedupingInterval: 300000, revalidateOnFocus: false } 
-  );
+  const currentUserId = currentUserIdOf();
+  const { data: leaderboardData, isLoading } = useApi<LeaderboardEntry[]>(`/api/leaderboard/tournament/${id}`, { dedupingInterval: 60000 });
+  // Название и статус берём из общего списка: сама сетка (сотни КБ) здесь не нужна
+  const { tournaments } = useTournaments();
+  const tournamentInfo = tournaments.find((t) => String(t.id) === id);
 
   const leaderboard = leaderboardData || [];
-  const isLoading = lbLoading || infoLoading;
 
   const top1 = leaderboard[0];
   const top2 = leaderboard[1];
@@ -136,7 +68,7 @@ export default function TournamentLeaderboardPage({ params }: { params: Promise<
                 <div className="relative w-full h-[280px] mt-2 mb-0">
                     <div className="absolute bottom-0 left-0 right-0 h-[150px] z-10 flex justify-center items-end">
                         <div className="relative w-full max-w-[380px] h-full">
-                            <Image src="/images/stand.png" alt="Podium" fill className="object-contain object-bottom" priority quality={100} unoptimized />
+                            <Image src="/images/stand.webp" alt="Podium" fill className="object-contain object-bottom" priority quality={100} unoptimized />
                         </div>
                     </div>
                     {/* 2 МЕСТО */}
