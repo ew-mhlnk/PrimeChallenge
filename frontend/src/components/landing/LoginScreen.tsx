@@ -157,9 +157,8 @@ function YandexButton({ clientId, t }: { clientId: string; t: Texts }) {
 function Hero({ t }: { t: Texts }) {
   return (
     <div className="min-w-0">
-      <p className="login-rise text-[17px] font-bold leading-[22px] tracking-[-0.01em] text-pc-text" style={{ ['--d' as string]: '0ms' }}>
-        Prime <span className="text-pc-lime">Bracket</span>
-      </p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.svg" alt="Tennis Challenge" width={141} height={48} className="login-rise block h-12 w-auto" style={{ ['--d' as string]: '0ms' }} />
       <h1 className="login-rise mt-6 text-balance text-[34px] font-bold leading-[40px] tracking-[-0.02em] text-pc-text md:text-[44px] md:leading-[48px] lg:mt-8 lg:text-[56px] lg:leading-[60px]"
         style={{ ['--d' as string]: '40ms' }}>
         {t.h1a} {t.h1b}

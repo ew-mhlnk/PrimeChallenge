@@ -1,6 +1,6 @@
 // Всё для поисковиков в одном месте: адрес сайта, ключевые слова, вопросы-ответы (RU и EN).
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://tennischallenge.online').replace(/\/$/, '');
-export const SITE_NAME = 'Теннисный челлендж · Prime Bracket';
+export const SITE_NAME = 'Теннисный челлендж · Tennis Challenge';
 
 export const KEYWORDS_RU = [
   'теннисный челлендж', 'прогнозы на теннис', 'прогнозы на теннис бесплатно', 'конкурс прогнозов теннис',
@@ -63,7 +63,7 @@ export function appJsonLd(lang: 'ru' | 'en') {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'WebSite', '@id': `${SITE_URL}/#site`, url: SITE_URL, name: SITE_NAME,
-        alternateName: ['Tennis Challenge', 'Prime Bracket', 'Теннисный челлендж'], inLanguage: ['ru', 'en'] },
+        alternateName: ['Tennis Challenge', 'Теннисный челлендж'], inLanguage: ['ru', 'en'] },
       { '@type': 'WebApplication', name: lang === 'ru' ? 'Теннисный челлендж' : 'Tennis Challenge',
         url: lang === 'ru' ? `${SITE_URL}/login` : `${SITE_URL}/en`,
         applicationCategory: 'GameApplication', genre: 'Sports prediction', operatingSystem: 'Web, Telegram',
