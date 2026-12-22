@@ -1,12 +1,13 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api, Tournament } from '@/components/admin/api';
 import { Field, formatDateTime, fromLocalInput } from '@/components/admin/Field';
 import { useCached } from '@/components/admin/useCached';
+import { readListView, useListView } from '@/components/admin/useListView';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import DateRangeFields from '@/components/admin/DateRangeFields';
@@ -109,6 +110,8 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   );
 }
 
+type View = { query: string; sort: Sort; filters: Record<string, string[]> };
+
 type Controls = {
   sort: Sort;
   onSort: (s: Sort) => void;
@@ -161,22 +164,21 @@ function Count({ n }: { n: number | null }) {
 
 export default function TournamentsPage() {
   const items = useCached<Tournament[]>('/tournaments').data ?? null;
-  const [tab, setTabState] = useState<'v2' | 'legacy'>('v2');
   const [creating, setCreating] = useState(false);
 
   // Вкладка хранится в адресе (?tab=archive), чтобы «назад» из турнира возвращал туда же.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'archive') setTabState('legacy');
-  }, []);
-  const setTab = (v: 'v2' | 'legacy') => {
-    setTabState(v);
+  // Next сам подхватывает replaceState и обновляет useSearchParams.
+  const tab = useSearchParams().get('tab') === 'archive' ? 'legacy' : 'v2';
+  const setTab = (v: 'v2' | 'legacy') =>
     window.history.replaceState(null, '', v === 'legacy' ? '/admin/tournaments?tab=archive' : '/admin/tournaments');
-  };
 
   const season = useMemo(() => (items || []).filter((t) => t.bracket_mode === 'v2'), [items]);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>({ key: 'date', dir: 'asc' });
-  const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const [initial] = useState(() => readListView<View>());
+  const [query, setQuery] = useState(initial?.query ?? '');
+  const [sort, setSort] = useState<Sort>(initial?.sort ?? { key: 'date', dir: 'asc' });
+  const [filters, setFilters] = useState<Record<string, string[]>>(initial?.filters ?? {});
+  const view = useMemo<View>(() => ({ query, sort, filters }), [query, sort, filters]);
+  useListView(view, tab, items !== null);
   const colValue = (t: Tournament, k: string) =>
     k === 'tag' ? normalizeTag(t.tag) || '—' : k === 'size' ? (t.draw_size ? String(t.draw_size) : '—') : t.status || 'PLANNED';
   const options = useMemo(() => {

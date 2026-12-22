@@ -18,7 +18,7 @@ const CACHE = '/ui/legacy-gaps';
 export default function LegacyGaps() {
   const [busy, setBusy] = useState(false);
   // результат проверки живёт в кэше вкладки: после «назад» из турнира список на месте
-  const [gaps, setGaps] = useState<Gap[] | null>(null);
+  const [gaps, setGaps] = useState<Gap[] | null>(() => readCache<Gap[]>(CACHE) ?? null);
 
   const run = async (quiet = false) => {
     if (!quiet) setBusy(true);
@@ -35,11 +35,7 @@ export default function LegacyGaps() {
 
   // вернулись после правки: тихо обновляем список
   useEffect(() => {
-    const cached = readCache<Gap[]>(CACHE);
-    if (cached) {
-      setGaps(cached);
-      run(true);
-    }
+    if (gaps) run(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

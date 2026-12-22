@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -14,8 +14,7 @@ type Result = { id: number; name: string; sheet_name: string | null; ok: boolean
 // Разовая сверка архива с таблицей: перечитать сетки всех архивных турниров, включая скрытые листы.
 export default function LegacyDrawSync() {
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<Result[] | null>(null);
-  useEffect(() => setResults(readCache<Result[]>('/ui/legacy-sync') ?? null), []);
+  const [results, setResults] = useState<Result[] | null>(() => readCache<Result[]>('/ui/legacy-sync') ?? null);
 
   const run = async () => {
     setBusy(true);
