@@ -1,28 +1,15 @@
 'use client';
 
-import { inTelegram, getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
-import { useState, useEffect, Suspense } from 'react';
+import { currentUserId as currentUserIdOf } from '@/lib/auth';
+import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
-import useSWR from 'swr';
+import { useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { LeaderboardEntry } from '@/types';
 
 // --- ХЕЛПЕРЫ ---
 const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const fetcher = async (url: string) => {
-    let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
-    
-    const res = await fetch(url, { headers: { Authorization: initData || '' } });
-    if (!res.ok) throw new Error('Failed to load');
-    return res.json();
-};
 
 const getPremiumGradient = (id: number) => {
     const gradients = ['bg-gradient-to-br from-[#141E30] to-[#243B55]', 'bg-gradient-to-br from-[#232526] to-[#414345]', 'bg-gradient-to-br from-[#1e130c] to-[#9a8478]'];
@@ -54,11 +41,7 @@ function GrandSlamContent() {
 
     // По умолчанию открываем "ATP", но можно и "ALL"
     const [filter, setFilter] = useState<'ALL' | 'ATP' | 'WTA'>('ATP'); // <-- Поменял дефолт на ATP, чтобы логично открывалось с первой вкладки
-    const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-
-    useEffect(() => {
-        if (typeof window !== 'undefined') setCurrentUserId(currentUserIdOf());
-    }, []);
+    const currentUserId = currentUserIdOf();
 
     // ОПРЕДЕЛЯЕМ URL ДЛЯ ЗАГРУЗКИ
     let apiUrl = '';
@@ -66,9 +49,8 @@ function GrandSlamContent() {
     else if (filter === 'ATP') apiUrl = `/api/leaderboard/tournament/${idATP}`;
     else apiUrl = `/api/leaderboard/tournament/${idWTA}`;
 
-    const { data: leaderboard, isLoading } = useSWR<LeaderboardEntry[]>(
+    const { data: leaderboard, isLoading } = useApi<LeaderboardEntry[]>(
         (idATP && idWTA) ? apiUrl : null,
-        fetcher,
         { dedupingInterval: 60000, keepPreviousData: true }
     );
 

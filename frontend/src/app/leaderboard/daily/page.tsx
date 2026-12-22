@@ -1,11 +1,11 @@
 'use client';
 
-import { inTelegram, getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
-import { useState, useEffect } from 'react';
+import { currentUserId as currentUserIdOf } from '@/lib/auth';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import useSWR from 'swr';
+import { useApi } from '@/hooks/useApi';
 
 // --- ТИПЫ ---
 interface DailyLeaderboardEntry {
@@ -17,18 +17,6 @@ interface DailyLeaderboardEntry {
 }
 
 const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const fetcher = async (url: string) => {
-    let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
-    const res = await fetch(url, { headers: { Authorization: initData || '' } });
-    if (!res.ok) throw new Error('Failed to load');
-    return res.json();
-};
 
 const getPremiumGradient = (id: number) => {
     const gradients = [
@@ -64,35 +52,19 @@ const Avatar = ({ user, size = 'md', rank = 0 }: { user?: DailyLeaderboardEntry,
 export default function DailyLeaderboardPage() {
     const router = useRouter();
     const { impact } = useHapticFeedback();
-    const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+    const currentUserId = currentUserIdOf();
     const [searchQuery, setSearchQuery] = useState('');
     
-    // 1. Изменено состояние фильтра по умолчанию
-    // Вкладка текущего турнира Daily: название приходит с бэкенда (раньше был захардкожен US Open)
-    const [current, setCurrent] = useState<string | null>(null);
-    const [filter, setFilter] = useState<'ALL' | 'CURRENT'>('ALL');
-    useEffect(() => {
-        fetch('/api/daily/current-tournament').then((r) => r.json())
-            .then((d) => { if (d?.tournament) { setCurrent(d.tournament); setFilter('CURRENT'); } })
-            .catch(() => {});
-    }, []);
+    // Вкладка текущего турнира Daily: название приходит с бэкенда. Она открыта, пока игрок не выбрал другую.
+    const { data: currentInfo, error: currentError } = useApi<{ tournament: string | null }>('/api/daily/current-tournament');
+    const current = currentInfo?.tournament || null;
+    const [chosen, setFilter] = useState<'ALL' | 'CURRENT' | null>(null);
+    const filter = chosen ?? (current ? 'CURRENT' : 'ALL');
 
-    useEffect(() => {
-        if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
-            setCurrentUserId(currentUserIdOf());
-        }
-    },[]);
-
-    // 2. Обновлен URL запроса к бэкенду с новым фильтром
-    const apiUrl = filter === 'CURRENT' && current
-        ? `/api/daily/leaderboard?tournament_filter=${encodeURIComponent(current)}`
+    const apiUrl = !currentInfo && !currentError ? null
+        : filter === 'CURRENT' && current ? `/api/daily/leaderboard?tournament_filter=${encodeURIComponent(current)}`
         : '/api/daily/leaderboard';
-
-    const { data: leaderboardData, isLoading } = useSWR<DailyLeaderboardEntry[]>(
-        apiUrl, 
-        fetcher,
-        { revalidateOnFocus: false, dedupingInterval: 60000, keepPreviousData: true }
-    );
+    const { data: leaderboardData, error } = useApi<DailyLeaderboardEntry[]>(apiUrl, { dedupingInterval: 60000, keepPreviousData: true });
 
     const fullList = leaderboardData ||[];
     const currentUserEntry = fullList.find(u => u.user_id === currentUserId);
@@ -170,7 +142,7 @@ export default function DailyLeaderboardPage() {
                 </div>
             </header>
 
-            {isLoading && !leaderboardData ? (
+            {!leaderboardData && !error ? (
                 <div className="flex justify-center mt-20"><div className="w-8 h-8 border-2 border-[#00B2FF] border-t-transparent rounded-full animate-spin" /></div>
             ) : (
                 <main className="px-4 mt-4 animate-fade-in">

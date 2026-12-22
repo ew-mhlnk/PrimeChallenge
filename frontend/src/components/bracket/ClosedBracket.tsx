@@ -33,18 +33,11 @@ const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus
 type View = 'mine' | 'real';
 
 export default function ClosedBracket({ tournament }: { tournament: Tournament }) {
-  const { tournament: loaded, userBracket, trueBracket, hasPicks, isLoading, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament.id.toString(), tournament);
+  const { userBracket, trueBracket, hasPicks, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament);
   const { selection } = useHapticFeedback();
   const [view, setView] = useState<View>('mine');
   const accent = accentOf(tournament);
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-pc-base font-onest">
-        <span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" aria-label="Загрузка" />
-      </div>
-    );
-  }
   if (!selectedRound) return null;
 
   const changeRound = (next: string) => {
@@ -57,7 +50,7 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
 
   const showMine = hasPicks && view === 'mine';
   const displayBracket = showMine ? userBracket : trueBracket;
-  const data = loaded || tournament;
+  const data = tournament;
   const points = data.score ?? 0;
   const correct = data.correct_picks ?? 0;
   const viewingOther = !!(data as { viewing_user_name?: string }).viewing_user_name;

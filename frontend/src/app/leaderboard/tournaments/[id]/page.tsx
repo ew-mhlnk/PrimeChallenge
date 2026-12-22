@@ -1,31 +1,17 @@
 'use client';
 
-import { inTelegram, getAuthSync, currentUserId as currentUserIdOf } from '@/lib/auth';
-import { use, useEffect, useState } from 'react';
+import { currentUserId as currentUserIdOf } from '@/lib/auth';
+import { use } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import useSWR from 'swr';
+import { useApi } from '@/hooks/useApi';
 import Link from 'next/link'; // <--- Импорт Link
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { LeaderboardEntry, Tournament } from '@/types';
+import useTournaments from '@/hooks/useTournaments';
+import { LeaderboardEntry } from '@/types';
 
 // --- ХЕЛПЕРЫ ---
 const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const fetcher = async (url: string) => {
-    let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
-    
-    const res = await fetch(url, {
-        headers: { Authorization: initData || '' }
-    });
-    if (!res.ok) throw new Error('Failed to load');
-    return res.json();
-};
 
 const getPremiumGradient = (id: number) => {
     const gradients = [
@@ -73,26 +59,13 @@ export default function TournamentLeaderboardPage({ params }: { params: Promise<
   const router = useRouter();
   const { impact } = useHapticFeedback();
   
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
-
-  useEffect(() => {
-      setCurrentUserId(currentUserIdOf());
-  }, []);
-
-  const { data: leaderboardData, isLoading: lbLoading } = useSWR<LeaderboardEntry[]>(
-      `/api/leaderboard/tournament/${id}`, 
-      fetcher,
-      { dedupingInterval: 60000, revalidateOnFocus: false } 
-  );
-
-  const { data: tournamentInfo, isLoading: infoLoading } = useSWR<Tournament>(
-      `/api/tournament/${id}`,
-      fetcher,
-      { dedupingInterval: 300000, revalidateOnFocus: false } 
-  );
+  const currentUserId = currentUserIdOf();
+  const { data: leaderboardData, isLoading } = useApi<LeaderboardEntry[]>(`/api/leaderboard/tournament/${id}`, { dedupingInterval: 60000 });
+  // Название и статус берём из общего списка: сама сетка (сотни КБ) здесь не нужна
+  const { tournaments } = useTournaments();
+  const tournamentInfo = tournaments.find((t) => String(t.id) === id);
 
   const leaderboard = leaderboardData || [];
-  const isLoading = lbLoading || infoLoading;
 
   const top1 = leaderboard[0];
   const top2 = leaderboard[1];

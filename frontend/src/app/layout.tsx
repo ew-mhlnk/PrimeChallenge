@@ -5,8 +5,7 @@ import "./globals.css";
 import { SITE_URL, DESCRIPTION_RU, KEYWORDS_RU, KEYWORDS_EN } from "@/lib/seo";
 import Navigation from '@/components/Navigation';
 import { Toaster } from 'react-hot-toast';
-import { TournamentProvider } from '@/context/TournamentContext';
-import { ProfileProvider } from '@/context/ProfileContext';
+import DataProvider from '@/components/DataProvider';
 import { Suspense } from "react"; 
 import { YandexMetrica } from "@/components/YandexMetrica";
 import AuthGate from "@/components/AuthGate";
@@ -56,24 +55,22 @@ export default function RootLayout({
         <script src="/telegram-web-app.js" async />
       </head>
       <body className={`${inter.className} bg-[#141414] text-white antialiased`}>
-        <TournamentProvider>
-          <ProfileProvider>
-            <Toaster position="top-center" />
-            
-            {/* Метрика */}
-            <Suspense fallback={null}>
-               <YandexMetrica />
-            </Suspense>
+        <DataProvider>
+          <Toaster position="top-center" />
+          
+          {/* Метрика */}
+          <Suspense fallback={null}>
+             <YandexMetrica />
+          </Suspense>
 
-            <AuthGate>
-              <DesktopHeader />
-              <PageFrame>{children}</PageFrame>
-              <Navigation />
-              <LoginSheet />
-              <StartParamRouter />
-            </AuthGate>
-          </ProfileProvider>
-        </TournamentProvider>
+          <AuthGate>
+            <DesktopHeader />
+            <PageFrame>{children}</PageFrame>
+            <Navigation />
+            <LoginSheet />
+            <StartParamRouter />
+          </AuthGate>
+        </DataProvider>
       </body>
     </html>
   );

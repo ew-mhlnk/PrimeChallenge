@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import useTournaments from '@/hooks/useTournaments';
-import { roomsApi } from '@/lib/rooms';
+import { useApi } from '@/hooks/useApi';
 import { LockIcon } from '@/components/rooms/Sheet';
 
 // Рейтинг комнат: чья компания сильнее. Очки комнаты = сумма очков её участников за турнир или сезон.
@@ -41,18 +41,15 @@ const BackIcon = () => (
 
 const sub = (r: RatingRow) => `${r.played} из ${r.members_count} играли · в среднем ${r.avg}`;
 
+const EMPTY: Rating = { season: null, tournament_id: null, rows: [], total: 0 };
+
 export default function RoomsRatingPage() {
   const router = useRouter();
   const { impact } = useHapticFeedback();
   const { tournaments } = useTournaments();
   const [scope, setScope] = useState<number | 'season'>('season');
-  const [data, setData] = useState<Rating | null>(null);
-
-  useEffect(() => {
-    setData(null);
-    roomsApi<Rating>(`/rating${scope === 'season' ? '' : `?tournament_id=${scope}`}`)
-      .then(setData).catch(() => setData({ season: null, tournament_id: null, rows: [], total: 0 }));
-  }, [scope]);
+  const { data: rating, error } = useApi<Rating>(`/api/rooms/rating${scope === 'season' ? '' : `?tournament_id=${scope}`}`);
+  const data = rating ?? (error ? EMPTY : null);
 
   const tabs = useMemo(() => (tournaments || [])
     .filter((t) => ['ACTIVE', 'CLOSED', 'COMPLETED'].includes(String(t.status).toUpperCase()))

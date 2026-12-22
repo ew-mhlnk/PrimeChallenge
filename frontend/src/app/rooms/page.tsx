@@ -6,7 +6,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { isGuest, requireLogin } from '@/lib/loginPrompt';
+import { useApi } from '@/hooks/useApi';
 import { Room, roomsApi } from '@/lib/rooms';
+import { useRefreshRooms } from '@/hooks/useRefreshRooms';
 import Sheet, { GlobeIcon, LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
 
 const BackIcon = () => (
@@ -54,31 +56,32 @@ function RoomsInner() {
   const router = useRouter();
   const params = useSearchParams();
   const { impact } = useHapticFeedback();
-  const [rooms, setRooms] = useState<Room[] | null>(null);
-  const [guest, setGuest] = useState(false);
+  const { refreshLists } = useRefreshRooms();
   const [sheet, setSheet] = useState<'create' | 'join' | null>(null);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [priv, setPriv] = useState(false);
   const [err, setErr] = useState('');
-  const [pub, setPub] = useState<Room[] | null>(null);
   const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');  // то же, что q, но с задержкой, чтобы не искать на каждую букву
   const close = useCallback(() => { setSheet(null); setValue(''); setErr(''); setPriv(false); }, []);
 
-  // Каталог открытых комнат (виден и гостям), поиск с задержкой
   useEffect(() => {
-    const t = setTimeout(() => {
-      roomsApi<Room[]>(`/public${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`).then(setPub).catch(() => setPub([]));
-    }, q ? 300 : 0);
+    const t = setTimeout(() => setSearch(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
 
-  useEffect(() => {
-    const g = isGuest();
-    setGuest(g);
-    if (g) { setRooms([]); return; }
-    roomsApi<Room[]>('').then(setRooms).catch((e) => { toast.error(e.message); setRooms([]); });
-  }, []);
+  // Каталог открытых комнат виден и гостям
+  const catalog = useApi<Room[]>(`/api/rooms/public${search ? `?q=${encodeURIComponent(search)}` : ''}`, { keepPreviousData: true });
+  const pub = catalog.data ?? (catalog.error ? [] : null);
+
+  // null — ещё не знаем, гость это или нет (на сервере входа не видно)
+  const [guest, setGuest] = useState<boolean | null>(null);
+  useEffect(() => { setGuest(isGuest()); }, []);
+  const mine = useApi<Room[]>(guest === false ? '/api/rooms' : null, {
+    onError: (e) => toast.error(e.message, { id: 'rooms' }),
+  });
+  const rooms = mine.data ?? (guest || mine.error ? [] : null);
 
   // С главной: /rooms?create=1 сразу открывает создание
   useEffect(() => {
@@ -101,6 +104,7 @@ function RoomsInner() {
     try {
       if (sheet === 'create') {
         const room = await roomsApi<Room>('', { method: 'POST', body: JSON.stringify({ name: value.trim(), is_private: priv }) });
+        refreshLists();
         router.push(`/rooms/${room.code}?new=1`);
       } else {
         router.push(`/rooms/${codeFrom(value)}`);

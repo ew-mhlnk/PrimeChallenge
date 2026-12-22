@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { Room, roomsApi } from '@/lib/rooms';
+import { useApi } from '@/hooks/useApi';
+import { Room } from '@/lib/rooms';
 import { LockIcon } from '@/components/rooms/Sheet';
 import { SectionHead } from '@/components/home/shared';
 
@@ -24,12 +24,8 @@ const Plus = () => (
 
 export function HomeRooms({ guest }: { guest: boolean }) {
   const { impact } = useHapticFeedback();
-  const [rooms, setRooms] = useState<Room[] | null>(null);
-
-  useEffect(() => {
-    if (guest) { setRooms([]); return; }
-    roomsApi<Room[]>('').then(setRooms).catch(() => setRooms([]));
-  }, [guest]);
+  const { data, error } = useApi<Room[]>(guest ? null : '/api/rooms');
+  const rooms = data ?? (guest || error ? [] : null);
 
   const tap = () => impact('light');
 

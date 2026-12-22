@@ -1,10 +1,9 @@
 'use client';
-import { inTelegram, getAuthSync } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import Link from 'next/link';
-import useSWR from 'swr';
+import { useApi } from '@/hooks/useApi';
 
 interface TournamentRanked {
     id: number;
@@ -21,18 +20,6 @@ interface TournamentRanked {
     atpId?: number;
     wtaId?: number;
 }
-
-const fetcher = async (url: string) => {
-    let attempts = 0;
-    while (typeof window !== 'undefined' && !getAuthSync() && inTelegram() && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-    const initData = typeof window !== 'undefined' ? getAuthSync() : '';
-    const res = await fetch(url, { headers: { Authorization: initData || '' } });
-    if (!res.ok) throw new Error('Failed to load');
-    return res.json();
-};
 
 const getTagColor = (tag?: string, isTeam?: boolean) => {
     if (isTeam) return 'bg-[#FF453A]/20 text-[#FF453A] border-[#FF453A]/30';
@@ -100,11 +87,7 @@ export default function TournamentListLeaderboard() {
   const router = useRouter();
   const { impact } = useHapticFeedback();
   
-  const { data, isLoading } = useSWR<TournamentRanked[]>(
-      '/api/leaderboard/list', 
-      fetcher,
-      { dedupingInterval: 300000, revalidateOnFocus: false, keepPreviousData: true }
-  );
+  const { data, isLoading } = useApi<TournamentRanked[]>('/api/leaderboard/list', { dedupingInterval: 60000 });
 
   // Мужская и женская сетки одного Большого шлема в одном году показываются одной карточкой «M + W».
   // Пары находим по названию и году, без привязки к ID турниров.
