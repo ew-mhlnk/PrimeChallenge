@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { EmptyState, SURFACE } from '@/components/home/shared';
 import { surfaceOf } from '@/components/tournament/CalendarCard';
+import { plural } from '@/lib/plural';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import type { Cabinet, DailyDay, HistoryRow } from './Cabinet';
 
@@ -23,11 +24,6 @@ const CATEGORY_COLOR: Record<string, string> = { 'ТБШ': '#B8F227', '1000': '#
 
 const num = (n: number) => n.toLocaleString('ru-RU');
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v)}%`);
-export const plural = (n: number, one: string, few: string, many: string) => {
-  const a = n % 10, b = n % 100;
-  if (a === 1 && b !== 11) return one;
-  return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-};
 
 function summarize(rows: HistoryRow[]) {
   const decided = rows.reduce((s, h) => s + h.decided, 0);

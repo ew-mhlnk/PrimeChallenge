@@ -9,14 +9,11 @@ import { isGuest, requireLogin } from '@/lib/loginPrompt';
 import { useApi } from '@/hooks/useApi';
 import { Room, roomsApi } from '@/lib/rooms';
 import { useRefreshRooms } from '@/hooks/useRefreshRooms';
-import Sheet, { GlobeIcon, LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
-import { BackIcon } from '@/components/BackIcon';
-
-const PeopleIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
+import Sheet, { LockIcon, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
+import { RoomTag, requestsText } from '@/components/rooms/RoomTag';
+import Screen, { SearchInput } from '@/components/Screen';
+import { Avatar } from '@/components/leaderboard/Avatar';
+import { BTN_CHIP, CARD_LINK, EmptyState, SURFACE, SectionHead } from '@/components/home/shared';
 
 /** Код из ссылки или сам код */
 function codeFrom(input: string) {
@@ -25,26 +22,33 @@ function codeFrom(input: string) {
 }
 
 function RoomCard({ r, onClick }: { r: Room; onClick: () => void }) {
+  const mine = r.is_member || r.is_pending;
   return (
     <Link href={`/rooms/${r.code}`} onClick={onClick}
-      className="login-press flex items-center justify-between gap-4 rounded-[24px] border border-white/5 bg-[#1C1C1E] px-5 py-4">
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 truncate text-[16px] font-semibold">
-          {r.is_private && <span className="shrink-0 text-[#8E8E93]"><LockIcon /></span>}
+      className={`${SURFACE} ${CARD_LINK} flex min-h-[72px] min-w-0 items-center gap-3 rounded-[20px] px-4 py-3`}>
+      <Avatar name={r.name} square />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-[16px] font-semibold leading-[22px]">
+          {r.is_private && <span className="shrink-0 text-pc-muted opacity-70"><LockIcon /></span>}
           <span className="truncate">{r.name}</span>
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-[#8E8E93]">
-          <PeopleIcon /> {r.members_count}
-          {r.is_owner && <span className="ml-2 rounded-full bg-[#00B2FF]/10 px-2 py-0.5 text-[11px] font-semibold text-[#00B2FF]">ты создатель</span>}
-          {r.is_owner && !!r.requests?.length && <span className="rounded-full bg-[#FF9F0A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF9F0A]">заявки: {r.requests.length}</span>}
-          {r.is_pending && <span className="ml-2 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-semibold text-[#A1A1A6]">заявка отправлена</span>}
-          {!r.is_member && !r.is_pending && <span className="ml-1">· {r.owner_name}</span>}
-        </p>
-      </div>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5F6067" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
+        </span>
+        <span className="block truncate text-[13px] leading-[18px] text-pc-muted">
+          {r.members_count} в комнате{r.is_owner ? ' · твоя' : mine ? '' : ` · создал ${r.owner_name}`}
+        </span>
+      </span>
+      {r.is_owner && !!r.requests?.length && <RoomTag accent>{requestsText(r.requests.length)}</RoomTag>}
+      {r.is_pending && <RoomTag>Ждёт</RoomTag>}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-pc-muted opacity-70" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
     </Link>
   );
 }
+
+const GRID = 'grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 lg:grid-cols-3 lg:gap-3';
+const Bones = ({ n }: { n: number }) => (
+  <div className={GRID} role="status" aria-label="Загрузка комнат">
+    {Array.from({ length: n }, (_, i) => <div key={i} className="h-[72px] animate-pulse rounded-[20px] bg-pc-surface" />)}
+  </div>
+);
 
 export default function RoomsPage() {
   return <Suspense fallback={null}><RoomsInner /></Suspense>;
@@ -113,68 +117,48 @@ function RoomsInner() {
     }
   };
 
+  const others = pub?.filter((r) => !r.is_member);
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#141414] pb-32 text-white lg:pb-16">
-      <header className="sticky top-0 z-30 border-b border-white/5 bg-[#141414]/95 px-6 pb-4 pt-6 backdrop-blur-md lg:top-16">
-        <div className="relative flex min-h-[40px] items-center justify-center">
-          <button onClick={() => { impact('light'); router.back(); }} aria-label="Назад"
-            className="absolute left-0 flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-[#1C1C1E] transition-transform active:scale-90">
-            <BackIcon />
-          </button>
-          <h1 className="text-[20px] font-bold leading-none tracking-tight">Комнаты</h1>
-        </div>
-      </header>
-
-      <main className="mt-6 flex flex-col gap-5 px-4">
-        <p className="px-2 text-[14px] leading-snug text-[#8E8E93]">
-          Своя таблица с друзьями: создай комнату, кинь ссылку, и все, кто вступил, соревнуются между собой по турнирам и за сезон.
-        </p>
-
-        <div className="grid grid-cols-2 gap-3">
-          <button onClick={() => open('create')} className="login-press flex h-12 items-center justify-center rounded-[16px] bg-[#00B2FF] text-[15px] font-semibold">
-            Создать комнату
-          </button>
-          <button onClick={() => open('join')} className="login-press flex h-12 items-center justify-center rounded-[16px] border border-white/10 bg-[#1C1C1E] text-[15px] font-semibold">
-            У меня есть код
-          </button>
+    <Screen title="Комнаты">
+      <div className="flex flex-col gap-8 lg:gap-12">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
+          <p className="max-w-[560px] text-pretty text-[16px] leading-[24px] text-pc-muted">
+            Своя таблица с друзьями: создай комнату, кинь ссылку, и все, кто вступил, соревнуются по турнирам и за сезон.
+          </p>
+          <div className="grid shrink-0 grid-cols-2 gap-2 lg:gap-3">
+            <button type="button" onClick={() => open('create')} className={`${primaryBtn} !px-4`}>Создать</button>
+            <button type="button" onClick={() => open('join')}
+              className={`login-press h-12 rounded-full px-4 text-[17px] font-semibold leading-[22px] lg:px-6 ${BTN_CHIP}`}>Есть код</button>
+          </div>
         </div>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="px-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]">Мои комнаты</h2>
-          {rooms === null ? (
-            [0, 1].map((i) => <div key={i} className="h-[76px] animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E]" />)
-          ) : rooms.length === 0 ? (
-            <div className="rounded-[24px] border border-white/5 bg-[#1C1C1E]/50 px-6 py-10 text-center text-[14px] text-[#8E8E93]">
-              {guest ? 'Войди, чтобы создавать комнаты и вступать в них.' : 'Пока ни одной. Создай свою или вступи по ссылке друга.'}
-            </div>
+        <section>
+          <SectionHead title="Мои комнаты" />
+          {rooms === null ? <Bones n={2} /> : rooms.length === 0 ? (
+            <EmptyState className="min-h-[120px]" text={guest ? 'Войди, чтобы создавать комнаты и вступать в них' : 'Пока ни одной. Создай свою или вступи по ссылке друга'} />
           ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {rooms.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}
-            </div>
+            <div className={GRID}>{rooms.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}</div>
           )}
         </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="flex items-center gap-1.5 px-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-[#8E8E93]"><GlobeIcon /> Открытые комнаты</h2>
-          <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} placeholder="Найти по названию" className={inputCls} />
-          {pub === null ? (
-            <div className="h-[76px] animate-pulse rounded-[24px] border border-white/5 bg-[#1C1C1E]" />
-          ) : pub.filter((r) => !r.is_member).length === 0 ? (
-            <p className="px-2 py-4 text-center text-[13px] text-[#5F6067]">{q ? 'Ничего не нашлось' : 'Открытых комнат пока нет. Создай первую!'}</p>
+        <section>
+          <SectionHead title="Открытые комнаты" />
+          <div className="mb-3 lg:max-w-[416px]"><SearchInput value={q} onChange={setQ} maxLength={60} placeholder="Найти по названию" /></div>
+          {!others ? <Bones n={3} /> : others.length === 0 ? (
+            <EmptyState className="min-h-[120px]" text={q ? 'Ничего не нашлось' : 'Открытых комнат пока нет. Создай первую!'} />
           ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {pub.filter((r) => !r.is_member).map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}
-            </div>
+            <div className={GRID}>{others.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}</div>
           )}
         </section>
-      </main>
+      </div>
 
       <Sheet open={sheet !== null} onClose={close} title={sheet === 'create' ? 'Новая комната' : 'Вступить по коду'}>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid gap-2.5">
           <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setErr(''); }} maxLength={sheet === 'create' ? 60 : 200}
             placeholder={sheet === 'create' ? 'Например, «Теннис по пятницам»' : 'Код или ссылка-приглашение'}
-            className={`${inputCls} ${err ? 'border-[#FF453A]/70' : ''}`} aria-invalid={!!err} />
-          {err && <p className="px-1 text-[13px] text-[#FF453A]">{err}</p>}
+            className={`${inputCls} ${err ? '!shadow-[0_0_0_2px_#FD2652]' : ''}`} aria-invalid={!!err} />
+          {err && <p className="px-1 text-[13px] leading-[18px] text-pc-live">{err}</p>}
           {sheet === 'create' && <div className="mt-1"><PrivacyPicker value={priv} onChange={setPriv} /></div>}
           <button type="submit" disabled={busy || !value.trim()} className={`${primaryBtn} mt-2`}>
             {sheet === 'create' ? 'Создать' : 'Открыть комнату'}
@@ -182,6 +166,6 @@ function RoomsInner() {
           <button type="button" onClick={close} className={ghostBtn}>Отмена</button>
         </form>
       </Sheet>
-    </div>
+    </Screen>
   );
 }

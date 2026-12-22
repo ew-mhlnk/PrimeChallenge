@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { CARD_LINK, EmptyState, PRESS, SURFACE, SectionHead, TourTag, tourOf } from './shared';
+import { CARD_LINK, EmptyState, PRESS, SURFACE, SectionHead, SlamTag, TourTag, tourOf } from './shared';
 
 // «Турниры недели»: плашка ПраймСпорт выглядывает из-под первой карточки (макет: баннер 72, карточка 140).
 
@@ -31,7 +31,7 @@ const Card = ({ t }: { t: Tournament }) => {
         )}
         <div className="relative flex items-center gap-2">
           <TourTag tour={tourOf(t)} size="md" />
-          {isSlam(t) && <span className="inline-flex h-6 items-center rounded-[6px] bg-gradient-to-r from-[#FDF765] to-[#DAB07F] px-2 text-[13px] font-semibold leading-[18px] text-pc-on-accent">ТБШ</span>}
+          {isSlam(t) && <SlamTag />}
         </div>
         <div className="relative">
           <h3 className="max-w-[70%] truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text">{t.name}</h3>

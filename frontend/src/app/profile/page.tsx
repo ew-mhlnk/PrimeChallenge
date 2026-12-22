@@ -8,7 +8,8 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { ProfileStats } from '@/types';
 import { getSiteUser, inTelegram, logout, SiteUser } from '@/lib/auth';
 import { Achievements, HistoryRow, TrophyShelf, useCabinet } from '@/components/profile/Cabinet';
-import { Dashboard, plural } from '@/components/profile/Dashboard';
+import { Dashboard } from '@/components/profile/Dashboard';
+import { plural } from '@/lib/plural';
 import { BTN_CHIP, CARD_LINK, EmptyState, SectionHead, SURFACE } from '@/components/home/shared';
 
 // Профиль: имя и главные цифры, дашборд статистики, трофеи, достижения, история турниров.

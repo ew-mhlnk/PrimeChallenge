@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+import { BTN_CHIP, BTN_LIME, TEXT_LINK } from '@/components/home/shared';
+import { INPUT } from '@/components/Screen';
 
 // Окно поверх страницы. На телефоне — карточка сверху, чтобы клавиатура не закрывала поле ввода
 // (внизу экрана её перекрывают клавиатура и меню мини-аппа). На компьютере — по центру.
@@ -18,12 +20,12 @@ export default function Sheet({ open, onClose, title, children }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-3 pb-6 pt-[calc(env(safe-area-inset-top)+56px)] lg:items-center lg:px-0 lg:pt-0" role="dialog" aria-modal="true">
-      <button type="button" aria-label="Закрыть" onClick={onClose} className="sheet-backdrop fixed inset-0 bg-black/60 backdrop-blur-[2px]" />
-      <div className="sheet-panel relative w-full max-w-[440px] rounded-[28px] border border-white/[0.08] bg-[#1C1C1E] p-5 text-white shadow-[0_24px_60px_-12px_rgba(0,0,0,0.6)] lg:p-6">
+      <button type="button" aria-label="Закрыть" onClick={onClose} className="sheet-backdrop fixed inset-0 bg-pc-base/80" />
+      <div className="sheet-panel relative w-full max-w-[440px] rounded-[28px] bg-pc-surface p-5 font-onest text-pc-text shadow-[0_0_0_1px_rgba(190,215,255,0.12)] lg:p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h2>
+          <h2 className="text-[20px] font-bold leading-[26px] tracking-[-0.01em]">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Закрыть"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#8E8E93] transition-transform duration-150 active:scale-[0.94]">
+            className={`relative flex size-8 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1.5 ${BTN_CHIP}`}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
@@ -40,15 +42,15 @@ export function PrivacyPicker({ value, onChange }: { value: boolean; onChange: (
     { v: true, title: 'Закрытая', text: 'Только по заявке, ты одобряешь каждого. Таблицу видят участники' },
   ];
   return (
-    <div className="grid grid-cols-2 gap-2" role="radiogroup">
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Кто может вступить">
       {opts.map((o) => (
         <button key={String(o.v)} type="button" role="radio" aria-checked={value === o.v} onClick={() => onChange(o.v)}
-          className={`rounded-[14px] border p-3 text-left transition-[border-color,background-color,transform] duration-150 active:scale-[0.98]
-            ${value === o.v ? 'border-[#00B2FF]/60 bg-[#00B2FF]/[0.08]' : 'border-white/10 bg-[#141414]'}`}>
-          <span className="flex items-center gap-1.5 text-[14px] font-semibold">
+          className={`rounded-[14px] p-3 text-left ${OPTION}
+            ${value === o.v ? OPTION_ON : OPTION_OFF}`}>
+          <span className="flex items-center gap-1.5 text-[15px] font-semibold leading-[20px]">
             {o.v ? <LockIcon /> : <GlobeIcon />}{o.title}
           </span>
-          <span className="mt-1 block text-[12px] leading-snug text-[#8E8E93]">{o.text}</span>
+          <span className="mt-1 block text-pretty text-[13px] leading-[18px] text-pc-muted">{o.text}</span>
         </button>
       ))}
     </div>
@@ -66,10 +68,11 @@ export const GlobeIcon = ({ size = 13 }: { size?: number }) => (
   </svg>
 );
 
-export const inputCls =
-  'h-12 w-full rounded-[14px] border border-white/10 bg-[#141414] px-4 text-[15px] text-white outline-none ' +
-  'placeholder:text-[#5F6067] focus:border-[#00B2FF]/60';
-export const primaryBtn =
-  'login-press flex h-12 w-full items-center justify-center rounded-[14px] bg-[#00B2FF] text-[15px] font-semibold text-white disabled:opacity-50';
-export const ghostBtn =
-  'login-press flex h-12 w-full items-center justify-center rounded-[14px] text-[15px] font-semibold text-[#8E8E93]';
+export const inputCls = `${INPUT} bg-pc-base`;
+export const primaryBtn = `login-press flex h-12 w-full items-center justify-center rounded-full px-6 text-[17px] font-bold leading-[22px] disabled:pointer-events-none disabled:opacity-50 ${BTN_LIME}`;
+export const ghostBtn = `login-press flex h-12 w-full items-center justify-center rounded-full px-6 text-[17px] font-semibold leading-[22px] ${TEXT_LINK}`;
+
+// Вариант выбора в окне: выбранный обведён лаймом
+export const OPTION = 'outline-none transition-[box-shadow,background-color] duration-150 focus-visible:ring-2 focus-visible:ring-pc-text';
+export const OPTION_ON = 'bg-pc-lime/[0.08] shadow-[inset_0_0_0_2px_#B8F227]';
+export const OPTION_OFF = 'bg-pc-base shadow-[inset_0_0_0_1px_rgba(190,215,255,0.12)] active:bg-pc-surface-press';

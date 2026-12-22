@@ -28,6 +28,7 @@ description: Design and UI rules for PrimeChallenge screens. Use when building, 
 - Телефон: одна колонка, `px-4`. Планшет (md): колонка до 720px, `px-6`. Компьютер (lg): контейнер 1280px, `px-8`, 12 колонок с промежутком 24, сетка из 2 колонок или 12-колоночная.
 - Горизонтальные ленты на телефоне выходят под край экрана (`-mx-4 px-4`, `snap-x`), на компьютере превращаются в колонку или сетку.
 - Пример: `src/app/page.tsx` и `src/components/home/*`.
+- Каркас экрана с шапкой и кнопкой «Назад»: `src/components/Screen.tsx`. Любой рейтинг с пьедесталом: `src/components/leaderboard/Standings.tsx`.
 
 ## Визуальные правила (по Anthony Hobday, «Visual design rules you can safely follow every time»: https://anthonyhobday.com/sideprojects/saferules/)
 

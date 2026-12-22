@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { EmptyState } from '@/components/home/shared';
 import { saveSiteSession, SiteUser } from '@/lib/auth';
 
 // Сюда Яндекс возвращает после входа: ?code=…&state=…
@@ -31,14 +31,11 @@ export default function YandexCallback() {
   }, [router]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#141414] px-6 text-white">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-pc-base px-6 font-onest text-pc-text">
       {error ? (
-        <>
-          <p className="text-center text-[15px]">{error}</p>
-          <Link href="/login" className="text-[15px] font-semibold text-[#00B2FF]">Вернуться ко входу</Link>
-        </>
+        <EmptyState bare text={error} action={{ label: 'Вернуться ко входу', href: '/login' }} />
       ) : (
-        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#00B2FF] border-t-transparent" />
+        <span className="size-8 animate-spin rounded-full border-2 border-pc-chip border-t-pc-text" role="status" aria-label="Входим" />
       )}
     </div>
   );
