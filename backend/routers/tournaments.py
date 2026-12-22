@@ -68,6 +68,52 @@ def _load(db: Session, tournament: models.Tournament, user_id: int):
     return true_draws, user_picks, ALL_ROUNDS[starting_index:]
 
 
+def _view(db: Session, tournament: models.Tournament, user_id: int, status_str: str,
+          always_results: bool = False) -> dict:
+    """Турнир с сеткой, прогнозами и очками одного игрока: своя сетка и чужая отдаются одинаково."""
+    true_draws, user_picks, rounds = _load(db, tournament, user_id)
+    bracket = generate_bracket(tournament, true_draws, user_picks, rounds)
+
+    if always_results or status_str in ["CLOSED", "COMPLETED"]:
+        try:
+            bracket = reconstruct_fantasy_bracket(bracket, user_picks)
+            bracket = enrich_bracket_with_status(bracket, true_draws)
+        except Exception as e:
+            logger.error(f"Error applying fantasy logic: {e}")
+
+    score = db.query(models.UserScore).filter_by(user_id=user_id, tournament_id=tournament.id).first()
+    card = _card(tournament)
+    data = Tournament(
+        id=tournament.id,
+        name=tournament.name,
+        dates=tournament.dates,
+        status=status_str,  # не tournament.status: у тестеров и закрытых по времени турниров он другой
+        sheet_name=tournament.sheet_name,
+        starting_round=rounds[0] if v2.is_v2(tournament) and rounds else tournament.starting_round,
+        type=tournament.type,
+        start=card["start"],
+        close=card["close"],
+        tag=tournament.tag,
+        surface=tournament.surface,
+        defending_champion=tournament.defending_champion,
+        description=tournament.description,
+        matches_count=tournament.matches_count,
+        month=tournament.month,
+        image_url=tournament.image_url,
+        true_draws=[TrueDraw.model_validate(d) for d in true_draws],
+        user_picks=[UserPick.model_validate(p) for p in user_picks],
+        scores=None,
+    )
+    return {
+        **data.dict(),
+        "rounds": rounds,
+        "bracket": bracket,
+        "has_picks": any(p.predicted_winner for p in user_picks),
+        "score": score.score if score else 0,
+        "correct_picks": score.correct_picks if score else 0,
+    }
+
+
 @router.get("/tournament/{id}", response_model=dict)
 @releases_db
 def get_tournament_by_id(
@@ -100,61 +146,8 @@ def get_tournament_by_id(
     
     if v2.is_v2(tournament):
         status_str = v2.effective_status(tournament)
-    true_draws, user_picks, rounds = _load(db, tournament, user_id)
-    
-    bracket = generate_bracket(tournament, true_draws, user_picks, rounds)
-    
-    # Используем status_str (возможно, подмененный) для логики закрытия
-    if status_str in ["CLOSED", "COMPLETED"]:
-        try:
-            bracket = reconstruct_fantasy_bracket(bracket, user_picks)
-            bracket = enrich_bracket_with_status(bracket, true_draws)
-        except Exception as e:
-            logger.error(f"Error applying fantasy logic: {e}")
-    
-    has_picks = any(p.predicted_winner for p in user_picks)
-    
-    user_score_obj = db.query(models.UserScore).filter_by(
-        user_id=user_id,
-        tournament_id=tournament.id
-    ).first()
-    current_score = user_score_obj.score if user_score_obj else 0
-    current_correct = user_score_obj.correct_picks if user_score_obj else 0
+    return fastjson.response(_view(db, tournament, user_id, status_str))
 
-    true_draws_data = [TrueDraw.model_validate(draw) for draw in true_draws]
-    user_picks_data = [UserPick.model_validate(pick) for pick in user_picks]
-
-    tournament_data = Tournament(
-        id=tournament.id,
-        name=tournament.name,
-        dates=tournament.dates,
-        status=status_str, # <--- ВАЖНО: Передаем нашу переменную, а не tournament.status
-        sheet_name=tournament.sheet_name,
-        starting_round=rounds[0] if v2.is_v2(tournament) and rounds else tournament.starting_round,
-        type=tournament.type,
-        start=_card(tournament)["start"],
-        close=_card(tournament)["close"],
-        tag=tournament.tag,
-        surface=tournament.surface,
-        defending_champion=tournament.defending_champion,
-        description=tournament.description,
-        matches_count=tournament.matches_count,
-        month=tournament.month,
-        image_url=tournament.image_url,
-        
-        true_draws=true_draws_data,
-        user_picks=user_picks_data,
-        scores=None
-    )
-    
-    return fastjson.response({
-        **tournament_data.dict(),
-        "rounds": rounds,
-        "bracket": bracket,
-        "has_picks": has_picks,
-        "score": current_score,
-        "correct_picks": current_correct
-    })
 
 # === НОВЫЙ ЭНДПОИНТ: ПРОСМОТР ЧУЖОЙ СЕТКИ ===
 @router.get("/tournament/{id}/user/{target_user_id}", response_model=dict)
@@ -184,65 +177,9 @@ def get_other_user_tournament(
     if status_str == "ACTIVE" and target_user_id != user['id']:
         raise HTTPException(status_code=403, detail="Picks are hidden")
 
-    # Берем пики ЦЕЛЕВОГО юзера
-    true_draws, user_picks, rounds = _load(db, tournament, target_user_id)
-    
-    bracket = generate_bracket(tournament, true_draws, user_picks, rounds)
-    
-    # Применяем логику раскраски (потому что мы смотрим историю)
-    try:
-        bracket = reconstruct_fantasy_bracket(bracket, user_picks)
-        bracket = enrich_bracket_with_status(bracket, true_draws)
-    except Exception as e:
-        logger.error(f"Error applying fantasy logic: {e}")
-    
-    has_picks = any(p.predicted_winner for p in user_picks)
-    
-    user_score_obj = db.query(models.UserScore).filter_by(
-        user_id=target_user_id,
-        tournament_id=tournament.id
-    ).first()
-    current_score = user_score_obj.score if user_score_obj else 0
-    current_correct = user_score_obj.correct_picks if user_score_obj else 0
-
     # Имя юзера для заголовка
-    target_user_db = db.query(models.User).filter(models.User.user_id == target_user_id).first()
-    target_name = "Unknown"
-    if target_user_db:
-        target_name = target_user_db.username if target_user_db.username else target_user_db.first_name
-
-    true_draws_data = [TrueDraw.model_validate(draw) for draw in true_draws]
-    user_picks_data = [UserPick.model_validate(pick) for pick in user_picks]
-
-    tournament_data = Tournament(
-        id=tournament.id,
-        name=tournament.name,
-        dates=tournament.dates,
-        status=status_str,
-        sheet_name=tournament.sheet_name,
-        starting_round=rounds[0] if v2.is_v2(tournament) and rounds else tournament.starting_round,
-        type=tournament.type,
-        start=_card(tournament)["start"],
-        close=_card(tournament)["close"],
-        tag=tournament.tag,
-        surface=tournament.surface,
-        defending_champion=tournament.defending_champion,
-        description=tournament.description,
-        matches_count=tournament.matches_count,
-        month=tournament.month,
-        image_url=tournament.image_url,
-        
-        true_draws=true_draws_data,
-        user_picks=user_picks_data,
-        scores=None
-    )
-    
-    return fastjson.response({
-        **tournament_data.dict(),
-        "rounds": rounds,
-        "bracket": bracket,
-        "has_picks": has_picks,
-        "score": current_score,
-        "correct_picks": current_correct,
-        "viewing_user_name": target_name
-    })
+    target = db.query(models.User).filter(models.User.user_id == target_user_id).first()
+    name = (target.username or target.first_name) if target else "Unknown"
+    # always_results: чужую сетку всегда раскрашиваем, потому что смотрим историю
+    return fastjson.response({**_view(db, tournament, target_user_id, status_str, always_results=True),
+                              "viewing_user_name": name})

@@ -9,49 +9,8 @@ import Link from 'next/link'; // <--- Импорт Link
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import useTournaments from '@/hooks/useTournaments';
 import { LeaderboardEntry } from '@/types';
-
-// --- ХЕЛПЕРЫ ---
-const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const getPremiumGradient = (id: number) => {
-    const gradients = [
-        'bg-gradient-to-br from-[#141E30] to-[#243B55]', 
-        'bg-gradient-to-br from-[#232526] to-[#414345]', 
-        'bg-gradient-to-br from-[#1e130c] to-[#9a8478]', 
-        'bg-gradient-to-br from-[#000000] to-[#434343]', 
-        'bg-gradient-to-br from-[#16222A] to-[#3A6073]', 
-        'bg-gradient-to-br from-[#191654] to-[#43C6AC]', 
-    ];
-    return gradients[id % gradients.length];
-};
-
-const BackIcon = () => (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5" /></svg>
-);
-
-const Avatar = ({ user, size = 'md', rank = 0 }: { user?: LeaderboardEntry, size?: 'sm'|'md'|'lg', rank?: number }) => {
-    if (!user) return <div className="w-10 h-10 rounded-full bg-white/5" />;
-    
-    let sizeClass = 'w-10 h-10 text-xs'; 
-    if (size === 'md') sizeClass = 'w-12 h-12 text-sm';
-    if (size === 'lg') sizeClass = 'w-16 h-16 text-lg';
-
-    let ringColor = 'ring-white/10'; 
-    if (rank === 1) ringColor = 'ring-[#FFD700] shadow-[0_0_15px_rgba(255,215,0,0.3)]'; 
-    if (rank === 2) ringColor = 'ring-[#C0C0C0] shadow-[0_0_10px_rgba(192,192,192,0.2)]'; 
-    if (rank === 3) ringColor = 'ring-[#CD7F32] shadow-[0_0_10px_rgba(205,127,50,0.2)]'; 
-
-    return (
-        <div className={`
-            ${sizeClass} rounded-full flex items-center justify-center 
-            font-bold text-white/90 ring-1 ${ringColor} 
-            ${getPremiumGradient(user.user_id)}
-            relative z-10
-        `}>
-            {getInitials(user.username)}
-        </div>
-    );
-};
+import { BackIcon } from '@/components/BackIcon';
+import { Avatar } from '@/components/leaderboard/Avatar';
 
 export default function TournamentLeaderboardPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);

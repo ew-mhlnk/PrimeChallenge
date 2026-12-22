@@ -7,27 +7,8 @@ import Image from 'next/image';
 import { useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { LeaderboardEntry } from '@/types';
-
-// --- ХЕЛПЕРЫ ---
-const getInitials = (name: string) => name.slice(0, 2).toUpperCase();
-
-const getPremiumGradient = (id: number) => {
-    const gradients = ['bg-gradient-to-br from-[#141E30] to-[#243B55]', 'bg-gradient-to-br from-[#232526] to-[#414345]', 'bg-gradient-to-br from-[#1e130c] to-[#9a8478]'];
-    return gradients[id % gradients.length];
-};
-
-const BackIcon = () => (<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5" /></svg>);
-
-const Avatar = ({ user, size = 'md', rank = 0 }: { user?: LeaderboardEntry, size?: 'sm'|'md'|'lg', rank?: number }) => {
-    if (!user) return <div className="w-10 h-10 rounded-full bg-white/5" />;
-    let sizeClass = size === 'lg' ? 'w-16 h-16 text-lg' : size === 'md' ? 'w-12 h-12 text-sm' : 'w-10 h-10 text-xs';
-    let ringColor = rank === 1 ? 'ring-[#FFD700]' : rank === 2 ? 'ring-[#C0C0C0]' : rank === 3 ? 'ring-[#CD7F32]' : 'ring-white/10';
-    return (
-        <div className={`${sizeClass} rounded-full flex items-center justify-center font-bold text-white/90 ring-1 ${ringColor} ${getPremiumGradient(user.user_id)} relative z-10`}>
-            {getInitials(user.username)}
-        </div>
-    );
-};
+import { BackIcon } from '@/components/BackIcon';
+import { Avatar } from '@/components/leaderboard/Avatar';
 
 function GrandSlamContent() {
     const router = useRouter();
@@ -81,14 +62,14 @@ function GrandSlamContent() {
 
                 {/* TABS (НОВЫЙ ПОРЯДОК: ATP -> WTA -> ВСЕГО) */}
                 <div className="flex bg-[#1C1C1E] p-1 rounded-[14px] border border-white/5">
-                    {[
+                    {([
                         { key: 'ATP', label: 'M (ATP)' },
                         { key: 'WTA', label: 'Ж (WTA)' },
                         { key: 'ALL', label: 'ВСЕГО' }
-                    ].map((tab) => (
+                    ] as const).map((tab) => (
                         <button
                             key={tab.key}
-                            onClick={() => { impact('light'); setFilter(tab.key as any); }}
+                            onClick={() => { impact('light'); setFilter(tab.key); }}
                             className={`flex-1 py-2 text-[12px] font-bold rounded-[10px] transition-all ${
                                 filter === tab.key 
                                 ? 'bg-[#2C2C2E] text-white shadow-md' 
