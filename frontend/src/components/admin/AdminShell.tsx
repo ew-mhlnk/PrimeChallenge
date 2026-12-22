@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { api, ApiError, getToken, setToken } from './api';
+import { dropListView } from './useListView';
 
 type Me = { user_id: number; first_name: string | null; username: string | null };
 
@@ -95,6 +96,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     document.body.classList.add('admin');
     return () => document.body.classList.remove('admin');
   }, []);
+
+  const inTournaments = usePathname().startsWith('/admin/tournaments');
+  useEffect(() => {
+    if (!inTournaments) dropListView();
+  }, [inTournaments]);
 
   const loadMe = useCallback(async () => {
     try {
