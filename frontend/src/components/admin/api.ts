@@ -229,3 +229,28 @@ export type FinalsStage = {
   columns?: string[];
   table_rows?: { cells: string[]; wl: string }[];
 };
+
+type Picker = { user_id: number; username: string | null; name: string };
+type PickResult = { rank: number | null; score: number | null; correct_picks: number | null };
+
+/** Кто сделал прогноз на турнир. total — сколько матчей можно было заполнить. */
+export type PicksList = {
+  total: number;
+  users: (Picker & PickResult & { picks: number; champion: string | null; updated_at: string | null })[];
+};
+
+export type PickState = 'hit' | 'miss' | 'out' | 'pending' | 'none' | 'bye';
+export type PickMatch = {
+  position: number; player1: string | null; player2: string | null;
+  pick: string | null; winner: string | null; state: PickState; points: number;
+};
+
+/** Прогноз одного участника: rounds у обычной сетки, stages у итогового турнира. */
+export type UserPicks = PickResult & {
+  user: Picker;
+  rounds: { label: string; matches: PickMatch[] }[];
+  stages: {
+    stage: string; title: string; winners: string[];
+    picks: { name: string; state: 'hit' | 'miss' | 'pending'; points: number }[];
+  }[];
+};
