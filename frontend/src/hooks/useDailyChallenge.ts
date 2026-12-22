@@ -9,7 +9,6 @@ import { apiKey, useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { DailyMatch } from '@/types';
 
-const REFRESH_MS = 30_000;  // ловим LIVE-статусы; пока вкладка скрыта, опрос стоит
 const SAVE_DELAY_MS = 500;  // ждём, не передумает ли игрок
 const NONE: DailyMatch[] = [];
 
@@ -33,7 +32,6 @@ export function useDailyChallenge() {
   const url = urlFor(selectedDate);
 
   const { data, error } = useApi<DailyMatch[]>(url, {
-    refreshInterval: REFRESH_MS,
     onError: (e) => { if (isAuthError(e)) reloadOnce(); },
   });
 
@@ -53,7 +51,7 @@ export function useDailyChallenge() {
       const latest = () => timers.current[matchId] === timer;
       try {
         await api('/api/daily/pick', { method: 'POST', body: JSON.stringify({ match_id: matchId, winner }) });
-        // Пока сохраняли, опрос мог вернуть список без этого выбора
+        // Пока сохраняли, обновление могло вернуть список без этого выбора
         if (latest()) show();
       } catch (e) {
         console.error(e);

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Tournament, BracketMatch } from '@/types';
+import { pickRound } from '@/hooks/useTournament';
 
 type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 
@@ -59,9 +60,9 @@ export function useClosedTournament(tournament: Tournament) {
   const trueBracket = useMemo(() => buildTrueBracket(tournament), [tournament]);
 
   // Со своим прогнозом начинаем со второго раунда
-  const [selectedRound, setSelectedRound] = useState<string | null>(
-    hasPicks && rounds.length > 1 ? rounds[1] : tournament.starting_round || rounds[0] || null,
-  );
+  const [initialRound] = useState(hasPicks && rounds.length > 1 ? rounds[1] : null);
+  const [chosenRound, setSelectedRound] = useState<string | null>(null);
+  const selectedRound = pickRound(rounds, chosenRound ?? initialRound, tournament.starting_round);
 
   return { userBracket: tournament.bracket || NONE, trueBracket, hasPicks, selectedRound, setSelectedRound, rounds };
 }

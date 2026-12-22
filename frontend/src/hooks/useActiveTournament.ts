@@ -5,7 +5,7 @@ import { requireLogin } from '@/lib/loginPrompt';
 import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
-import { useSetSavedBracket } from '@/hooks/useTournament';
+import { pickRound, useSetSavedBracket } from '@/hooks/useTournament';
 
 type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 type PickPayload = {
@@ -105,13 +105,53 @@ function buildUserBracket(data: Tournament): BracketRoundMap {
   return userB;
 }
 
+const isBye = (name?: string) => name === 'Bye';
+const isPlayer = (name?: string | null): name is string => !!name && name !== 'TBD' && name !== 'Bye';
+
+/**
+ * Свежая сетка с сервера плюс выбор, который игрок ещё не сохранил. Прогноз остаётся, если игрок по-прежнему
+ * стоит в этом матче; снявшийся выпадает из всех следующих кругов. lost — выпал ли хоть один прогноз.
+ */
+function mergeUnsaved(data: Tournament, local: BracketRoundMap): { bracket: BracketRoundMap; lost: boolean } {
+  const rList = data.rounds || [];
+  const merged = ensureStructure(data.bracket || {}, rList, data.id);
+  let lost = false;
+  rList.forEach((round, i) => {
+    const prev = i > 0 ? merged[rList[i - 1]] : null;
+    const winnerOf = (n: number) => ({ name: prev?.find((x) => x.match_number === n)?.predicted_winner || 'TBD' });
+    merged[round].forEach((m) => {
+      if (round === 'Champion') {
+        m.player1 = winnerOf(1);
+        m.predicted_winner = isPlayer(m.player1.name) ? m.player1.name : null;
+        return;
+      }
+      if (prev) {
+        m.player1 = winnerOf(m.match_number * 2 - 1);
+        m.player2 = winnerOf(m.match_number * 2);
+      }
+      const p1 = m.player1?.name, p2 = m.player2?.name;
+      const mine = local[round]?.find((x) => x.match_number === m.match_number)?.predicted_winner;
+      if (i === 0 && isBye(p1) !== isBye(p2)) {
+        const passed = isBye(p1) ? p2 : p1;
+        m.predicted_winner = isPlayer(passed) ? passed : null;
+      } else {
+        m.predicted_winner = isPlayer(mine) && (mine === p1 || mine === p2) ? mine : null;
+      }
+      if (isPlayer(mine) && m.predicted_winner !== mine) lost = true;
+    });
+  });
+  return { bracket: merged, lost };
+}
+
 export function useActiveTournament(tournament: Tournament) {
   const id = tournament.id.toString();
   const rounds = tournament.rounds || [];
   const setSavedBracket = useSetSavedBracket(id);
 
   const [bracket, setBracket] = useState<BracketRoundMap>(() => buildUserBracket(tournament));
-  const [selectedRound, setSelectedRound] = useState<string | null>(tournament.starting_round || rounds[0] || null);
+  const [chosenRound, setSelectedRound] = useState<string | null>(null);
+  // Круги могут появиться, когда экран уже открыт (сетку создали позже турнира)
+  const selectedRound = pickRound(rounds, chosenRound, tournament.starting_round);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'loading' | 'success'>('idle');
 
   const shown = useRef(tournament);
@@ -119,12 +159,18 @@ export function useActiveTournament(tournament: Tournament) {
   const edits = useRef(0);
   const savedEdits = useRef(0);
 
-  // Пришли свежие данные: показываем их, только если они не сотрут несохранённый выбор
+  // Пришли свежие данные: показываем их, а несохранённый выбор переносим в новую сетку
   useEffect(() => {
     if (shown.current === tournament) return;
     shown.current = tournament;
-    if (edits.current === savedEdits.current) setBracket(buildUserBracket(tournament));
-  }, [tournament]);
+    if (edits.current === savedEdits.current) {
+      setBracket(buildUserBracket(tournament));
+      return;
+    }
+    const { bracket: merged, lost } = mergeUnsaved(tournament, bracket);
+    setBracket(merged);
+    if (lost) toast('Состав сетки изменился. Проверьте свои прогнозы.', { id: 'bracket-changed' });
+  }, [tournament, bracket]);
 
   const handlePick = (round: string, matchId: string, player: string) => {
     if (!player || player === 'Bye' || player === 'TBD') return;
