@@ -6,7 +6,9 @@ import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { PickProgress, usePickProgress } from '@/hooks/usePickProgress';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { BTN_CHIP, BTN_LIME, EASE_OUT, PRESS, TourTag, parseMsk, tourOf, untilText } from './shared';
+import { BTN_CHIP, BTN_LIME, EASE_OUT, PRESS, SlamTag, TourTag, parseMsk, tourOf, untilText } from './shared';
+import { plural } from '@/lib/plural';
+import { AO_BG, nextAustralianOpen } from '@/components/tournament/australianOpen';
 
 // «Моя сетка»: карусель открытых сеток (макет: 01 Главная, блок 408×200).
 // Телефон: всё по центру, как в макете. Компьютер: текст и кнопка слева, обложка турнира справа.
@@ -73,6 +75,36 @@ const Slide = ({ t, now, progress }: { t: Tournament; now: number; progress?: Pi
   );
 };
 
+// Открытых и идущих сеток нет: вместо пустого блока отсчёт дней до Australian Open
+const AustralianOpenCountdown = ({ start, days }: { start: Date; days: number }) => {
+  const { impact } = useHapticFeedback();
+  const date = start.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const month = `${String(start.getMonth() + 1).padStart(2, '0')}.${start.getFullYear()}`;
+  return (
+    <div style={AO_BG}
+      className={`relative flex flex-col items-start justify-between overflow-hidden rounded-[20px] p-4 [--ao-scale:1.25] md:p-6 md:[--ao-scale:1.5] lg:rounded-[24px] lg:px-10 lg:py-8 lg:[--ao-scale:1.85] ${HERO_H}`}>
+      <div className="flex items-center gap-2">
+        <h3 className="text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text lg:text-[28px] lg:leading-[34px] lg:tracking-[-0.02em]">Australian Open</h3>
+        <SlamTag size="sm" />
+      </div>
+      <div>
+        <p className="text-[40px] font-bold leading-[44px] tracking-[-0.02em] text-pc-text md:text-[56px] md:leading-[60px] lg:text-[72px] lg:leading-[76px]">
+          {days > 0 ? `${days} ${plural(days, 'день', 'дня', 'дней')}` : 'Сегодня'}
+        </p>
+        <p className="text-[14px] font-medium leading-[20px] text-pc-text lg:text-[16px] lg:leading-[24px]">
+          {days > 0 ? `до старта, ${date}` : 'старт турнира'}
+        </p>
+      </div>
+      <motion.div whileTap={PRESS}>
+        <Link href={`/archive?month=${month}`} onClick={() => impact('light')}
+          className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
+          Календарь
+        </Link>
+      </motion.div>
+    </div>
+  );
+};
+
 export function BracketHero({ tournaments }: { tournaments: Tournament[] | null }) {
   const now = useNow();
   const progress = usePickProgress();
@@ -102,6 +134,8 @@ export function BracketHero({ tournaments }: { tournaments: Tournament[] | null 
   if (!tournaments) return <div className={`${shell} animate-pulse`} />;
 
   if (slides.length === 0) {
+    const ao = nextAustralianOpen(tournaments, now);
+    if (ao) return <AustralianOpenCountdown {...ao} />;
     return (
       <div className={`${shell} flex flex-col items-center justify-end px-4 pb-[46px] lg:items-start lg:justify-center lg:px-10 lg:pb-0`}>
         <p className="mb-3 text-[14px] font-medium leading-[20px] text-pc-muted lg:mb-6 lg:text-[16px]">Новые сетки скоро откроются</p>
