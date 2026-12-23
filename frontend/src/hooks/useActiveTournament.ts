@@ -185,13 +185,10 @@ export function useActiveTournament(tournament: Tournament) {
   const edits = useRef(0);
   const savedEdits = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const saving = useRef(false);
+  const saving = useRef<Promise<boolean> | null>(null);
 
-  /** Сохранить сетку сейчас. Запросы идут по одному: выбор, сделанный во время сохранения, уходит следом. */
-  const saveNow = useCallback(async () => {
-    clearTimeout(timer.current);
-    if (saving.current || edits.current === savedEdits.current) return;
-    saving.current = true;
+  // Запросы идут по одному: выбор, сделанный во время сохранения, уходит следом
+  const save = useCallback(async (): Promise<boolean> => {
     setSaveStatus('saving');
     try {
       while (edits.current !== savedEdits.current) {
@@ -207,6 +204,8 @@ export function useActiveTournament(tournament: Tournament) {
         if (edits.current === savingEdits) setSavedBracket(sent, bracketProgress(sent, Object.keys(sent)));
       }
       setSaveStatus('saved');
+      toast.dismiss('bracket-save');  // сообщение об ошибке больше не правда
+      return true;
     } catch (e) {
       console.error('Save error:', e);
       setSaveStatus('error');
@@ -219,10 +218,20 @@ export function useActiveTournament(tournament: Tournament) {
       } else {
         toast.error(status === 400 ? text : 'Нет связи. Последний выбор пока не сохранён.', { id: 'bracket-save' });
       }
+      return false;
     } finally {
-      saving.current = false;
+      saving.current = null;
     }
   }, [id, setSavedBracket]);
+
+  /** Сохранить сетку сейчас, не дожидаясь паузы. true — всё, что на экране, лежит на сервере. */
+  const saveNow = useCallback((): Promise<boolean> => {
+    clearTimeout(timer.current);
+    if (saving.current) return saving.current;
+    if (edits.current === savedEdits.current) return Promise.resolve(true);
+    saving.current = save();
+    return saving.current;
+  }, [save]);
 
   const saveSoon = useCallback(() => {
     clearTimeout(timer.current);
