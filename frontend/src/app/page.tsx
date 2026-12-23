@@ -15,7 +15,9 @@ import Intro from '@/components/onboarding/Intro';
 // Телефон: одна колонка 16px от краёв. Планшет: колонка до 720px.
 // Компьютер (от 1024px): «Моя сетка» и «Матчи дня» рядом одной высоты, ниже турниры и комнаты.
 export default function Home() {
-  const { tournaments, error } = useTournaments();
+  const { tournaments, error, isLoading } = useTournaments();
+  // Пока список грузится, блоки показывают скелетоны, а не пустые состояния
+  const loaded = isLoading ? null : tournaments;
   const { user, isLoading: authLoading } = useAuth();
   const [guest, setGuest] = useState(false);
   useEffect(() => { if (!authLoading) setGuest(isGuest()); }, [authLoading]);
@@ -59,10 +61,10 @@ export default function Home() {
           <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 lg:gap-y-12">
             <section className="min-w-0 lg:col-span-8">
               <SectionHead title="Моя сетка" className="hidden lg:flex" />
-              <BracketHero tournaments={tournaments} />
+              <BracketHero tournaments={loaded} />
             </section>
             <div className="min-w-0 lg:col-span-4"><DailyStrip /></div>
-            <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={tournaments} /></div>
+            <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={loaded} /></div>
           </div>
 
           {!authLoading && <HomeRooms guest={guest} />}

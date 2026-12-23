@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { CARD_LINK, PRESS, SURFACE, SlamTag, TourTag, tourOf } from '@/components/home/shared';
+import { AO_BG, isAustralianOpen } from './australianOpen';
 
 // Карточка турнира для календаря (Figma: «Карточка турнира / Календарь — анонс», 408×140).
 // Отступы 12, скругления 24 снаружи и 12 у обложки (24 − 12), обложка 132×116, текст с x=156.
@@ -34,17 +35,6 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   ACTIVE: { label: 'Сетка открыта', cls: 'text-pc-lime' },
   CLOSED: { label: 'Идёт', cls: 'text-pc-text' },
   COMPLETED: { label: 'Завершён', cls: 'text-pc-muted/70' },
-};
-
-// Australian Open: свой фон (Figma 73:229). Градиент слева направо и узор 218×184,
-// прижатый к правому краю с выходом на 11px; лишнее обрезает скругление карточки.
-const isAustralianOpen = (t: Tournament) => /australian\s+open|чемпионат австралии/i.test(t.name || '');
-
-const AO_BG = {
-  backgroundImage: "url('/images/slams/australian-open.webp'), linear-gradient(to right, #038ACC 0%, #1542A9 51.056%, #1C2F8D 70.67%)",
-  backgroundPosition: 'right -11px top -17px, 0 0',
-  backgroundSize: '218px 184px, 100% 100%',
-  backgroundRepeat: 'no-repeat',
 };
 
 export function CalendarCard({ t }: { t: Tournament }) {
