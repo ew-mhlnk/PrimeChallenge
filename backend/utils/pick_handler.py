@@ -1,3 +1,4 @@
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import models
 from fastapi import HTTPException
@@ -7,8 +8,9 @@ logger = logging.getLogger(__name__)
 
 def save_picks_bulk_transaction(picks_data: list, db: Session, user_id: int):
     """
-    Безопасное сохранение прогнозов (Upsert).
-    Не удаляет старые данные, только обновляет измененные или добавляет новые.
+    Сохранение сетки целиком: приложение присылает все прогнозы игрока на турнир.
+    Прогнозы, которых в присланной сетке уже нет (игрок поменял выбор в раннем круге), удаляются,
+    иначе за них начислялись бы очки.
     """
     if not picks_data:
         return []
@@ -19,6 +21,9 @@ def save_picks_bulk_transaction(picks_data: list, db: Session, user_id: int):
     
     if not tournament:
         raise HTTPException(status_code=404, detail="Tournament not found")
+
+    # Сетка сохраняется сама после каждого выбора: два сохранения одного игрока не должны идти одновременно
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"picks:{t_id}:{user_id}"})
 
     # Турниры из админки: прогнозы по ID игроков (bracket_picks)
     if tournament.bracket_mode == "v2":
@@ -95,6 +100,11 @@ def save_picks_bulk_transaction(picks_data: list, db: Session, user_id: int):
                 db.add(new_pick)
                 inserts_count += 1
                 result_objs.append(new_pick)
+
+        sent = {(p.round, p.match_number) for p in picks_data}
+        for old in existing_picks:
+            if (old.round, old.match_number) not in sent:
+                db.delete(old)
 
         db.commit()
         

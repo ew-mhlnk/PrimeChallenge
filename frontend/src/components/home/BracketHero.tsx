@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
+import { PickProgress, usePickProgress } from '@/hooks/usePickProgress';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP, BTN_LIME, EASE_OUT, PRESS, TourTag, parseMsk, tourOf, untilText } from './shared';
 
@@ -22,7 +23,7 @@ function useNow(stepMs = 30_000) {
 // Высота блока одна на все состояния, чтобы колонки на компьютере совпадали
 export const HERO_H = 'h-[200px] md:h-[240px] lg:h-[296px]';
 
-const Slide = ({ t, now }: { t: Tournament; now: number }) => {
+const Slide = ({ t, now, progress }: { t: Tournament; now: number; progress?: PickProgress }) => {
   const { impact } = useHapticFeedback();
   const open = t.status === 'ACTIVE';
   const close = parseMsk(t.close);
@@ -30,6 +31,10 @@ const Slide = ({ t, now }: { t: Tournament; now: number }) => {
   const timer = open
     ? (left !== null && left > 0 ? `${untilText(left)} до закрытия` : 'Сетка открыта')
     : 'Прогнозы закрыты, турнир идёт';
+
+  // Кнопка говорит, что осталось сделать: начать, продолжить с того же места или уже ничего
+  const picked = progress?.picked ?? 0;
+  const ready = open && !!progress && progress.total > 0 && picked >= progress.total;
 
   return (
     <div className="relative flex h-full w-full shrink-0 snap-center flex-col items-center justify-end overflow-hidden px-4 pb-[46px] lg:items-start lg:justify-center lg:px-10 lg:pb-0">
@@ -55,8 +60,13 @@ const Slide = ({ t, now }: { t: Tournament; now: number }) => {
       <p className="relative mb-3 text-[14px] font-medium leading-[20px] tabular-nums text-pc-muted lg:mb-6 lg:text-[16px] lg:leading-[24px]">{timer}</p>
       <motion.div whileTap={PRESS} className="relative">
         <Link href={`/tournament/${t.id}`} onClick={() => impact('medium')}
-          className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] ${open ? BTN_LIME : BTN_CHIP}`}>
-          {open ? 'Заполнить сетку' : 'Смотреть сетку'}
+          className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] gap-2 ${open && !ready ? BTN_LIME : BTN_CHIP}`}>
+          {!open ? 'Смотреть сетку' : ready ? (
+            <>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-pc-lime" aria-hidden><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              Сетка готова
+            </>
+          ) : picked > 0 ? <span className="tabular-nums">Продолжить, {picked} из {progress!.total}</span> : 'Заполнить сетку'}
         </Link>
       </motion.div>
     </div>
@@ -65,6 +75,7 @@ const Slide = ({ t, now }: { t: Tournament; now: number }) => {
 
 export function BracketHero({ tournaments }: { tournaments: Tournament[] | null }) {
   const now = useNow();
+  const progress = usePickProgress();
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const { selection } = useHapticFeedback();
@@ -107,7 +118,7 @@ export function BracketHero({ tournaments }: { tournaments: Tournament[] | null 
     <div className={shell}>
       <div ref={scroller} onScroll={onScroll}
         className="scrollbar-hide flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
-        {slides.map((t) => <Slide key={t.id} t={t} now={now} />)}
+        {slides.map((t) => <Slide key={t.id} t={t} now={now} progress={progress?.[t.id]} />)}
       </div>
       {slides.length > 1 && (
         <div className="absolute bottom-[12px] left-1/2 flex -translate-x-1/2 items-center gap-[2px] lg:bottom-6 lg:left-10 lg:translate-x-0">

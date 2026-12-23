@@ -1,95 +1,115 @@
 'use client';
 
-import { useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { BracketMatch, Tournament } from '@/types';
-import { useActiveTournament } from '@/hooks/useActiveTournament';
+import { bracketProgress, roundProgress, SaveStatus, useActiveTournament } from '@/hooks/useActiveTournament';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BracketMatchCard, RowStatus } from './BracketMatchCard';
 import RoundsTrack from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
-import { EASE_OUT, BTN_LIME, PRESS } from '../home/shared';
+import ChampionCard from './ChampionCard';
+import { BTN_LIME, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
 
 // Заполнение сетки, макеты 03a (WTA, фиолетовый) и 03b (ATP, синий).
-// Телефон: шапка, вкладки раундов, матчи, «Сохранить» внизу поверх.
+// Телефон: шапка, вкладки раундов, матчи, состояние сохранения внизу поверх.
 // Компьютер: общая сетка 12 колонок, шапка и вкладки слева на 4, матчи справа на 8.
 
-const SaveButton = ({ onClick, status, picked, total }: { onClick: () => void; status: 'idle' | 'loading' | 'success'; picked: number; total: number }) => (
-  <motion.button
-    type="button"
-    whileTap={status === 'idle' ? PRESS : undefined}
-    onClick={onClick}
-    disabled={status !== 'idle'}
-    aria-label={total > 0 ? `Сохранить, заполнено ${picked} из ${total}` : 'Сохранить'}
-    className={`pointer-events-auto flex h-12 w-[200px] items-center justify-center gap-2 rounded-full text-[17px] font-bold leading-[22px] shadow-[0_8px_24px_rgba(11,14,20,0.6)] ${BTN_LIME}`}
-  >
-    <AnimatePresence mode="wait" initial={false}>
-      {status === 'idle' && (
-        <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="flex items-baseline gap-2">
-          Сохранить
-          {total > 0 && <span className="text-[13px] font-semibold tabular-nums text-pc-on-accent/60">{picked}/{total}</span>}
-        </motion.span>
-      )}
-      {status === 'loading' && (
-        <motion.span key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
-          className="size-5 animate-spin rounded-full border-2 border-pc-on-accent/30 border-t-pc-on-accent" aria-label="Сохраняем" />
-      )}
-      {status === 'success' && (
-        <motion.span key="success" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2, ease: EASE_OUT }} className="flex items-center gap-2">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Сохранено
-        </motion.span>
-      )}
-    </AnimatePresence>
-  </motion.button>
+const Check = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
+
+// Сетка сохраняется сама, поэтому внизу не кнопка, а состояние. Кнопкой оно становится, когда есть что нажать:
+// повторить, если не сохранилось, или открыть карточку чемпиона, когда всё заполнено.
+const SaveBar = ({ status, picked, total, onRetry, onReady }: {
+  status: SaveStatus; picked: number; total: number; onRetry: () => void; onReady: () => void;
+}) => {
+  if (total === 0) return null;
+  const box = 'pointer-events-auto flex h-12 min-w-[200px] items-center justify-center gap-2 rounded-full px-6 tabular-nums';
+  if (status === 'error') {
+    return (
+      <motion.button type="button" whileTap={PRESS} onClick={onRetry} className={`${box} text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
+        Не сохранено. Повторить
+      </motion.button>
+    );
+  }
+  if (picked >= total) {
+    return (
+      <motion.button type="button" whileTap={PRESS} onClick={onReady} className={`${box} text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
+        <Check />Сетка готова
+      </motion.button>
+    );
+  }
+  const saved = status === 'saved' || (status === 'idle' && picked > 0);  // idle: на экране то, что лежит на сервере
+  return (
+    <div className={`${box} bg-pc-chip text-[15px] font-semibold leading-[20px] text-pc-text`}>
+      {saved && <span className="text-pc-lime"><Check /></span>}
+      <span role="status">{status === 'saving' ? 'Сохраняем…' : saved ? 'Сохранено' : 'Выбрано'}</span>
+      <span className="text-pc-muted">{picked} из {total}</span>
+    </div>
+  );
+};
+
+const ADVANCE_MS = 450;  // успеть увидеть свой выбор, прежде чем откроется следующий раунд
 
 const clean = (name: string | undefined | null) => (!name || name === 'TBD' || name.toLowerCase() === 'bye' ? 'tbd' : name);
 
 export default function ActiveBracket({ tournament }: { tournament: Tournament }) {
-  const { bracket, selectedRound, setSelectedRound, rounds, handlePick, savePicks, saveStatus } = useActiveTournament(tournament);
+  const { bracket, selectedRound, setSelectedRound, rounds, handlePick, saveNow, saveStatus } = useActiveTournament(tournament);
   const { impact, notification, selection } = useHapticFeedback();
+  const [celebrate, setCelebrate] = useState(false);
+  const closeCard = useCallback(() => setCelebrate(false), []);
   const accent = accentOf(tournament);
 
-  useEffect(() => {
-    if (saveStatus === 'success') notification('success');
-  }, [saveStatus, notification]);
+  const next = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(next.current), []);
 
   if (!selectedRound) return null;
 
-  // Сколько матчей раунда уже с выбранным победителем. Champion следует из финала и не считается.
   const done: Record<string, boolean> = {};
-  let pickedTotal = 0;
-  let matchesTotal = 0;
-  let roundPicked = 0;
   rounds.forEach((r) => {
-    if (r === 'Champion') return;
-    const ms = bracket[r] || [];
-    const picked = ms.filter((m) => !!m.predicted_winner).length;
-    done[r] = ms.length > 0 && picked >= ms.length;
-    if (r === selectedRound) roundPicked = picked;
-    pickedTotal += picked;
-    matchesTotal += ms.length;
+    const p = roundProgress(bracket, r);
+    done[r] = p.total > 0 && p.picked >= p.total;
   });
-  const roundTotal = selectedRound === 'Champion' ? 0 : (bracket[selectedRound] || []).length;
+  const total = bracketProgress(bracket, rounds);
+  const inRound = roundProgress(bracket, selectedRound);
+  const champion = bracket['Champion']?.[0]?.predicted_winner;
 
-  const changeRound = (next: string) => {
-    const idx = rounds.indexOf(selectedRound);
-    const nIdx = rounds.indexOf(next);
-    if (idx === nIdx || nIdx < 0) return;
+  const changeRound = (to: string) => {
+    clearTimeout(next.current);
+    if (to === selectedRound || !rounds.includes(to)) return;
     selection();
-    setSelectedRound(next);
+    setSelectedRound(to);
   };
 
   const pick = (round: string, matchId: string, player: string) => {
     if (player === 'TBD' || player === 'Bye') return;
     impact('light');
-    handlePick(round, matchId, player);
+    const after = handlePick(round, matchId, player);
+    if (!after) return;
+    clearTimeout(next.current);
+
+    const all = bracketProgress(after, rounds);
+    const champChanged = after['Champion']?.[0]?.predicted_winner !== champion;
+    if (all.picked >= all.total && (total.picked < total.total || champChanged)) {
+      notification('success');
+      next.current = setTimeout(() => setCelebrate(true), ADVANCE_MS);
+      return;
+    }
+    // Раунд только что заполнен: открываем ближайший, где ещё есть что выбрать
+    const now = roundProgress(after, round);
+    if (done[round] || now.picked < now.total) return;
+    const i = rounds.indexOf(round);
+    const to = [...rounds.slice(i + 1), ...rounds.slice(0, i)].find((r) => {
+      const p = roundProgress(after, r);
+      return p.picked < p.total;
+    });
+    if (to) next.current = setTimeout(() => { selection(); setSelectedRound(to); }, ADVANCE_MS);
   };
 
-  const save = () => { impact('medium'); savePicks(); };
+  const saveBar = <SaveBar status={saveStatus} picked={total.picked} total={total.total} onRetry={saveNow} onReady={() => { impact('light'); setCelebrate(true); }} />;
   const renderCard = (round: string, m: BracketMatch) => {
     const myPick = m.predicted_winner;
     const status = (name: string | null | undefined): RowStatus => {
@@ -123,7 +143,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
               <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} done={done} />
             </div>
             <div className="hidden lg:block">
-              <SaveButton onClick={save} status={saveStatus} picked={pickedTotal} total={matchesTotal} />
+              {saveBar}
             </div>
           </div>
         </aside>
@@ -132,8 +152,8 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
           {/* Компьютер: заголовок раунда на одной линии с верхом обложки */}
           <div className="mb-4 hidden h-[34px] items-baseline justify-between lg:flex">
             <h2 className="text-[28px] font-bold leading-[34px] tracking-[-0.01em]">{roundLabel(selectedRound)}</h2>
-            {roundTotal > 0 && (
-              <span className="text-[15px] font-medium leading-[20px] tabular-nums text-pc-muted">Выбрано {roundPicked} из {roundTotal}</span>
+            {inRound.total > 0 && (
+              <span className="text-[15px] font-medium leading-[20px] tabular-nums text-pc-muted">Выбрано {inRound.picked} из {inRound.total}</span>
             )}
           </div>
 
@@ -150,10 +170,15 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
         </main>
       </div>
 
-      {/* Телефон: кнопка поверх списка, под ней затемнение, чтобы карточки не спорили с ней */}
+      {/* Телефон: состояние поверх списка, под ней затемнение, чтобы карточки не спорили с ним */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-pc-base via-pc-base/80 to-transparent pb-[calc(16px+env(safe-area-inset-bottom))] pt-10 lg:hidden">
-        <SaveButton onClick={save} status={saveStatus} picked={pickedTotal} total={matchesTotal} />
+        {saveBar}
       </div>
+
+      {champion && (
+        <ChampionCard open={celebrate} onClose={closeCard} champion={champion} tournament={tournament} accent={accent}
+          status={saveStatus} total={total.total} />
+      )}
     </div>
   );
 }

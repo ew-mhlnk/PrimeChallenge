@@ -6,7 +6,7 @@ const CHECK_MS = 30_000;
 /** От каких тем зависит запрос. Пустой список — экран обновляется только при открытии и возврате в приложение. */
 export function topicsOf(url: string): string[] {
   const [path, query] = url.split('?');
-  if (path === '/api/tournaments') return ['tournaments'];
+  if (path === '/api/tournaments' || path === '/api/tournaments/progress') return ['tournaments'];
   if (path === '/api/leaderboard/list') return ['tournaments', 'scores'];
   if (path === '/api/daily/matches') {
     const day = new URLSearchParams(query).get('target_date');
