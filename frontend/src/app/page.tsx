@@ -8,12 +8,13 @@ import { HomeRooms } from '@/components/rooms/HomeRooms';
 import { BracketHero } from '@/components/home/BracketHero';
 import { DailyStrip } from '@/components/home/DailyStrip';
 import { WeekTournaments } from '@/components/home/WeekTournaments';
+import { SeasonProgress } from '@/components/home/SeasonProgress';
 import { SectionHead } from '@/components/home/shared';
 import Intro from '@/components/onboarding/Intro';
 
 // Главная по макету Figma «TennisChallenge → Clean → 01 Главная».
 // Телефон: одна колонка 16px от краёв. Планшет: колонка до 720px.
-// Компьютер (от 1024px): «Моя сетка» и «Матчи дня» рядом одной высоты, ниже турниры и комнаты.
+// Компьютер (от 1024px): «Моя сетка» и «Матчи дня» рядом одной высоты, ниже турниры, прогресс сезона и комнаты.
 export default function Home() {
   const { tournaments, error, isLoading } = useTournaments();
   // Пока список грузится, блоки показывают скелетоны, а не пустые состояния
@@ -57,7 +58,7 @@ export default function Home() {
           {error && <p className="text-[15px] text-pc-live">Не получилось загрузить турниры: {error}</p>}
 
           {/* Компьютер: сетка 12 колонок. «Моя сетка» (8) и «Матчи дня» (4) одной высоты, у обеих заголовок
-              на одной линии; ниже «Турниры недели» и «Комнаты» во всю ширину. Телефон: всё по очереди. */}
+              на одной линии; ниже «Турниры недели», «Прогресс сезона» и «Комнаты» во всю ширину. Телефон: всё по очереди. */}
           <div className="flex flex-col gap-8 lg:grid lg:grid-cols-12 lg:gap-x-6 lg:gap-y-12">
             <section className="min-w-0 lg:col-span-8">
               <SectionHead title="Моя сетка" className="hidden lg:flex" />
@@ -65,6 +66,7 @@ export default function Home() {
             </section>
             <div className="min-w-0 lg:col-span-4"><DailyStrip /></div>
             <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={loaded} /></div>
+            <div className="min-w-0 lg:col-span-12"><SeasonProgress tournaments={loaded} /></div>
           </div>
 
           {!authLoading && <HomeRooms guest={guest} />}
