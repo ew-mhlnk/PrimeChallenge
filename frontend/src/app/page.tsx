@@ -9,6 +9,7 @@ import { BracketHero } from '@/components/home/BracketHero';
 import { DailyStrip } from '@/components/home/DailyStrip';
 import { WeekTournaments } from '@/components/home/WeekTournaments';
 import { SectionHead } from '@/components/home/shared';
+import Intro from '@/components/onboarding/Intro';
 
 // Главная по макету Figma «TennisChallenge → Clean → 01 Главная».
 // Телефон: одна колонка 16px от краёв. Планшет: колонка до 720px.
@@ -66,6 +67,7 @@ export default function Home() {
 
           {!authLoading && <HomeRooms guest={guest} />}
         </main>
+        <Intro tournaments={tournaments} />
       </div>
     </MotionConfig>
   );

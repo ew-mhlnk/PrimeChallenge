@@ -12,6 +12,8 @@ import RoundsTrack from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
 import ChampionCard from './ChampionCard';
+import Hint from '../onboarding/Hint';
+import { useOnboarding } from '@/hooks/useOnboarding';
 import { BTN_LIME, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
 
@@ -53,6 +55,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const { bracket, selectedRound, setSelectedRound, rounds, handlePick, saveNow, saveStatus } = useActiveTournament(tournament);
   const { impact, notification, selection } = useHapticFeedback();
   const [celebrate, setCelebrate] = useState(false);
+  const { show: hinting, close: closeHint } = useOnboarding('bracket');
   const closeCard = useCallback(() => setCelebrate(false), []);
   const accent = accentOf(tournament);
 
@@ -72,11 +75,20 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const inRound = roundProgress(bracket, selectedRound);
   const champion = bracket['Champion']?.[0]?.predicted_winner;
 
+  // Новичку: сначала как выбирать, после первого выбора — что дальше. Открыл другой раунд, значит, разобрался
+  const hint = hinting && total.picked < total.total && (
+    <Hint key={total.picked ? 'next' : 'pick'} onClose={closeHint}
+      text={total.picked
+        ? 'Победитель прошёл дальше. Выбор можно менять до закрытия.'
+        : 'Нажми на того, кто победит. Он пройдёт в следующий раунд.'} />
+  );
+
   const changeRound = (to: string) => {
     clearTimeout(next.current);
     if (to === selectedRound || !rounds.includes(to)) return;
     selection();
     setSelectedRound(to);
+    if (hinting && total.picked) closeHint();
   };
 
   const pick = (round: string, matchId: string, player: string) => {
@@ -151,6 +163,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
             <div className="hidden lg:block">
               {saveButton}
             </div>
+            {hint && <div className="mt-4 hidden lg:block">{hint}</div>}
           </div>
         </aside>
 
@@ -180,6 +193,9 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-pc-base via-pc-base/80 to-transparent pb-[calc(16px+env(safe-area-inset-bottom))] pt-10 lg:hidden">
         {saveButton}
       </div>
+
+      {/* Телефон: подсказка над кнопкой (кнопка 48, под ней 16, между ними 12) */}
+      {hint && <div className="fixed inset-x-4 bottom-[calc(76px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-[440px] lg:hidden">{hint}</div>}
 
       {champion && (
         <ChampionCard open={celebrate} onClose={closeCard} champion={champion} tournament={tournament} accent={accent}

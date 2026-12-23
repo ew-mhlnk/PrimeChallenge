@@ -2,9 +2,13 @@
 
 import { MotionConfig } from 'framer-motion';
 import { useDailyChallenge } from '@/hooks/useDailyChallenge';
+import { isGuest } from '@/lib/loginPrompt';
 import { DateSelector } from '@/components/daily/DateSelector';
 import { DailyMatchCard } from '@/components/daily/DailyMatchCard';
 import { EmptyState } from '@/components/home/shared';
+import Hint from '@/components/onboarding/Hint';
+import { useOnboarding } from '@/hooks/useOnboarding';
+import { markSeen } from '@/lib/onboarding';
 
 // Экран Дейли по макетам «04 Календарь — есть матчи» и «05 Календарь — нет матчей» (Figma: Clean).
 // Сверху неделя, под ней 32 и карточки матчей через 12. Телефон: поля 16; планшет и компьютер: колонка 720.
@@ -14,6 +18,10 @@ const sameDay = (a: Date, b: Date) =>
 
 export default function DailyPage() {
   const { matches, isLoading, makePick, selectedDate, setSelectedDate } = useDailyChallenge();
+
+  const hint = useOnboarding('daily');
+  // Выбрал сам — подсказка больше не нужна, но сейчас её не убираем: список прыгнул бы под пальцем
+  const pick: typeof makePick = (id, w) => { if (!isGuest()) markSeen('daily'); makePick(id, w); };
 
   const completed = matches.filter((m) => m.status === 'COMPLETED' && Number(m.winner) > 0);
   const guessed = completed.filter((m) => Number(m.my_pick) === Number(m.winner)).length;
@@ -43,6 +51,10 @@ export default function DailyPage() {
               />
             ) : (
               <>
+                {hint.show && matches.some((m) => (m.status || 'PLANNED').toUpperCase() === 'PLANNED') && (
+                  <Hint className="mb-4" onClose={hint.close}
+                    text="Нажми на того, кто победит. За верный прогноз 1 балл." />
+                )}
                 {/* Итог дня: сколько выбрано, а когда матчи сыграны — сколько угадано */}
                 <p className="mb-3 flex h-5 items-center justify-between text-[15px] font-medium leading-[20px] text-pc-muted">
                   <span>Матчей: <span className="tabular-nums">{matches.length}</span></span>
@@ -51,7 +63,7 @@ export default function DailyPage() {
                   </span>
                 </p>
                 <div className="flex flex-col gap-3">
-                  {matches.map((m) => <DailyMatchCard key={m.id} match={m} onPick={makePick} />)}
+                  {matches.map((m) => <DailyMatchCard key={m.id} match={m} onPick={pick} />)}
                 </div>
               </>
             )}

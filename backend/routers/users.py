@@ -47,6 +47,14 @@ def get_cabinet(db: Session = Depends(get_db), user: dict = Depends(get_current_
     return build_cabinet(db, user["id"])
 
 
+@router.get("/profile/new")
+@releases_db
+def is_new_player(db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Новичок — тот, кто ещё не сделал ни одного прогноза. По этому признаку показываем знакомство и подсказки."""
+    played = (models.UserPick, models.BracketPick, models.FinalsPick, models.DailyPick, models.UserScore)
+    return {"new": not any(db.query(m.user_id).filter(m.user_id == user["id"]).first() for m in played)}
+
+
 # --- Логика ---
 
 def _category_filter(query, cat: str):

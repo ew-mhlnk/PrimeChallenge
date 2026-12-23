@@ -1,7 +1,9 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import Screen from '@/components/Screen';
-import { SURFACE } from '@/components/home/shared';
+import { BTN_CHIP, SURFACE } from '@/components/home/shared';
+import { restartOnboarding } from '@/lib/onboarding';
 
 // Очки за угаданный матч: раунд → ТБШ, 1000, 500, 250 (как в настройках подсчёта)
 const ROWS: [string, ...(number | null)[]][] = [
@@ -18,6 +20,7 @@ const H2 = 'text-[20px] font-bold leading-[26px] tracking-[-0.01em]';
 const P = 'mt-2 text-pretty text-[16px] leading-[24px] text-pc-muted';
 
 export default function RulesPage() {
+  const router = useRouter();
   return (
     <Screen back narrow title="Правила">
       <div className="flex flex-col gap-8">
@@ -59,6 +62,11 @@ export default function RulesPage() {
             Каждый игровой день выбирай победителей отдельных матчей. <span className="font-semibold text-pc-text">Один верный прогноз — один балл</span> в рейтинг Дейли.
           </p>
         </section>
+
+        <button type="button" onClick={() => { restartOnboarding(); router.push('/'); }}
+          className={`login-press flex h-12 items-center justify-center self-start rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
+          Показать, как играть
+        </button>
       </div>
     </Screen>
   );
