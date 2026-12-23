@@ -13,7 +13,7 @@ import { AO_BG, nextAustralianOpen } from '@/components/tournament/australianOpe
 // «Моя сетка»: карусель открытых сеток (макет: 01 Главная, блок 408×200).
 // Телефон: всё по центру, как в макете. Компьютер: текст и кнопка слева, обложка турнира справа.
 
-function useNow(stepMs = 30_000) {
+export function useNow(stepMs = 30_000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), stepMs);
