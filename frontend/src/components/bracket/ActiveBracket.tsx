@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { BracketMatch, Tournament } from '@/types';
 import { bracketProgress, roundProgress, useActiveTournament } from '@/hooks/useActiveTournament';
@@ -14,7 +14,7 @@ import RoundTabs from './RoundTabs';
 import ChampionCard from './ChampionCard';
 import Hint from '../onboarding/Hint';
 import { useOnboarding } from '@/hooks/useOnboarding';
-import { BTN_LIME, PRESS } from '../home/shared';
+import { BTN_CHIP, EASE_OUT, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
 
 // Заполнение сетки, макеты 03a (WTA, фиолетовый) и 03b (ATP, синий).
@@ -28,23 +28,55 @@ const Check = () => (
 // Сетка сохраняется и сама, а кнопка даёт сохранить сразу и увидеть подтверждение
 type Press = 'idle' | 'loading' | 'success';
 
+// Счётчик: при новом выборе цифра перекатывается вверх, при сбросе выбора вниз
+const Counter = ({ picked, total }: { picked: number; total: number }) => {
+  const [seen, setSeen] = useState({ picked, up: true });
+  if (seen.picked !== picked) setSeen({ picked, up: picked > seen.picked });
+  const y = seen.up ? 8 : -8;
+  return (
+    <span className="inline-flex text-[13px] font-semibold tabular-nums opacity-70">
+      <AnimatePresence mode="popLayout" initial={false} custom={y}>
+        <motion.span key={picked} custom={y} variants={ROLL} initial="from" animate="on" exit="to" transition={{ duration: 0.18, ease: EASE_OUT }}>{picked}</motion.span>
+      </AnimatePresence>
+      /{total}
+    </span>
+  );
+};
+const ROLL = {
+  from: (y: number) => ({ y, opacity: 0 }),
+  on: { y: 0, opacity: 1 },
+  to: (y: number) => ({ y: -y, opacity: 0 }),
+};
+
+// Кнопка и есть шкала: лайм заливает её слева направо по мере заполнения сетки. Два одинаковых слоя друг на друге:
+// тёмный снизу и лаймовый сверху, у верхнего открыта только заполненная часть, поэтому текст меняет цвет ровно на границе.
 const SaveButton = ({ press, failed, picked, total, onClick }: {
   press: Press; failed: boolean; picked: number; total: number; onClick: () => void;
-}) => (
-  <motion.button type="button" whileTap={press === 'idle' ? PRESS : undefined} onClick={onClick} disabled={press !== 'idle'}
-    className={`pointer-events-auto flex h-12 min-w-[200px] items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
-    {press === 'loading' ? (
-      <span className="size-5 animate-spin rounded-full border-2 border-pc-on-accent/30 border-t-pc-on-accent" role="status" aria-label="Сохраняем" />
-    ) : press === 'success' ? (
-      <span role="status" className="flex items-center gap-2"><Check />Сохранено</span>
-    ) : failed ? 'Не сохранено. Повторить' : (
-      <span className="flex items-baseline gap-2">
-        Сохранить
-        {total > 0 && <span className="text-[13px] font-semibold tabular-nums text-pc-on-accent/70"><span className="sr-only">выбрано </span>{picked}/{total}</span>}
-      </span>
-    )}
-  </motion.button>
-);
+}) => {
+  const label = press === 'loading' ? 'Сохраняем' : press === 'success' ? 'Сохранено' : failed ? 'Не сохранено. Повторить' : `Сохранить, выбрано ${picked} из ${total}`;
+  const content = press === 'loading' ? (
+    <span className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+  ) : press === 'success' ? (
+    <><Check />Сохранено</>
+  ) : failed ? 'Не сохранено. Повторить' : (
+    <span className="flex items-baseline gap-2">Сохранить{total > 0 && <Counter picked={picked} total={total} />}</span>
+  );
+  const layer = 'flex h-full items-center justify-center gap-2 px-6';
+  const left = total > 0 ? 100 - (picked / total) * 100 : 0;
+  return (
+    <MotionConfig reducedMotion="user">
+      <motion.button type="button" whileTap={press === 'idle' ? PRESS : undefined} onClick={onClick} disabled={press !== 'idle'} aria-label={label}
+        className={`pointer-events-auto relative h-12 min-w-[200px] overflow-hidden rounded-full text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
+        <span aria-hidden className={layer}>{content}</span>
+        <span aria-hidden className={`absolute inset-0 bg-pc-lime text-pc-on-accent transition-[clip-path] duration-[400ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${layer}`}
+          style={{ clipPath: `inset(0 ${left}% 0 0)` }}>{content}</span>
+        {/* Контур поверх слоёв: и почти пустая кнопка остаётся главной на экране */}
+        <span aria-hidden className="absolute inset-0 rounded-full shadow-[inset_0_0_0_2px_#B8F227]" />
+      </motion.button>
+      <span role="status" className="sr-only">{press === 'success' ? 'Сохранено' : ''}</span>
+    </MotionConfig>
+  );
+};
 
 const CONFIRM_MS = 1500;  // сколько кнопка показывает «Сохранено»
 const ADVANCE_MS = 450;  // успеть увидеть свой выбор, прежде чем откроется следующий раунд
@@ -66,14 +98,15 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
 
   if (!selectedRound) return null;
 
-  const done: Record<string, boolean> = {};
-  rounds.forEach((r) => {
-    const p = roundProgress(bracket, r);
-    done[r] = p.total > 0 && p.picked >= p.total;
-  });
   const total = bracketProgress(bracket, rounds);
   const inRound = roundProgress(bracket, selectedRound);
   const champion = bracket['Champion']?.[0]?.predicted_winner;
+  // Доля заполненных матчей каждого раунда, от 0 до 1. Чемпион известен, как только выбран победитель финала
+  const filled: Record<string, number> = {};
+  rounds.forEach((r) => {
+    const p = roundProgress(bracket, r);
+    filled[r] = r === 'Champion' ? Number(!!champion) : p.total > 0 ? p.picked / p.total : 0;
+  });
 
   // Новичку: сначала как выбирать, после первого выбора — что дальше. Открыл другой раунд, значит, разобрался
   const hint = hinting && total.picked < total.total && (
@@ -107,7 +140,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
     }
     // Раунд только что заполнен: открываем ближайший, где ещё есть что выбрать
     const now = roundProgress(after, round);
-    if (done[round] || now.picked < now.total) return;
+    if (filled[round] >= 1 || now.picked < now.total) return;
     const i = rounds.indexOf(round);
     const to = [...rounds.slice(i + 1), ...rounds.slice(0, i)].find((r) => {
       const p = roundProgress(after, r);
@@ -158,7 +191,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
           <div className="lg:sticky lg:top-[104px]">
             <BracketHeader tournament={tournament} accent={accent} />
             <div className="px-4 lg:px-0">
-              <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} done={done} />
+              <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} filled={filled} />
             </div>
             <div className="hidden lg:block">
               {saveButton}
