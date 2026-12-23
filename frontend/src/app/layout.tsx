@@ -29,9 +29,9 @@ export const metadata: Metadata = {
     type: 'website', siteName: 'Теннисный челлендж', locale: 'ru_RU', alternateLocale: ['en_US'],
     title: 'Теннисный челлендж: угадывай сетки турниров ATP и WTA',
     description: DESCRIPTION_RU,
-    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Теннисный челлендж' }],
+    images: [{ url: '/og.jpg', width: 1200, height: 630, alt: 'Теннисный челлендж' }],
   },
-  twitter: { card: 'summary_large_image', images: ['/og.png'] },
+  twitter: { card: 'summary_large_image', images: ['/og.jpg'] },
   // Коды подтверждения из Яндекс Вебмастера и Google Search Console (они публичные, кладутся в Coolify)
   verification: {
     yandex: process.env.NEXT_PUBLIC_YANDEX_VERIFICATION || undefined,

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   openGraph: {
     locale: 'en_US', alternateLocale: ['ru_RU'], siteName: 'Tennis Challenge',
     title: 'Tennis Challenge: predict ATP and WTA brackets', description: DESCRIPTION_EN,
-    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Tennis Challenge' }],
+    images: [{ url: '/og.jpg', width: 1200, height: 630, alt: 'Tennis Challenge' }],
   },
 };
 
