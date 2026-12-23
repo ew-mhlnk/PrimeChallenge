@@ -36,16 +36,31 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   COMPLETED: { label: 'Завершён', cls: 'text-pc-muted/70' },
 };
 
+// Australian Open: свой фон (Figma 73:229). Градиент слева направо и узор 218×184,
+// прижатый к правому краю с выходом на 11px; лишнее обрезает скругление карточки.
+const isAustralianOpen = (t: Tournament) => /australian\s+open|чемпионат австралии/i.test(t.name || '');
+
+const AO_BG = {
+  backgroundImage: "url('/images/slams/australian-open.webp'), linear-gradient(to right, #038ACC 0%, #1542A9 51.056%, #1C2F8D 70.67%)",
+  backgroundPosition: 'right -11px top -17px, 0 0',
+  backgroundSize: '218px 184px, 100% 100%',
+  backgroundRepeat: 'no-repeat',
+};
+
 export function CalendarCard({ t }: { t: Tournament }) {
   const { impact } = useHapticFeedback();
   const surface = surfaceOf(t.surface);
   const cat = categoryOf(t);
   const st = STATUS[t.status];
+  const ao = isAustralianOpen(t);
 
   return (
     <motion.div whileTap={PRESS} className="min-w-0">
       <Link href={`/tournament/${t.id}`} onClick={() => impact('light')}
-        className={`${SURFACE} ${CARD_LINK} group flex h-[140px] gap-3 rounded-[24px] p-3`}>
+        style={ao ? AO_BG : undefined}
+        className={`${SURFACE} ${CARD_LINK} group relative flex h-[140px] gap-3 rounded-[24px] p-3`}>
+        {/* Градиент перекрывает смену фона из CARD_LINK, поэтому наведение и нажатие показывает слой поверх */}
+        {ao && <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[24px] bg-pc-text opacity-0 transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-[0.06] group-active:opacity-[0.1]" />}
         {/* Обложка */}
         <div className="relative h-[116px] w-[132px] shrink-0 overflow-hidden rounded-[12px] bg-pc-chip">
           {t.image_url ? (
