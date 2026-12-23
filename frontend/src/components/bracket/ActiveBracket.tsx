@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import { BracketMatch, Tournament } from '@/types';
-import { bracketProgress, roundProgress, SaveStatus, useActiveTournament } from '@/hooks/useActiveTournament';
+import { bracketProgress, roundProgress, useActiveTournament } from '@/hooks/useActiveTournament';
+import { requireLogin } from '@/lib/loginPrompt';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BracketMatchCard, RowStatus } from './BracketMatchCard';
 import RoundsTrack from './RoundsTrack';
@@ -14,44 +16,35 @@ import { BTN_LIME, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
 
 // Заполнение сетки, макеты 03a (WTA, фиолетовый) и 03b (ATP, синий).
-// Телефон: шапка, вкладки раундов, матчи, состояние сохранения внизу поверх.
+// Телефон: шапка, вкладки раундов, матчи, «Сохранить» внизу поверх.
 // Компьютер: общая сетка 12 колонок, шапка и вкладки слева на 4, матчи справа на 8.
 
 const Check = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 
-// Сетка сохраняется сама, поэтому внизу не кнопка, а состояние. Кнопкой оно становится, когда есть что нажать:
-// повторить, если не сохранилось, или открыть карточку чемпиона, когда всё заполнено.
-const SaveBar = ({ status, picked, total, onRetry, onReady }: {
-  status: SaveStatus; picked: number; total: number; onRetry: () => void; onReady: () => void;
-}) => {
-  if (total === 0) return null;
-  const box = 'pointer-events-auto flex h-12 min-w-[200px] items-center justify-center gap-2 rounded-full px-6 tabular-nums';
-  if (status === 'error') {
-    return (
-      <motion.button type="button" whileTap={PRESS} onClick={onRetry} className={`${box} text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
-        Не сохранено. Повторить
-      </motion.button>
-    );
-  }
-  if (picked >= total) {
-    return (
-      <motion.button type="button" whileTap={PRESS} onClick={onReady} className={`${box} text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
-        <Check />Сетка готова
-      </motion.button>
-    );
-  }
-  const saved = status === 'saved' || (status === 'idle' && picked > 0);  // idle: на экране то, что лежит на сервере
-  return (
-    <div className={`${box} bg-pc-chip text-[15px] font-semibold leading-[20px] text-pc-text`}>
-      {saved && <span className="text-pc-lime"><Check /></span>}
-      <span role="status">{status === 'saving' ? 'Сохраняем…' : saved ? 'Сохранено' : 'Выбрано'}</span>
-      <span className="text-pc-muted">{picked} из {total}</span>
-    </div>
-  );
-};
+// Сетка сохраняется и сама, а кнопка даёт сохранить сразу и увидеть подтверждение
+type Press = 'idle' | 'loading' | 'success';
 
+const SaveButton = ({ press, failed, picked, total, onClick }: {
+  press: Press; failed: boolean; picked: number; total: number; onClick: () => void;
+}) => (
+  <motion.button type="button" whileTap={press === 'idle' ? PRESS : undefined} onClick={onClick} disabled={press !== 'idle'}
+    className={`pointer-events-auto flex h-12 min-w-[200px] items-center justify-center gap-2 rounded-full px-6 text-[17px] font-bold leading-[22px] ${BTN_LIME}`}>
+    {press === 'loading' ? (
+      <span className="size-5 animate-spin rounded-full border-2 border-pc-on-accent/30 border-t-pc-on-accent" role="status" aria-label="Сохраняем" />
+    ) : press === 'success' ? (
+      <span role="status" className="flex items-center gap-2"><Check />Сохранено</span>
+    ) : failed ? 'Не сохранено. Повторить' : (
+      <span className="flex items-baseline gap-2">
+        Сохранить
+        {total > 0 && <span className="text-[13px] font-semibold tabular-nums text-pc-on-accent/70"><span className="sr-only">выбрано </span>{picked}/{total}</span>}
+      </span>
+    )}
+  </motion.button>
+);
+
+const CONFIRM_MS = 1500;  // сколько кнопка показывает «Сохранено»
 const ADVANCE_MS = 450;  // успеть увидеть свой выбор, прежде чем откроется следующий раунд
 
 const clean = (name: string | undefined | null) => (!name || name === 'TBD' || name.toLowerCase() === 'bye' ? 'tbd' : name);
@@ -64,7 +57,9 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const accent = accentOf(tournament);
 
   const next = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(next.current), []);
+  const [press, setPress] = useState<Press>('idle');
+  const confirm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { clearTimeout(next.current); clearTimeout(confirm.current); }, []);
 
   if (!selectedRound) return null;
 
@@ -109,7 +104,18 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
     if (to) next.current = setTimeout(() => { selection(); setSelectedRound(to); }, ADVANCE_MS);
   };
 
-  const saveBar = <SaveBar status={saveStatus} picked={total.picked} total={total.total} onRetry={saveNow} onReady={() => { impact('light'); setCelebrate(true); }} />;
+  const save = async () => {
+    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return;
+    if (total.picked === 0) { toast('Сначала выбери победителя хотя бы в одном матче', { id: 'bracket-empty' }); return; }
+    impact('medium');
+    setPress('loading');
+    if (!(await saveNow())) { notification('error'); setPress('idle'); return; }
+    notification('success');
+    setPress('success');
+    confirm.current = setTimeout(() => setPress('idle'), CONFIRM_MS);
+  };
+
+  const saveButton = <SaveButton press={press} failed={saveStatus === 'error'} picked={total.picked} total={total.total} onClick={save} />;
   const renderCard = (round: string, m: BracketMatch) => {
     const myPick = m.predicted_winner;
     const status = (name: string | null | undefined): RowStatus => {
@@ -143,7 +149,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
               <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} done={done} />
             </div>
             <div className="hidden lg:block">
-              {saveBar}
+              {saveButton}
             </div>
           </div>
         </aside>
@@ -170,9 +176,9 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
         </main>
       </div>
 
-      {/* Телефон: состояние поверх списка, под ней затемнение, чтобы карточки не спорили с ним */}
+      {/* Телефон: кнопка поверх списка, под ней затемнение, чтобы карточки не спорили с ней */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-pc-base via-pc-base/80 to-transparent pb-[calc(16px+env(safe-area-inset-bottom))] pt-10 lg:hidden">
-        {saveBar}
+        {saveButton}
       </div>
 
       {champion && (
