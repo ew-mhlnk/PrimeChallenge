@@ -1,13 +1,13 @@
 'use client';
 
-import { getAuthSync } from '@/lib/auth';
+import { api, ApiError } from '@/lib/api';
 import { requireLogin } from '@/lib/loginPrompt';
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
 import { pickRound, useSetSavedBracket } from '@/hooks/useTournament';
 
-type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
+export type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 type PickPayload = {
   tournament_id: number; round: string; match_number: number; predicted_winner: string;
 };
@@ -143,21 +143,105 @@ function mergeUnsaved(data: Tournament, local: BracketRoundMap): { bracket: Brac
   return { bracket: merged, lost };
 }
 
+/** Матч, в котором есть кого выбирать: проход без соперника (Bye) в счёт не идёт. */
+export const isPlayable = (m: BracketMatch) => !isBye(m.player1?.name) && !isBye(m.player2?.name);
+
+/** Сколько матчей круга заполнено. Champion следует из финала и сам не считается. */
+export function roundProgress(bracket: BracketRoundMap, round: string) {
+  const ms = round === 'Champion' ? [] : (bracket[round] || []).filter(isPlayable);
+  return { picked: ms.filter((m) => !!m.predicted_winner).length, total: ms.length };
+}
+
+export function bracketProgress(bracket: BracketRoundMap, rounds: string[]) {
+  return rounds.map((r) => roundProgress(bracket, r))
+    .reduce((a, b) => ({ picked: a.picked + b.picked, total: a.total + b.total }), { picked: 0, total: 0 });
+}
+
+const SAVE_DELAY_MS = 1000;  // ждём, пока игрок выбирает подряд, и сохраняем одним запросом
+
+/** idle — в этот заход ещё ничего не меняли. */
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
 export function useActiveTournament(tournament: Tournament) {
   const id = tournament.id.toString();
   const rounds = tournament.rounds || [];
   const setSavedBracket = useSetSavedBracket(id);
 
-  const [bracket, setBracket] = useState<BracketRoundMap>(() => buildUserBracket(tournament));
-  const [chosenRound, setSelectedRound] = useState<string | null>(null);
+  const [bracket, setBracketState] = useState<BracketRoundMap>(() => buildUserBracket(tournament));
+  // Вернулся к начатой сетке — открываем круг, где ещё есть что выбрать
+  const [chosenRound, setSelectedRound] = useState<string | null>(() => {
+    if (!bracketProgress(bracket, rounds).picked) return null;
+    return rounds.find((r) => { const p = roundProgress(bracket, r); return p.picked < p.total; }) ?? null;
+  });
   // Круги могут появиться, когда экран уже открыт (сетку создали позже турнира)
   const selectedRound = pickRound(rounds, chosenRound, tournament.starting_round);
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'loading' | 'success'>('idle');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
 
   const shown = useRef(tournament);
+  // Сетка на экране: сохранение берёт её отсюда, даже если экран уже закрыли
+  const current = useRef(bracket);
+  const setBracket = useCallback((next: BracketRoundMap) => { current.current = next; setBracketState(next); }, []);
   // Номер последней правки и номер последней сохранённой. Не равны — на экране есть несохранённый выбор.
   const edits = useRef(0);
   const savedEdits = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saving = useRef(false);
+
+  /** Сохранить сетку сейчас. Запросы идут по одному: выбор, сделанный во время сохранения, уходит следом. */
+  const saveNow = useCallback(async () => {
+    clearTimeout(timer.current);
+    if (saving.current || edits.current === savedEdits.current) return;
+    saving.current = true;
+    setSaveStatus('saving');
+    try {
+      while (edits.current !== savedEdits.current) {
+        const savingEdits = edits.current;
+        const sent = current.current;
+        const picks: PickPayload[] = Object.values(sent).flat().filter((m) => m.predicted_winner).map((m) => ({
+          tournament_id: Number(id), round: m.round, match_number: Number(m.match_number), predicted_winner: String(m.predicted_winner),
+        }));
+        // keepalive: запрос дойдёт, даже если приложение сразу закрыли
+        await api('/api/picks/bulk', { method: 'POST', body: JSON.stringify(picks), keepalive: true });
+        savedEdits.current = savingEdits;
+        // Пока сохраняли, выбор мог измениться: в кэш кладём только то, что совпадает с экраном
+        if (edits.current === savingEdits) setSavedBracket(sent, bracketProgress(sent, Object.keys(sent)));
+      }
+      setSaveStatus('saved');
+    } catch (e) {
+      console.error('Save error:', e);
+      setSaveStatus('error');
+      const status = e instanceof ApiError ? e.status : 0;
+      const text = (e as Error).message;
+      if (text === 'Tournament is closed') {
+        toast.error('Прогнозы уже закрыты. Последний выбор не сохранился.', { id: 'bracket-save' });
+      } else if (status === 401 || status === 403) {
+        toast.error('Сессия истекла. Обнови страницу, чтобы продолжить.', { id: 'bracket-save' });
+      } else {
+        toast.error(status === 400 ? text : 'Нет связи. Последний выбор пока не сохранён.', { id: 'bracket-save' });
+      }
+    } finally {
+      saving.current = false;
+    }
+  }, [id, setSavedBracket]);
+
+  const saveSoon = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(saveNow, SAVE_DELAY_MS);
+  }, [saveNow]);
+
+  // Не ждём паузу, если игрок уходит с экрана или сворачивает приложение. Связь вернулась — пробуем снова
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') saveNow(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('online', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', saveNow);
+      window.removeEventListener('online', saveNow);
+      saveNow();
+    };
+  }, [saveNow]);
 
   // Пришли свежие данные: показываем их, а несохранённый выбор переносим в новую сетку
   useEffect(() => {
@@ -167,102 +251,29 @@ export function useActiveTournament(tournament: Tournament) {
       setBracket(buildUserBracket(tournament));
       return;
     }
-    const { bracket: merged, lost } = mergeUnsaved(tournament, bracket);
+    const { bracket: merged, lost } = mergeUnsaved(tournament, current.current);
     setBracket(merged);
-    if (lost) toast('Состав сетки изменился. Проверьте свои прогнозы.', { id: 'bracket-changed' });
-  }, [tournament, bracket]);
+    edits.current += 1;  // сетка другая: то, что сейчас уходит на сервер, уже не последнее
+    saveSoon();
+    if (lost) toast('Состав сетки изменился. Проверь свои прогнозы.', { id: 'bracket-changed' });
+  }, [tournament, setBracket, saveSoon]);
 
-  const handlePick = (round: string, matchId: string, player: string) => {
-    if (!player || player === 'Bye' || player === 'TBD') return;
-    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return;
+  /** Выбрать победителя. Возвращает новую сетку или null, если ничего не изменилось. */
+  const handlePick = (round: string, matchId: string, player: string): BracketRoundMap | null => {
+    if (!isPlayer(player)) return null;
+    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return null;
+
+    const next: BracketRoundMap = JSON.parse(JSON.stringify(current.current));
+    const m = next[round]?.find((x) => x.id === matchId);
+    if (!m || !isPlayable(m) || m.predicted_winner === player) return null;
+    m.predicted_winner = player;
+    propagate(next, rounds, round, m.match_number, player, false);
 
     edits.current += 1;
-    setBracket((prev) => {
-      const nb: BracketRoundMap = JSON.parse(JSON.stringify(prev));
-      const m = nb[round]?.find((x) => x.id === matchId);
-      
-      if (m) {
-        if (m.player1?.name === 'Bye' || m.player2?.name === 'Bye') return prev;
-        m.predicted_winner = player;
-        propagate(nb, rounds, round, m.match_number, player, false);
-      }
-      return nb;
-    });
+    setBracket(next);
+    saveSoon();
+    return next;
   };
 
-  // --- SAVE ---
-  const savePicks = async () => {
-    if (!requireLogin()) return;
-    setSaveStatus('loading');
-    const savingEdits = edits.current;
-    
-    // Берем свежий initData перед отправкой
-    const initData = getAuthSync();
-    if (!initData) {
-        toast.error('Ошибка авторизации. Перезагрузка...');
-        setTimeout(() => window.location.reload(), 1500);
-        setSaveStatus('idle');
-        return;
-    }
-    
-    const picks: PickPayload[] = [];
-    Object.keys(bracket).forEach(r => bracket[r].forEach((m) => {
-        if (m.predicted_winner) {
-            picks.push({ 
-                tournament_id: parseInt(id, 10), 
-                round: m.round, 
-                match_number: Number(m.match_number), 
-                predicted_winner: String(m.predicted_winner) 
-            });
-        }
-    }));
-
-    if (picks.length === 0) {
-        toast('Вы ничего не выбрали!', { icon: '🤔' });
-        setSaveStatus('idle');
-        return;
-    }
-    
-    try {
-        const res = await fetch('/api/picks/bulk', { 
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json', 'Authorization': initData }, 
-            body: JSON.stringify(picks) 
-        });
-
-        if (!res.ok) {
-            if (res.status === 401 || res.status === 403) {
-                throw new Error('AUTH_EXPIRED');
-            }
-            if (res.status === 400) {
-                const err = await res.json();
-                throw new Error(err.detail || 'Ошибка сохранения');
-            }
-            throw new Error('Ошибка сервера');
-        }
-
-        savedEdits.current = savingEdits;
-        setSavedBracket(bracket);
-        setSaveStatus('success');
-        setTimeout(() => setSaveStatus('idle'), 2000);
-        
-        if (window.Telegram?.WebApp?.HapticFeedback) {
-            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-        }
-
-    } catch (err) {
-        const e = err as Error;
-        console.error("Save error:", e);
-        setSaveStatus('idle');
-        
-        if (e.message === 'AUTH_EXPIRED') {
-            toast.error('Сессия истекла. Обновляю...', { duration: 2000 });
-            setTimeout(() => window.location.reload(), 2000);
-        } else {
-            toast.error(e.message || 'Не удалось сохранить');
-        }
-    }
-  };
-
-  return { bracket, selectedRound, setSelectedRound, rounds, handlePick, savePicks, saveStatus };
+  return { bracket, selectedRound, setSelectedRound, rounds, handlePick, saveNow, saveStatus };
 }

@@ -10,6 +10,7 @@ from utils.auth import get_current_user, get_optional_user
 from utils.bracket import generate_bracket
 from utils.bracket_status import enrich_bracket_with_status, reconstruct_fantasy_bracket
 from services import bracket_v2_public as v2
+from services.pick_progress import open_progress
 from utils import cache, fastjson
 
 router = APIRouter()
@@ -24,6 +25,13 @@ def get_tournaments(request: Request, db: Session = Depends(get_db)):
     # Короткий TTL: статус v2-турнира сам меняется на CLOSED в момент закрытия прогнозов
     return cache.cached_json("tournaments", "all", 20, lambda: [
         _card(t) for t in db.query(models.Tournament).order_by(models.Tournament.id.asc()).all()], request=request)
+
+
+@router.get("/tournaments/progress", response_model=dict)
+@releases_db
+def get_my_progress(db: Session = Depends(get_db), user: dict = Depends(get_optional_user)):
+    """Сколько матчей игрок уже заполнил в открытых сетках: {"12": {"picked": 5, "total": 15}}."""
+    return open_progress(db, user["id"])
 
 
 def _card(t: models.Tournament) -> dict:
