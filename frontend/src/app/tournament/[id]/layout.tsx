@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const when = t.dates ? ` (${t.dates})` : '';
   const title = `${t.name}: прогноз на сетку турнира${t.type ? ` ${t.type}` : ''}`;
   const description = `Заполни сетку ${t.name}${when} и угадай чемпиона. Бесплатная игра-прогноз по теннису: очки за каждый угаданный матч и рейтинг игроков.`;
-  const images = t.image_url ? [{ url: t.image_url }] : [{ url: '/og.png', width: 1200, height: 630 }];
+  const images = t.image_url ? [{ url: t.image_url }] : [{ url: '/og.jpg', width: 1200, height: 630 }];
   return {
     title: { absolute: `${title} · Теннисный челлендж` },
     description,
@@ -32,7 +32,7 @@ export default async function TournamentLayout({ children, params }: { children:
         <JsonLd data={{
           '@context': 'https://schema.org', '@type': 'SportsEvent', name: t.name, sport: 'Tennis',
           url: `${SITE_URL}/tournament/${id}`, description: t.description || undefined,
-          image: t.image_url || `${SITE_URL}/og.png`, eventStatus: 'https://schema.org/EventScheduled',
+          image: t.image_url || `${SITE_URL}/og.jpg`, eventStatus: 'https://schema.org/EventScheduled',
         }} />
       )}
       {children}

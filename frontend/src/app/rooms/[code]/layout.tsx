@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
     title: { absolute: `${title} · Теннисный челлендж` },
     description,
     robots: { index: false, follow: false },
-    openGraph: { title, description, images: [{ url: '/og.png', width: 1200, height: 630 }] },
+    openGraph: { title, description, images: [{ url: '/og.jpg', width: 1200, height: 630 }] },
   };
 }
 
