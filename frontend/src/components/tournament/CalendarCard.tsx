@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
-import { CARD_LINK, PRESS, SURFACE, TourTag, tourOf } from '@/components/home/shared';
+import { CARD_LINK, PRESS, SURFACE, SlamTag, TourTag, tourOf } from '@/components/home/shared';
 
 // Карточка турнира для календаря (Figma: «Карточка турнира / Календарь — анонс», 408×140).
 // Отступы 12, скругления 24 снаружи и 12 у обложки (24 − 12), обложка 132×116, текст с x=156.
@@ -53,6 +53,12 @@ export function CalendarCard({ t }: { t: Tournament }) {
   const cat = categoryOf(t);
   const st = STATUS[t.status];
   const ao = isAustralianOpen(t);
+  const tags = (
+    <>
+      {isSlam(t) ? <SlamTag size="sm" /> : <TourTag tour={tourOf(t)} />}
+      {cat && <span className="inline-flex h-4 items-center rounded-[4px] bg-[#222B59]/60 px-1 text-[10px] font-semibold leading-[12px] tabular-nums text-pc-text">{cat}</span>}
+    </>
+  );
 
   return (
     <motion.div whileTap={PRESS} className="min-w-0">
@@ -77,17 +83,17 @@ export function CalendarCard({ t }: { t: Tournament }) {
         {/* Текст */}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start gap-2">
-            <h3 className="min-w-0 flex-1 truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text">{t.name}</h3>
-            <div className="mt-[5px] flex shrink-0 items-center gap-[5px]">
-              {isSlam(t)
-                ? <span className="inline-flex h-4 items-center rounded-[4px] bg-gradient-to-r from-[#FDF765] to-[#DAB07F] px-1 text-[10px] font-semibold leading-[12px] text-pc-on-accent">ТБШ</span>
-                : <TourTag tour={tourOf(t)} />}
-              {cat && <span className="inline-flex h-4 items-center rounded-[4px] bg-[#222B59]/60 px-1 text-[10px] font-semibold leading-[12px] tabular-nums text-pc-text">{cat}</span>}
-            </div>
+            {/* 18px там, где карточка уже 330px: иначе «Australian Open Ж» не помещается целиком */}
+            <h3 className={`min-w-0 flex-1 truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text ${ao ? 'max-[374px]:text-[18px] md:max-lg:text-[18px]' : ''}`}>{t.name}</h3>
+            {!ao && <div className="mt-[5px] flex shrink-0 items-center gap-[5px]">{tags}</div>}
           </div>
-          <p className="mt-0.5 truncate text-[14px] font-medium leading-[20px] text-pc-muted">
-            {t.dates || 'Даты уточняются'}
-          </p>
+          <div className="mt-0.5 flex items-center gap-2">
+            <p className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-pc-muted">
+              {t.dates || 'Даты уточняются'}
+            </p>
+            {/* У Australian Open метка рядом с датами: иначе на телефоне в названии обрезается «М» или «Ж» */}
+            {ao && <div className="flex shrink-0 items-center gap-[5px]">{tags}</div>}
+          </div>
           {/* Статус своей строкой: в строке с датами на узком экране он обрезался */}
           {st && <p className={`mt-1 truncate text-[13px] font-semibold leading-[18px] ${st.cls}`}>{st.label}</p>}
 
