@@ -1,12 +1,14 @@
 """Игроки для предсказаний на сезон 2027: порядок по рейтингу на конец 2026 года (ATP и WTA, после последней недели сезона).
 
-Справочник players здесь не подходит: в нём нет рейтинга и карьерных отметок, а набор меняется из админки.
+Рейтинга и карьерных отметок в справочнике players нет, поэтому они здесь. Остальных игроков добавляет player_directory.
 Строка: имя EN | имя | фамилия | страна ISO | отметки.
 Отметки: S — уже выигрывал Большой шлем в одиночке, T — уже был в топ-10. От них зависят вопросы «впервые».
 Первые 150 строк стоят ровно на своём месте в рейтинге от 17 декабря 2026 года, дальше без номера: заметные игроки, которые сейчас ниже.
 Русские имена пишем так же, как в сетках турниров. Ключ игрока (он лежит в ответах) получается из имени EN, поэтому EN после запуска не меняем.
 """
 from __future__ import annotations
+
+import re
 
 _MEN = """
 Alexander Zverev|Александр|Зверев|DE|ST
@@ -161,6 +163,7 @@ Vilius Gaubas|Вилюс|Гаубас|LT|
 Darwin Blanch|Дарвин|Бланш|US|
 Jack Draper|Джек|Дрейпер|GB|T
 Holger Rune|Хольгер|Руне|DK|T
+Pavel Kotov|Павел|Котов|RU|
 """
 
 _WOMEN = """
@@ -345,4 +348,40 @@ def _parse(raw: str) -> list[dict]:
 
 
 PLAYERS: dict[str, list[dict]] = {"m": _parse(_MEN), "w": _parse(_WOMEN)}
-BY_KEY: dict[str, dict[str, dict]] = {side: {p["key"]: p for p in rows} for side, rows in PLAYERS.items()}
+
+# Кто ещё выигрывал Большой шлем (S) или был в топ-10 (T) за последние двадцать лет, но в список выше не вошёл.
+# Сами по себе эти игроки в опросе не появляются: отметки достаются тем из них, кто есть в справочнике players.
+_CAREER_MEN = """
+S: Rafael Nadal, Roger Federer, Andy Murray, Stan Wawrinka, Stanislas Wawrinka, Juan Martin del Potro, Dominic Thiem
+T: Stefanos Tsitsipas, Matteo Berrettini, Kei Nishikori, Milos Raonic, David Goffin, Kevin Anderson, John Isner, Jack Sock,
+ Lucas Pouille, Roberto Bautista Agut, Pablo Carreno Busta, Diego Schwartzman, Fabio Fognini, Gael Monfils, Richard Gasquet,
+ Gilles Simon, Jo-Wilfried Tsonga, Tomas Berdych, David Ferrer, Cameron Norrie, Denis Shapovalov, Ernests Gulbis,
+ Nicolas Almagro, Janko Tipsarevic, Juan Monaco, Mardy Fish, Fernando Verdasco, Mikhail Youzhny, Jurgen Melzer,
+ Marcos Baghdatis, Nikolay Davydenko, Robin Soderling
+"""
+_CAREER_WOMEN = """
+S: Serena Williams, Venus Williams, Maria Sharapova, Victoria Azarenka, Petra Kvitova, Simona Halep, Angelique Kerber,
+ Garbine Muguruza, Jelena Ostapenko, Sofia Kenin, Bianca Andreescu, Ashleigh Barty, Caroline Wozniacki, Barbora Krejcikova,
+ Marketa Vondrousova, Madison Keys, Samantha Stosur, Svetlana Kuznetsova, Francesca Schiavone, Marion Bartoli, Li Na,
+ Flavia Pennetta, Ana Ivanovic, Kim Clijsters
+T: Karolina Pliskova, Kiki Bertens, Belinda Bencic, Maria Sakkari, Ons Jabeur, Paula Badosa, Anett Kontaveit, Daria Kasatkina,
+ Caroline Garcia, Veronika Kudermetova, Beatriz Haddad Maia, Danielle Collins, Emma Navarro, Zheng Qinwen, Jasmine Paolini,
+ Julia Goerges, Johanna Konta, CoCo Vandeweghe, Kristina Mladenovic, Dominika Cibulkova, Agnieszka Radwanska,
+ Carla Suarez Navarro, Timea Bacsinszky, Lucie Safarova, Eugenie Bouchard, Andrea Petkovic, Sara Errani, Roberta Vinci,
+ Ekaterina Makarova, Jelena Jankovic, Vera Zvonareva, Amanda Anisimova, Ekaterina Alexandrova
+"""
+
+
+def _parse_career(raw: str) -> dict:
+    """Имя → отметки. Ищем по полному имени (буквы без порядка слов) и по сокращённому, как «S. Wawrinka»"""
+    from services.players_import import _norm
+    out: dict = {}
+    for mark, names in re.findall(r"^([ST]): (.+?)(?=^[ST]:|\Z)", raw, re.S | re.M):
+        for name in names.split(","):
+            words = _norm(name).split()
+            marks = "ST" if mark == "S" else "T"
+            out["".join(sorted("".join(words)))] = out[frozenset([words[0][0], *words[1:]])] = marks
+    return out
+
+
+CAREER: dict[str, dict] = {"m": _parse_career(_CAREER_MEN), "w": _parse_career(_CAREER_WOMEN)}

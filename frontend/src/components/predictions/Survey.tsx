@@ -95,7 +95,7 @@ export function Survey({ poll, lang, saving, onSave }: { poll: Poll; lang: Lang;
                 className="login-press flex h-[72px] items-center gap-3 rounded-[20px] px-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base">
                 <span style={{ background: name ? plate.bg : plate.fg, color: name ? plate.fg : plate.bg }}
                   className="flex size-10 shrink-0 items-center justify-center rounded-[12px] text-[20px] font-extrabold">{t.sides[s]}</span>
-                {player && <Flag country={player.country} className="size-8" />}
+                {player?.country && <Flag country={player.country} className="size-8" />}
                 <span className="min-w-0 flex-1 truncate text-[18px] font-bold leading-[24px] tracking-[-0.01em] lg:text-[20px] lg:leading-[26px]">
                   {name ?? t.choose}
                 </span>

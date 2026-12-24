@@ -353,6 +353,8 @@ def merge_players(source_id: int, target_id: int, admin_id: int = Depends(requir
     from database.models import DailyMatch
     for col in (DailyMatch.player1_id, DailyMatch.player2_id):
         db.query(DailyMatch).filter(col == source_id).update({col: target_id}, synchronize_session=False)
+    from services.player_directory import move_answers
+    move_answers(db, source_id, target_id)
     # написания имени дубля теперь ведут на target: парсер больше не заведёт его заново
     from database.models import PlayerAlias
     from services.players_import import add_alias

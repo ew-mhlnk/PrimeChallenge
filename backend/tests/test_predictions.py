@@ -136,6 +136,74 @@ def test_english(api):
     assert c.get(f"/predictions/card/{code}").json()["rows"][0]["m"]["name"] == "Я. Синнер"
 
 
+@pytest.fixture()
+def db(client):
+    from database.db import SessionLocal
+    with SessionLocal() as session:
+        yield session
+
+
+@pytest.fixture()
+def base(db):
+    from database.models import Player, PlayerAlias
+    rows = {
+        "kotov": Player(name_en="Pavel Kotov", name_ru="П. Котов", country="🇷🇺", tour="ATP"),
+        "kotov2": Player(name_en="P. Kotov", tour="ATP"),
+        "sinner": Player(name_en="SINNER Jannik", name_ru="Я. Синнер", country="ITA", tour="ATP"),
+        "wong": Player(name_en="Chak Lam Coleman Wong", name_ru="Ч. Лам Коулман Вонг", country="HKG", tour="ATP"),
+        "stan": Player(name_en="Stan Wawrinka", name_ru="С. Вавринка", country="🇨🇭", tour="ATP"),
+        "kenin": Player(name_en="S. Kenin", name_ru="С. Кенин", country="USA", tour="WTA"),
+        "nobody": Player(name_en="Ivan Newcomer", name_ru="Иван Новичков", country="RUS"),
+        "karolina": Player(name_en="Karolina Muchova", name_ru="К. Мухова", country="CZE", tour="WTA"),
+        "kristyna": Player(name_en="Kristyna Muchova", name_ru="К. Мухова", country="CZE", tour="WTA"),
+        "connell": Player(name_en="Christopher O'Connell", country="AUS", tour="ATP"),
+        "bye": Player(name_en="BYE"), "pair": Player(name_en="Ivanov / Petrov", tour="ATP"),
+    }
+    db.add_all(rows.values())
+    db.commit()
+    return {k: p.id for k, p in rows.items()}
+
+
+def test_players_from_base(api, base):
+    """В опросе все игроки справочника, один человек встречается один раз."""
+    c, _ = api
+    players = c.get("/predictions").json()["players"]
+    names = [p["en"] for p in players["m"]]
+    assert names.count("Pavel Kotov") == 1 and "P. Kotov" not in names and "BYE" not in names and "Ivanov / Petrov" not in names
+    assert "SINNER Jannik" not in names and "Chak Lam Coleman Wong" not in names
+    assert names.count("Christopher O'Connell") == 1
+    kotov = next(p for p in players["m"] if p["en"] == "Pavel Kotov")
+    assert kotov["country"] == "RU" and kotov["order"] > 100
+    assert any(p["en"] == "Kristyna Muchova" for p in players["w"]) and sum(p["en"] == "Karolina Muchova" for p in players["w"]) == 1
+    # Тур не указан: игрока находят с обеих сторон
+    assert all(any(p["en"] == "Ivan Newcomer" and p["country"] == "RU" for p in players[s]) for s in ("m", "w"))
+
+    def put(q, side, key):
+        return c.put("/predictions", json={"answers": {**GOOD, q: {**GOOD.get(q, {}), side: key}}})
+
+    pid = lambda k: f"p{base[k]}"  # noqa: E731
+    assert put("slam", "m", pid("stan")).status_code == 422 and put("top10", "w", pid("kenin")).status_code == 422
+    assert put("drop", "m", pid("nobody")).status_code == 422 and put("russia", "m", pid("stan")).status_code == 422
+    for q in ("top10", "russia", "top100", "no1"):
+        assert put(q, "m", pid("nobody")).status_code == 200
+    assert put("top100", "m", pid("wong")).status_code == 422  # 85-й в рейтинге
+    assert put("no1", "m", pid("sinner")).json()["answers"]["no1"]["m"] == "jannik-sinner"
+
+
+def test_answer_survives_merge(api, base, db):
+    from database.models import Player
+    from services.player_directory import move_answers
+    c, _ = api
+    body = {"answers": {**GOOD, "outfit": {"m": f"p{base['nobody']}"}}}
+    code = c.put("/predictions", json=body).json()["code"]
+    values = lambda: c.get(f"/predictions/card/{code}").json()["extras"][0]["values"]  # noqa: E731
+    assert values() == ["И. Новичков"]
+    move_answers(db, base["nobody"], base["kotov"])
+    db.delete(db.get(Player, base["nobody"]))
+    db.commit()
+    assert values() == ["П. Котов"]
+
+
 def test_removed_question_is_dropped(api):
     """Вопрос убрали, а у игрока открыт старый опрос: остальные ответы сохраняются."""
     c, _ = api
