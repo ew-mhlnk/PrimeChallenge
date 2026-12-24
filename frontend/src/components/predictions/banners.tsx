@@ -67,7 +67,7 @@ const NameTag = ({ name, size }: { name: string; size: number }) => (name ? (
 const Extras = ({ extras }: { extras: Card['extras'] }) => (
   <div style={{
     display: 'flex', flexDirection: 'column', background: EXTRA_PLATE.bg, color: EXTRA_PLATE.fg,
-    padding: '26px 64px 74px', borderRadius: '48px 48px 0 0', marginTop: -48,
+    padding: '26px 64px 0', borderRadius: '48px 48px 0 0', marginTop: -48, flex: 1,
   }}>
     {extras.map((e) => {
       const text = e.values.join(', ');
@@ -88,19 +88,19 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
   const dense = card.extras.length > 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT, position: 'relative' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', padding: `${dense ? 84 : 104}px 64px 0`, height: dense ? 564 : 684 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', padding: `${dense ? 68 : 104}px 64px 0`, height: dense ? 520 : 684 }}>
         <NameTag name={name} size={38} />
         <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.1, fontWeight: 800, letterSpacing: -2 }}>Мои предикты на</div>
-        <Year year={card.season} size={dense ? 300 : 392} step={dense ? 17 : 22} style={{ marginTop: dense ? 30 : 40 }} />
+        <Year year={card.season} size={dense ? 280 : 392} step={dense ? 15 : 22} style={{ marginTop: dense ? 26 : 40 }} />
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
         {card.rows.map((row, i) => {
           const { bg, fg } = plateOf(i);
           return (
             // Плашки во всю ширину, каждая следующая заходит на предыдущую скруглённым краем
             <div key={row.key} style={{
-              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: `${dense ? 22 : 30}px 64px 0`, height: dense ? 246 : 298,
+              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: `${dense ? 20 : 30}px 64px 0`, height: dense ? 238 : 298,
               borderRadius: '48px 48px 0 0', marginTop: i ? -48 : 0,
             }}>
               <div style={{ display: 'flex', fontSize: dense ? 28 : 34, lineHeight: 1.2, fontWeight: 600, marginBottom: dense ? 9 : 14 }}>{row.title}</div>
@@ -114,7 +114,7 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
       </div>
 
       <div style={abs({
-        left: 0, right: 0, bottom: 0, height: 236, background: BASE, borderRadius: '48px 48px 0 0', padding: '40px 64px 0', justifyContent: 'space-between',
+        left: 0, right: 0, bottom: 0, height: dense ? 204 : 236, background: BASE, borderRadius: '48px 48px 0 0', padding: `${dense ? 34 : 40}px 64px 0`, justifyContent: 'space-between',
       })}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo} width={329} height={112} alt="" />

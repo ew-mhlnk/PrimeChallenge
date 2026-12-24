@@ -31,7 +31,7 @@ def api(client, monkeypatch):
 def test_save_change_and_card(api):
     c, current = api
     assert c.get("/predictions").json()["mine"] is None
-    assert c.get("/predictions/status").json() == {"is_open": True, "done": False, "left": 10}
+    assert c.get("/predictions/status").json() == {"is_open": True, "done": False, "left": 12}
 
     first = c.put("/predictions", json={"answers": GOOD}).json()
     changed = copy.deepcopy(GOOD)
@@ -60,6 +60,8 @@ def test_save_change_and_card(api):
     ("djokovic", "one", "99"),         # нет такого варианта
     ("djokovic", "m", "novak-djokovic"),  # у вопроса один ответ, без М и Ж
     ("drop", "m", "alex-de-minaur"),  # не из топ-10
+    ("fall", "w", "nobody"),           # кто-то упадёт ниже остальных
+    ("top100", "m", "michael-zheng"),  # уже сотый
     ("outfit", "w", "nobody"),         # «Никто» здесь не предлагаем
 ])
 def test_wrong_answers(api, question, side, value):
@@ -83,14 +85,14 @@ def test_extra_questions(api):
     """Кто ответил на первые четыре вопроса, дополняет ответы; допинг не попадает на публичную карточку."""
     c, current = api
     first = c.put("/predictions", json={"answers": GOOD}).json()
-    assert c.get("/predictions/status").json() == {"is_open": True, "done": True, "left": 6}
+    assert c.get("/predictions/status").json() == {"is_open": True, "done": True, "left": 8}
     assert c.get(f"/predictions/card/{first['code']}").json()["extras"] == []
 
     more = {**GOOD, "djokovic": {"one": "5"}, "russia": {"m": "daniil-medvedev", "w": "mirra-andreeva"},
             "drop": {"m": "nobody", "w": "iga-swiatek"}, "all4": {"one": "no"}, "doping": {"m": "nobody", "w": "coco-gauff"}}
     second = c.put("/predictions", json={"answers": more}).json()
     assert second["code"] == first["code"] and second["answers"] == more
-    assert c.get("/predictions/status").json()["left"] == 1
+    assert c.get("/predictions/status").json()["left"] == 3
 
     current["u"] = None
     r = c.get(f"/predictions/card/{first['code']}")
@@ -107,6 +109,17 @@ def test_nobody_twice_is_written_once(api):
     c, _ = api
     code = c.put("/predictions", json={"answers": {**GOOD, "drop": {"m": "nobody", "w": "nobody"}}}).json()["code"]
     assert c.get(f"/predictions/card/{code}").json()["extras"][0]["values"] == ["Никто"]
+
+
+def test_challengers_and_list(api):
+    """В вопросе про топ-100 подходят 101-е место и ниже; номера в списке идут без повторов."""
+    c, _ = api
+    answers = {**GOOD, "top100": {"m": "marin-cilic", "w": "eva-lys"}, "fall": {"m": "daniil-medvedev", "w": "iga-swiatek"}}
+    code = c.put("/predictions", json={"answers": answers}).json()["code"]
+    assert [e["key"] for e in c.get(f"/predictions/card/{code}").json()["extras"]] == ["fall", "top100"]
+    for side in ("m", "w"):
+        players = c.get("/predictions").json()["players"][side]
+        assert len({p["key"] for p in players}) == len(players) > 150
 
 
 def test_removed_question_is_dropped(api):

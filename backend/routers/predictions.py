@@ -36,13 +36,17 @@ QUESTIONS = [
 
 # Дополнительные вопросы: их можно пропустить. Список можно менять, пока опрос открыт: ответы на убранные вопросы
 # не мешают, новые предлагаются тем, кто уже отвечал. Берём только то, что в конце года можно проверить.
-# options — один ответ из готовых вариантов вместо пары М и Ж; country и top оставляют в списке часть игроков;
+# options — один ответ из готовых вариантов вместо пары М и Ж; country, top и below оставляют в списке часть игроков;
 # private — ответ видит только сам игрок, на карточку и баннер он не попадает (иначе под нашим логотипом
 # окажется обвинение реального человека).
 ONE = "one"
 EXTRA = [
     {"key": "drop", "title": "Кто из нынешнего топ-10 вылетит из него к концу года?", "short": "Вылетит из топ-10",
      "top": 10, "nobody": True},
+    # Считаем место на конец года, а не сколько мест потеряно
+    {"key": "fall", "title": "Кто из нынешнего топ-10 упадёт ниже всех?", "short": "Упадёт ниже всех из топ-10", "top": 10},
+    # «С челленджеров» — игроки, которые перед сезоном стоят ниже 100-го места
+    {"key": "top100", "title": "Кто с челленджеров выберется в топ-100?", "short": "С челленджеров в топ-100", "below": 100},
     {"key": "russia", "title": "Кто из россиян возьмёт самый престижный титул?", "short": "Главный титул у россиян",
      "country": "RU", "nobody": True},
     {"key": "djokovic", "title": "Сколько титулов выиграет Джокович?", "short": "Титулы Джоковича", "options": [
@@ -75,7 +79,8 @@ def _fits(q: dict, side: str, key: str) -> bool:
         return False
     return (not (q.get("exclude") and player[q["exclude"]])
             and q.get("country") in (None, player["country"])
-            and player["order"] <= q.get("top", player["order"]))
+            and player["order"] <= q.get("top", player["order"])
+            and player["order"] > q.get("below", 0))
 
 
 def _clean(raw: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
@@ -104,7 +109,8 @@ def _mine_out(row: models.SeasonPrediction | None) -> dict | None:
 
 def _question_out(q: dict) -> dict:
     return {"key": q["key"], "title": q["title"], "short": q["short"], "exclude": q.get("exclude"), "nobody": bool(q.get("nobody")),
-            "country": q.get("country"), "top": q.get("top"), "options": q.get("options"), "private": bool(q.get("private"))}
+            "country": q.get("country"), "top": q.get("top"), "below": q.get("below"),
+            "options": q.get("options"), "private": bool(q.get("private"))}
 
 
 def _extras_out(answers: dict) -> list[dict]:

@@ -3,6 +3,7 @@
 Справочник players здесь не подходит: в нём нет рейтинга и карьерных отметок, а набор меняется из админки.
 Строка: имя EN | имя | фамилия | страна ISO | отметки.
 Отметки: S — уже выигрывал Большой шлем в одиночке, T — уже был в топ-10. От них зависят вопросы «впервые».
+Первые 150 строк стоят ровно на своём месте в рейтинге от 17 декабря 2026 года, дальше без номера: заметные игроки, которые сейчас ниже.
 Русские имена пишем так же, как в сетках турниров. Ключ игрока (он лежит в ответах) получается из имени EN, поэтому EN после запуска не меняем.
 """
 from __future__ import annotations
@@ -112,19 +113,51 @@ Marin Cilic|Марин|Чилич|HR|ST
 Aleksandr Shevchenko|Александр|Шевченко|KZ|
 Sebastian Korda|Себастьян|Корда|US|
 Martin Damm|Мартин|Дамм|US|
+Lloyd Harris|Ллойд|Харрис|ZA|
 Jesper de Jong|Йеспер|Де Йонг|NL|
 Wu Yibing||Ву Йибин|CN|
+Hugo Dellien|Уго|Дельен|BO|
 Nishesh Basavareddy|Нишеш|Басаваредди|US|
 Corentin Moutet|Корентен|Муте|FR|
 Lorenzo Sonego|Лоренцо|Сонего|IT|
+Hugo Gaston|Уго|Гастон|FR|
+Dalibor Svrcina|Далибор|Сврчина|CZ|
+Clement Chidekh|Клеман|Шидек|FR|
+Jan Choinski|Ян|Чоински|GB|
+Henrique Rocha|Энрике|Роша|PT|
+Dane Sweeny|Дэйн|Суини|AU|
+Christopher O'Connell|Кристофер|О'Коннелл|AU|
+Jurij Rodionov|Юрий|Родионов|AT|
+Pedro Martinez|Педро|Мартинес|ES|
 Valentin Royer|Валентен|Ройе|FR|
+Sebastian Ofner|Себастьян|Офнер|AT|
+Emilio Nava|Эмилио|Нава|US|
+Borna Gojo|Борна|Гойо|HR|
+Francesco Passaro|Франческо|Пассаро|IT|
+Sho Shimabukuro|Шо|Шимабукуро|JP|
+Laslo Djere|Ласло|Джере|RS|
 Alexei Popyrin|Алексей|Попырин|AU|
+Nicolas Mejia|Николас|Мехия|CO|
+Tristan Schoolkate|Тристан|Скулкейт|AU|
+Shintaro Mochizuki|Шинтаро|Мочизуки|JP|
+Nikolas Sanchez Izquierdo|Николас|Санчес Искьердо|ES|
+Max Alcala Gurri|Макс|Алькала Гурри|ES|
+Stefanos Sakellaridis|Стефанос|Сакелларидис|GR|
 Moise Kouame|Моиз|Куаме|FR|
+Gustavo Heide|Густаво|Хейде|BR|
 Grigor Dimitrov|Григор|Димитров|BG|T
+Francisco Comesana|Франсиско|Комесана|AR|
 Rei Sakamoto|Рэй|Сакамото|JP|
+SoonWoo Kwon|Сун Ву|Квон|KR|
+Aleksandar Vukic|Александар|Вукич|AU|
 Federico Cina|Федерико|Чина|IT|
 Giovanni Mpetshi Perricard|Джованни|Мпетши Перрикар|FR|
+Matej Dodig|Матей|Додиг|HR|
+Andrea Pellegrino|Андреа|Пеллегрино|IT|
+Pablo Llamas Ruiz|Пабло|Льямас Руис|ES|
 Jerome Kym|Жером|Ким|CH|
+Marton Fucsovics|Мартон|Фучович|HU|
+Vilius Gaubas|Вилюс|Гаубас|LT|
 Darwin Blanch|Дарвин|Бланш|US|
 Jack Draper|Джек|Дрейпер|GB|T
 Holger Rune|Хольгер|Руне|DK|T
@@ -231,20 +264,55 @@ Anna Blinkova|Анна|Блинкова|FR|
 Anastasia Zakharova|Анастасия|Захарова|RU|
 Dayana Yastremska|Даяна|Ястремская|UA|
 Jessica Bouzas Maneiro|Джессика|Бузас Манейро|ES|
+Fiona Ferro|Фиона|Ферро|FR|
+Leyre Romero Gormaz|Лейре|Ромеро Гормас|ES|
+Panna Udvardy|Панна|Удварди|HU|
 Solana Sierra|Солана|Сьерра|AR|
 Kristina Liutova|Кристина|Лютова|RU|
+Leolia Jeanjean|Леолия|Жанжан|FR|
 Emma Raducanu|Эмма|Радукану|GB|ST
+Lisa Pigato|Лиза|Пигато|IT|
 McCartney Kessler|Маккартни|Кесслер|US|
 Petra Marcinko|Петра|Марцинко|HR|
+Lucrezia Stefanini|Лукреция|Стефанини|IT|
+Hanne Vandewinkel|Ханне|Вандевинкель|BE|
+Julia Grabher|Юлия|Грабер|AT|
+Renata Zarazua|Рената|Сарасуа|MX|
 Laura Samson|Лаура|Самсон|CZ|
 Sloane Stephens|Слоан|Стивенс|US|ST
+Katarzyna Kawa|Катажина|Кава|PL|
+Noma Noha Akugue|Нома|Ноха Акугуэ|DE|
 Moyuka Uchijima|Моюка|Учижима|JP|
 Joanna Garland|Джоанна|Гарланд|TW|
+Tatiana Prozorova|Татьяна|Прозорова|RU|
+Veronika Podrez|Вероника|Подрез|UA|
+Oksana Selekhmeteva|Оксана|Селехметьева|ES|
 Mia Pohankova|Мия|Поханкова|SK|
 Clara Burel|Клара|Бюрель|FR|
+Kayla Day|Кайла|Дэй|US|
+Alexandra Shubladze|Александра|Шубладзе|RU|
+Elvina Kalieva|Эльвина|Калиева|US|
+Mary Stoiana|Мэри|Стояна|US|
+Elizara Yaneva|Элизара|Янева|BG|
+Julia Riera|Хулия|Риера|AR|
+Lucia Bronzetti|Лючия|Бронцетти|IT|
+Marina Bassols Ribera|Марина|Бассолс Рибера|ES|
+Rebeka Masarova|Ребека|Масарова|CH|
+Guiomar Maristany Zuleta De Reales|Гиомар|Маристани|ES|
 Robin Montgomery|Робин|Монтгомери|US|
+Dominika Salkova|Доминика|Шалкова|CZ|
+Alice Tubello|Алис|Тубелло|FR|
+Andrea Lazaro Garcia|Андреа|Лазаро Гарсия|ES|
+Katie Swan|Кэти|Свон|GB|
+Teodora Kostovic|Теодора|Костович|RS|
+Simona Waltert|Симона|Вальтерт|CH|
 Jeline Vandromme|Желин|Вандромме|BE|
+Carol Young Suh Lee|Кэрол Ён Со|Ли|US|
+Darja Semenistaja|Дарья|Семенистая|LV|
+Shi Han||Ши Хань|CN|
 Emerson Jones|Эмерсон|Джонс|AU|
+Veronika Erjavec|Вероника|Эрьявец|SI|
+Tamara Zidansek|Тамара|Зиданшек|SI|
 Elsa Jacquemot|Эльза|Жакемо|FR|
 Lois Boisson|Лоис|Буассон|FR|
 Eva Lys|Ева|Лис|DE|
