@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { POLL_CLOSES_AT, PollStatus, SEASON } from '@/lib/predictions';
+import { plural } from '@/lib/plural';
 import { SectionHead, untilText } from './shared';
 import { useNow } from './BracketHero';
 import { YearEcho } from '@/components/predictions/YearEcho';
@@ -30,15 +31,15 @@ export function PredictionsBlock({ fallback }: { fallback: React.ReactNode }) {
           <YearEcho year={SEASON} colors={['#7C3AED', '#1677FF', '#F2F5FA', '#0B0E14']} step={5}
             className="absolute right-3 top-4 text-[84px] max-[374px]:hidden lg:left-6 lg:right-auto lg:top-[92px] lg:text-[128px]" />
           <span className="relative max-w-[150px] text-balance text-[24px] font-extrabold leading-[28px] tracking-[-0.02em] lg:max-w-none lg:text-[28px] lg:leading-[32px]">
-            {data.done ? 'Твои предикты готовы' : 'Угадай, как пройдёт сезон'}
+            {data.done ? (data.left > 0 ? `Ещё ${data.left} ${plural(data.left, 'вопрос', 'вопроса', 'вопросов')} для тебя` : 'Твои предикты готовы') : 'Угадай, как пройдёт сезон'}
           </span>
           <span className="relative flex items-end justify-between gap-3">
             <span className="text-[14px] font-semibold leading-[20px]">
-              {data.done ? 'Можно менять' : 'Ответы принимаем'}<br />
+              {data.done && !data.left ? 'Можно менять' : 'Ответы принимаем'}<br />
               <span className="tabular-nums">ещё {untilText(POLL_CLOSES_AT - now)}</span>
             </span>
             <span className="flex h-12 shrink-0 items-center rounded-full bg-pc-base px-6 text-[17px] font-bold leading-[22px] text-pc-text">
-              {data.done ? 'Поделиться' : 'Ответить'}
+              {data.done && !data.left ? 'Поделиться' : 'Ответить'}
             </span>
           </span>
         </Link>
