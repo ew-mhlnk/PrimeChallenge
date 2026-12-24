@@ -3,9 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchCard } from '@/lib/predictionCard';
 import type { Card } from '@/lib/predictions';
+import { toLang } from '@/lib/predictionsText';
 import { LINK, LinkBanner, STORY, StoryBanner } from '@/components/predictions/banners';
 
-// Картинка с предиктами: ?format=story (1080×1920) или link (1200×630, превью ссылки).
+// Картинка с предсказаниями: ?format=story (1080×1920) или link (1200×630, превью ссылки), язык ?lang=en.
 
 const file = (...path: string[]) => readFile(join(process.cwd(), ...path));
 
@@ -32,12 +33,14 @@ const cleanName = (raw: string) => {
 
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const card = await fetchCard(code);
+  const query = new URL(request.url).searchParams;
+  const lang = toLang(query.get('lang'));
+  const card = await fetchCard(code, lang);
   if (!card) return new Response('Карточка не найдена', { status: 404 });
 
-  const link = new URL(request.url).searchParams.get('format') === 'link';
+  const link = query.get('format') === 'link';
   const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card), file('public', 'logo.svg').then(svg)]);
-  const props = { card, name: cleanName(card.name), flags, logo };
+  const props = { card, lang, name: cleanName(card.name), flags, logo };
 
   return new ImageResponse(link ? <LinkBanner {...props} /> : <StoryBanner {...props} />, {
     ...(link ? LINK : STORY),

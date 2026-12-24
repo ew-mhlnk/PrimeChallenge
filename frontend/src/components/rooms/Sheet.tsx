@@ -6,8 +6,8 @@ import { INPUT } from '@/components/Screen';
 
 // Окно поверх страницы. На телефоне — карточка сверху, чтобы клавиатура не закрывала поле ввода
 // (внизу экрана её перекрывают клавиатура и меню мини-аппа). На компьютере — по центру.
-export default function Sheet({ open, onClose, title, children }: {
-  open: boolean; onClose: () => void; title: string; children: React.ReactNode;
+export default function Sheet({ open, onClose, title, closeLabel = 'Закрыть', children }: {
+  open: boolean; onClose: () => void; title: string; closeLabel?: string; children: React.ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -20,11 +20,11 @@ export default function Sheet({ open, onClose, title, children }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-3 pb-6 pt-[calc(env(safe-area-inset-top)+56px)] lg:items-center lg:px-0 lg:pt-0" role="dialog" aria-modal="true">
-      <button type="button" aria-label="Закрыть" onClick={onClose} className="sheet-backdrop fixed inset-0 bg-pc-base/80" />
+      <button type="button" aria-label={closeLabel} onClick={onClose} className="sheet-backdrop fixed inset-0 bg-pc-base/80" />
       <div className="sheet-panel relative w-full max-w-[440px] rounded-[28px] bg-pc-surface p-5 font-onest text-pc-text shadow-[0_0_0_1px_rgba(190,215,255,0.12)] lg:p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[20px] font-bold leading-[26px] tracking-[-0.01em]">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Закрыть"
+          <button type="button" onClick={onClose} aria-label={closeLabel}
             className={`relative flex size-8 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-1.5 ${BTN_CHIP}`}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>

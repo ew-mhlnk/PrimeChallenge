@@ -5,42 +5,48 @@ import Screen from '@/components/Screen';
 import { primaryBtn } from '@/components/rooms/Sheet';
 import { fetchCard } from '@/lib/predictionCard';
 import { imagePath, pollIsOpen } from '@/lib/predictions';
+import { TEXTS, toLang } from '@/lib/predictionsText';
 
-// Карточка с чужими предиктами: сюда ведёт ссылка, которой делятся. В превью ссылки горизонтальный баннер.
+// Карточка с чужими предсказаниями: сюда ведёт ссылка, которой делятся. В превью ссылки горизонтальный баннер.
+// Язык (?lang=en) — язык того, кто поделился.
 
-type Props = { params: Promise<{ code: string }> };
+type Props = { params: Promise<{ code: string }>; searchParams: Promise<{ lang?: string | string[] }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { code } = await params;
-  const card = await fetchCard(code).catch(() => null);
+  const lang = toLang((await searchParams).lang);
+  const t = TEXTS[lang];
+  const card = await fetchCard(code, lang).catch(() => null);
   if (!card) return { robots: { index: false } };
-  const title = card.name ? `${card.name}: предикты на ${card.season} год` : `Предикты на ${card.season} год`;
-  const description = 'Сделай свои предикты в Теннисном челлендже, а в конце года сверим, кто угадал.';
-  const images = [{ url: imagePath(code, 'link', card.version), width: 1200, height: 630, alt: title }];
+  const title = t.cardTitle(card.name, card.season);
+  const description = t.cardText;
+  const images = [{ url: imagePath(code, 'link', card.version, lang), width: 1200, height: 630, alt: title }];
   return {
-    title: { absolute: `${title} · Теннисный челлендж` },
+    title: { absolute: `${title} · ${t.app}` },
     description,
     robots: { index: false, follow: false },
-    openGraph: { title, description, images },
+    openGraph: { title, description, images, siteName: t.app, locale: lang === 'en' ? 'en_US' : 'ru_RU' },
     twitter: { card: 'summary_large_image', title, description, images },
   };
 }
 
-export default async function PredictionCardPage({ params }: Props) {
+export default async function PredictionCardPage({ params, searchParams }: Props) {
   const { code } = await params;
-  const card = await fetchCard(code);
+  const lang = toLang((await searchParams).lang);
+  const t = TEXTS[lang];
+  const card = await fetchCard(code, lang);
   if (!card) notFound();
   const open = pollIsOpen();
   return (
-    <Screen title={`Предикты на ${card.season}`} subtitle={card.name || undefined} back="/" narrow>
+    <Screen lang={lang} title={t.title(card.season)} backLabel={t.back} subtitle={card.name || undefined} back="/" narrow>
       <div className="mx-auto flex max-w-[400px] flex-col gap-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imagePath(code, 'story', card.version)} width={1080} height={1920}
+        <img src={imagePath(code, 'story', card.version, lang)} width={1080} height={1920}
           alt={[...card.rows.map((r) => `${r.title}: ${r.m.name}, ${r.w.name}`), ...card.extras.map((e) => `${e.title}: ${e.values.join(', ')}`)].join('. ')}
           className="h-auto w-full rounded-[24px] bg-pc-surface shadow-[0_0_0_1px_rgba(190,215,255,0.12)]" />
         <div className="sticky bottom-[max(16px,env(safe-area-inset-bottom))]">
           <Link href={open ? '/predictions' : '/'} className={primaryBtn}>
-            {open ? 'Сделать свои предикты' : 'Играть в Теннисный челлендж'}
+            {open ? t.makeYours : t.play}
           </Link>
         </div>
       </div>

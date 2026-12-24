@@ -1,4 +1,4 @@
-"""Игроки для предиктов на сезон 2027: порядок по рейтингу на конец 2026 года (ATP и WTA, после последней недели сезона).
+"""Игроки для предсказаний на сезон 2027: порядок по рейтингу на конец 2026 года (ATP и WTA, после последней недели сезона).
 
 Справочник players здесь не подходит: в нём нет рейтинга и карьерных отметок, а набор меняется из админки.
 Строка: имя EN | имя | фамилия | страна ISO | отметки.
@@ -319,6 +319,13 @@ Eva Lys|Ева|Лис|DE|
 """
 
 
+def _short_en(en: str, first: str) -> str:
+    """«Jannik Sinner» → «J. Sinner». Сколько слов занимает имя, видно по русскому написанию; без имени (Бу Юньчаокэтэ) не сокращаем"""
+    words = en.split()
+    given = min(len(first.split()), len(words) - 1)
+    return f"{en[0]}. {' '.join(words[given:])}" if given else en
+
+
 def _parse(raw: str) -> list[dict]:
     out = []
     for rank, line in enumerate(raw.strip().splitlines(), 1):
@@ -328,6 +335,7 @@ def _parse(raw: str) -> list[dict]:
             "en": en,
             "name": f"{first} {last}".strip(),
             "short": f"{first[0]}. {last}" if first else last,
+            "short_en": _short_en(en, first),
             "country": country,
             "order": rank,
             "slam": "S" in marks,

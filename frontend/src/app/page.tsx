@@ -65,7 +65,7 @@ export default function Home() {
               <SectionHead title="Моя сетка" className="hidden lg:flex" />
               <BracketHero tournaments={loaded} />
             </section>
-            {/* До первого матча сезона здесь опрос с предиктами, потом «Матчи дня» */}
+            {/* До первого матча сезона здесь опрос с предсказаниями, потом «Матчи дня» */}
             <div className="min-w-0 lg:col-span-4"><PredictionsBlock fallback={<DailyStrip />} /></div>
             <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={loaded} /></div>
             <div className="min-w-0 lg:col-span-12"><SeasonProgress tournaments={loaded} /></div>

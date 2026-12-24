@@ -1,4 +1,4 @@
-"""Предикты на сезон: сохранить, поменять, закрытие с первым матчем, карточка по ссылке."""
+"""Предсказания на сезон: сохранить, поменять, закрытие с первым матчем, карточка по ссылке."""
 import copy
 from datetime import datetime, timedelta, timezone
 
@@ -120,6 +120,20 @@ def test_challengers_and_list(api):
     for side in ("m", "w"):
         players = c.get("/predictions").json()["players"][side]
         assert len({p["key"] for p in players}) == len(players) > 150
+
+
+def test_english(api):
+    """Карточка на английском: вопросы, варианты и имена; у каждого вопроса есть оба языка."""
+    c, _ = api
+    poll = c.get("/predictions").json()
+    assert all(q["title_en"] and q["short_en"] for q in poll["questions"] + poll["extra"])
+    answers = {**GOOD, "djokovic": {"one": "5"}, "drop": {"m": "nobody", "w": "nobody"}}
+    code = c.put("/predictions", json={"answers": answers}).json()["code"]
+    card = c.get(f"/predictions/card/{code}?lang=en").json()
+    assert card["rows"][0]["title"] == "Year-end No. 1" and card["rows"][0]["m"]["name"] == "J. Sinner"
+    assert card["rows"][2]["w"]["name"] == "No one"
+    assert [e["values"] for e in card["extras"]] == [["No one"], ["5 or more"]]
+    assert c.get(f"/predictions/card/{code}").json()["rows"][0]["m"]["name"] == "Я. Синнер"
 
 
 def test_removed_question_is_dropped(api):

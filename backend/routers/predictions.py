@@ -1,10 +1,11 @@
-"""Предикты на сезон: опрос перед стартом года, в каждом вопросе ответ у мужчин и у женщин.
+"""Предсказания на сезон: опрос перед стартом года, в каждом вопросе ответ у мужчин и у женщин.
 
 До закрытия ответы можно менять, после закрытия они хранятся до конца года, чтобы сверить их с итогами.
 Карточку с ответами видно всем по коду из ссылки: ей игрок делится сам.
 """
 import secrets
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -26,12 +27,19 @@ CLOSES_AT = datetime(2027, 1, 1, 2, 0, tzinfo=timezone.utc)
 
 SIDES = ("m", "w")
 NOBODY = "nobody"  # «Никто»: подходит вопросам с nobody
+NOBODY_NAME = {"ru": "Никто", "en": "No one"}
+Lang = Literal["ru", "en"]
+# Тексты для игроков на двух языках: title и title_en, short и short_en, name и name_en
 # exclude: отметка игрока, с которой он не подходит под вопрос «впервые»
 QUESTIONS = [
-    {"key": "no1", "title": "Кто закончит год первой ракеткой?", "short": "Первая ракетка в конце года", "exclude": None},
-    {"key": "finals", "title": "Кто возьмёт Итоговый турнир?", "short": "Победа на Итоговом турнире", "exclude": None},
-    {"key": "slam", "title": "Кто выиграет Большой шлем впервые в карьере?", "short": "Первый Большой шлем", "exclude": "slam", "nobody": True},
-    {"key": "top10", "title": "Кто впервые войдёт в топ-10?", "short": "Дебют в топ-10", "exclude": "top10", "nobody": True},
+    {"key": "no1", "title": "Кто закончит год первой ракеткой?", "short": "Первая ракетка в конце года",
+     "title_en": "Who will finish the year as world No. 1?", "short_en": "Year-end No. 1", "exclude": None},
+    {"key": "finals", "title": "Кто возьмёт Итоговый турнир?", "short": "Победа на Итоговом турнире",
+     "title_en": "Who will win the season-ending Finals?", "short_en": "Season-ending Finals winner", "exclude": None},
+    {"key": "slam", "title": "Кто выиграет Большой шлем впервые в карьере?", "short": "Первый Большой шлем",
+     "title_en": "Who will win their first Grand Slam?", "short_en": "First Grand Slam title", "exclude": "slam", "nobody": True},
+    {"key": "top10", "title": "Кто впервые войдёт в топ-10?", "short": "Дебют в топ-10",
+     "title_en": "Who will reach the top 10 for the first time?", "short_en": "Top 10 debut", "exclude": "top10", "nobody": True},
 ]
 
 # Дополнительные вопросы: их можно пропустить. Список можно менять, пока опрос открыт: ответы на убранные вопросы
@@ -42,20 +50,26 @@ QUESTIONS = [
 ONE = "one"
 EXTRA = [
     {"key": "drop", "title": "Кто из нынешнего топ-10 вылетит из него к концу года?", "short": "Вылетит из топ-10",
-     "top": 10, "nobody": True},
+     "title_en": "Who from the current top 10 will be out of it by the end of the year?", "short_en": "Out of the top 10", "top": 10, "nobody": True},
     # Считаем место на конец года, а не сколько мест потеряно
-    {"key": "fall", "title": "Кто из нынешнего топ-10 упадёт ниже всех?", "short": "Упадёт ниже всех из топ-10", "top": 10},
+    {"key": "fall", "title": "Кто из нынешнего топ-10 упадёт ниже всех?", "short": "Упадёт ниже всех из топ-10",
+     "title_en": "Who from the current top 10 will end the year ranked lowest?", "short_en": "Lowest of the top 10", "top": 10},
     # «С челленджеров» — игроки, которые перед сезоном стоят ниже 100-го места
-    {"key": "top100", "title": "Кто с челленджеров выберется в топ-100?", "short": "С челленджеров в топ-100", "below": 100},
+    {"key": "top100", "title": "Кто с челленджеров выберется в топ-100?", "short": "С челленджеров в топ-100",
+     "title_en": "Who will climb from the Challengers into the top 100?", "short_en": "Challengers to top 100", "below": 100},
     {"key": "russia", "title": "Кто из россиян возьмёт самый престижный титул?", "short": "Главный титул у россиян",
-     "country": "RU", "nobody": True},
-    {"key": "djokovic", "title": "Сколько титулов выиграет Джокович?", "short": "Титулы Джоковича", "options": [
-        {"key": "0", "name": "Ни одного"}, {"key": "1", "name": "1"}, {"key": "2", "name": "2"},
-        {"key": "3", "name": "3"}, {"key": "4", "name": "4"}, {"key": "5", "name": "5 и больше"}]},
-    {"key": "all4", "title": "Выиграет ли кто-нибудь все четыре Шлема за год?", "short": "Все четыре Шлема за год", "options": [
-        {"key": "yes", "name": "Да"}, {"key": "no", "name": "Нет"}]},
-    {"key": "outfit", "title": "Кто выйдет на корт в самом безумном наряде?", "short": "Самый безумный наряд"},
-    {"key": "doping", "title": "Кто попадётся на допинге?", "short": "Допинг", "private": True, "nobody": True},
+     "title_en": "Which Russian will win the most prestigious title?", "short_en": "Biggest Russian title", "country": "RU", "nobody": True},
+    {"key": "djokovic", "title": "Сколько титулов выиграет Джокович?", "short": "Титулы Джоковича",
+     "title_en": "How many titles will Djokovic win?", "short_en": "Djokovic titles", "options": [
+        {"key": "0", "name": "Ни одного", "name_en": "None"}, {"key": "1", "name": "1"}, {"key": "2", "name": "2"},
+        {"key": "3", "name": "3"}, {"key": "4", "name": "4"}, {"key": "5", "name": "5 и больше", "name_en": "5 or more"}]},
+    {"key": "all4", "title": "Выиграет ли кто-нибудь все четыре Шлема за год?", "short": "Все четыре Шлема за год",
+     "title_en": "Will anyone win all four Grand Slams this season?", "short_en": "All four Slams in a season", "options": [
+        {"key": "yes", "name": "Да", "name_en": "Yes"}, {"key": "no", "name": "Нет", "name_en": "No"}]},
+    {"key": "outfit", "title": "Кто выйдет на корт в самом безумном наряде?", "short": "Самый безумный наряд",
+     "title_en": "Who will wear the craziest outfit on court?", "short_en": "Craziest outfit"},
+    {"key": "doping", "title": "Кто попадётся на допинге?", "short": "Допинг",
+     "title_en": "Who will get caught doping?", "short_en": "Doping", "private": True, "nobody": True},
 ]
 
 
@@ -108,12 +122,18 @@ def _mine_out(row: models.SeasonPrediction | None) -> dict | None:
 
 
 def _question_out(q: dict) -> dict:
-    return {"key": q["key"], "title": q["title"], "short": q["short"], "exclude": q.get("exclude"), "nobody": bool(q.get("nobody")),
+    return {"key": q["key"], "title": q["title"], "title_en": q["title_en"], "short": q["short"], "short_en": q["short_en"],
+            "exclude": q.get("exclude"), "nobody": bool(q.get("nobody")),
             "country": q.get("country"), "top": q.get("top"), "below": q.get("below"),
             "options": q.get("options"), "private": bool(q.get("private"))}
 
 
-def _extras_out(answers: dict) -> list[dict]:
+def _text(item: dict, field: str, lang: Lang) -> str:
+    """Поле на нужном языке; вариантам вроде «3» перевод не нужен"""
+    return item.get(f"{field}_en", item[field]) if lang == "en" else item[field]
+
+
+def _extras_out(answers: dict, lang: Lang) -> list[dict]:
     """Ответы на дополнительные вопросы для карточки, без личных"""
     out = []
     for q in EXTRA:
@@ -121,17 +141,17 @@ def _extras_out(answers: dict) -> list[dict]:
         if not given or q.get("private"):
             continue
         if "options" in q:
-            values = [o["name"] for o in q["options"] if o["key"] == given.get(ONE)]
+            values = [_text(o, "name", lang) for o in q["options"] if o["key"] == given.get(ONE)]
         else:
             # dict.fromkeys: «Никто» у мужчин и у женщин пишем один раз
-            values = list(dict.fromkeys(_answer_out(side, given[side])["name"] for side in SIDES if side in given))
-        out.append({"key": q["key"], "title": q["short"], "values": values})
+            values = list(dict.fromkeys(_answer_out(side, given[side], lang)["name"] for side in SIDES if side in given))
+        out.append({"key": q["key"], "title": _text(q, "short", lang), "values": values})
     return out
 
 
-def _answer_out(side: str, key: str) -> dict:
+def _answer_out(side: str, key: str, lang: Lang) -> dict:
     p = BY_KEY[side].get(key)
-    return {"name": p["short"], "country": p["country"]} if p else {"name": "Никто", "country": None}
+    return {"name": _text(p, "short", lang), "country": p["country"]} if p else {"name": NOBODY_NAME[lang], "country": None}
 
 
 @router.get("")
@@ -158,7 +178,7 @@ def get_status(db: Session = Depends(get_db), user: dict = Depends(get_optional_
 @router.put("")
 def save_answers(body: AnswersIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     if not _is_open():
-        raise HTTPException(status_code=403, detail="Сезон начался, предикты уже закрыты")
+        raise HTTPException(status_code=403, detail="Сезон начался, предсказания уже закрыты")
     answers = _clean(body.answers)
     _ensure_user(db, user)
     row = _mine(db, user["id"])
@@ -182,7 +202,7 @@ def save_answers(body: AnswersIn, db: Session = Depends(get_db), user: dict = De
 
 
 @router.get("/card/{code}")
-def get_card(code: str, db: Session = Depends(get_db)):
+def get_card(code: str, lang: Lang = "ru", db: Session = Depends(get_db)):
     row = db.query(models.SeasonPrediction).filter_by(code=code.lower()).first()
     if not row:
         raise HTTPException(status_code=404, detail="Карточка не найдена")
@@ -191,8 +211,8 @@ def get_card(code: str, db: Session = Depends(get_db)):
         "season": row.season,
         "name": (user.first_name or user.username or "").strip() if user else "",
         "version": int(row.updated_at.timestamp()),
-        "rows": [{"key": q["key"], "title": q["short"],
-                  **{side: _answer_out(side, row.answers[q["key"]][side]) for side in SIDES}}
+        "rows": [{"key": q["key"], "title": _text(q, "short", lang),
+                  **{side: _answer_out(side, row.answers[q["key"]][side], lang) for side in SIDES}}
                  for q in QUESTIONS if q["key"] in row.answers],
-        "extras": _extras_out(row.answers),
+        "extras": _extras_out(row.answers, lang),
     }

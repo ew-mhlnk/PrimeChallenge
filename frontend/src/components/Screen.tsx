@@ -11,14 +11,17 @@ import { BTN_CHIP } from '@/components/home/shared';
 // Высота липкой шапки лежит в --head: от неё считают отступ блоки, которые прилипают под шапкой (Standings).
 const PAD = 'mx-auto w-full max-w-[720px] px-4 md:px-6';
 
-export default function Screen({ title, subtitle, back, right, tabs, narrow, children }: {
+export default function Screen({ title, subtitle, back, backLabel = 'Назад', right, tabs, narrow, lang, children }: {
   title: string;
   subtitle?: React.ReactNode;
   /** Кнопка «Назад»: true — предыдущий экран, строка — конкретный адрес. У разделов таб-бара её нет */
   back?: true | string;
+  backLabel?: string;
   right?: React.ReactNode;
   tabs?: React.ReactNode;
   narrow?: boolean;
+  /** Язык экрана, если он не русский */
+  lang?: string;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -31,13 +34,13 @@ export default function Screen({ title, subtitle, back, right, tabs, narrow, chi
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-pc-base pb-32 font-onest text-pc-text lg:pb-16"
+      <div lang={lang} className="min-h-screen bg-pc-base pb-32 font-onest text-pc-text lg:pb-16"
         style={{ ['--head' as string]: `calc(${tabs ? 169 : 105}px + env(safe-area-inset-top))` }}>
         <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-pc-base/90 pb-3 pt-[calc(48px+env(safe-area-inset-top))] backdrop-blur-xl lg:static lg:border-0 lg:bg-transparent lg:pb-0 lg:pt-10 lg:backdrop-blur-none">
           <div className={`${PAD} ${width}`}>
             <div className="flex h-11 items-center gap-3">
               {back && (
-                <button type="button" onClick={goBack} aria-label="Назад"
+                <button type="button" onClick={goBack} aria-label={backLabel}
                   className={`relative flex size-10 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-0.5 ${BTN_CHIP}`}>
                   <BackIcon />
                 </button>

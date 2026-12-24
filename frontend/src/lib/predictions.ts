@@ -1,4 +1,6 @@
-// Предикты на сезон: типы ответов /api/predictions и цвета вопросов.
+import type { Lang } from '@/lib/predictionsText';
+
+// Предсказания на сезон: типы ответов /api/predictions и цвета вопросов.
 
 export const SEASON = 2027;
 /** До первого матча сезона опрос стоит на главной вместо «Матчей дня». Та же дата: CLOSES_AT в backend/routers/predictions.py */
@@ -8,17 +10,14 @@ export const POLL_CLOSES_AT = Date.parse('2027-01-01T02:00:00Z');
 export const pollIsOpen = () => Date.now() < POLL_CLOSES_AT;
 
 export type Side = 'm' | 'w';
-export const SIDES: { key: Side; label: string; tour: 'ATP' | 'WTA' }[] = [
-  { key: 'm', label: 'М', tour: 'ATP' },
-  { key: 'w', label: 'Ж', tour: 'WTA' },
-];
+export const SIDES: Side[] = ['m', 'w'];
 
 export type Player = {
-  key: string; en: string; name: string; short: string; country: string;
+  key: string; en: string; name: string; short: string; short_en: string; country: string;
   order: number; slam: boolean; top10: boolean;
 };
 export type Question = {
-  key: string; title: string; short: string; exclude: 'slam' | 'top10' | null; nobody: boolean;
+  key: string; title: string; title_en: string; short: string; short_en: string; exclude: 'slam' | 'top10' | null; nobody: boolean;
   /** Только игроки этой страны */
   country?: string | null;
   /** Только первые N рейтинга */
@@ -26,7 +25,7 @@ export type Question = {
   /** Только те, кто ниже этого места */
   below?: number | null;
   /** Готовые варианты вместо выбора игроков: ответ один, лежит под ключом one */
-  options?: { key: string; name: string }[] | null;
+  options?: { key: string; name: string; name_en?: string }[] | null;
   /** Ответ видит только сам игрок, на карточку он не попадает */
   private?: boolean;
 };
@@ -61,8 +60,11 @@ export const PLATES = [
 export const EXTRA_PLATE = { bg: '#FD2652', fg: '#0B0E14' };
 export const plateOf = (i: number) => PLATES[i % PLATES.length];
 
+/** Язык карточки — язык того, кто ей делится. Без пометки русская, как в первых ссылках */
+const langQuery = (lang: Lang) => (lang === 'en' ? '&lang=en' : '');
+
 /** Версия в адресе меняется вместе с ответами, поэтому мессенджер не покажет старую картинку */
-export const cardPath = (code: string, version: number) => `/predictions/${code}?v=${version}`;
-export const imagePath = (code: string, format: 'story' | 'link', version: number) =>
-  `/predictions/${code}/image?format=${format}&v=${version}`;
+export const cardPath = (code: string, version: number, lang: Lang) => `/predictions/${code}?v=${version}${langQuery(lang)}`;
+export const imagePath = (code: string, format: 'story' | 'link', version: number, lang: Lang) =>
+  `/predictions/${code}/image?format=${format}&v=${version}${langQuery(lang)}`;
 export const versionOf = (mine: Mine) => Math.floor(Date.parse(mine.updated_at) / 1000);
