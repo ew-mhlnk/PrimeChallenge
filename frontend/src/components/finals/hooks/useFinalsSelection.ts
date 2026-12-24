@@ -5,6 +5,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { includesPlayer, samePlayer } from '../shared/helpers';
 import { finalsToast } from '../shared/toast';
 import { FinalsData, FinalsGroup, FinalsSavePayload } from '../shared/types';
+import { tr } from '@/lib/lang';
 
 const validPicks = (group: FinalsGroup) =>
   group.players.filter((player) => includesPlayer(group.picks, player)).slice(0, 2);
@@ -45,7 +46,7 @@ export function useFinalsSelection(data: FinalsData) {
     if (includesPlayer(current, player)) {
       setGroupPicks({ ...groupPicks, [stage]: current.filter((item) => !samePlayer(item, player)) });
     } else if (current.length === 2) {
-      finalsToast('Из группы выходят 2 игрока — заменили последний выбор');
+      finalsToast(tr('Из группы выходят 2 игрока — заменили последний выбор', 'Only 2 players advance, so your last pick was replaced'));
       setGroupPicks({ ...groupPicks, [stage]: [current[0], player] });
     } else {
       setGroupPicks({ ...groupPicks, [stage]: [...current, player] });

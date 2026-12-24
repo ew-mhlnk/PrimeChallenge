@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { splitFlag } from '@/components/bracket/theme';
 import { SPRING } from '@/components/home/shared';
+import { useT } from '@/hooks/useT';
+import { playerName } from '@/lib/names';
 
 // Строка игрока в карточке матча дня (макет «Дейли карточка»): высота 38, скругление 11,
 // кружок 26 и имя Headline 17/22. Выбор подсвечивается лаймом, подсветка переезжает между строками.
@@ -36,9 +38,10 @@ export function PickRow({ name, state, layoutId, disabled, onClick, sets = [], p
   won?: boolean;
   lost?: boolean;
 }) {
+  const t = useT();
   const on = state !== 'idle';
   const lime = on && state !== 'wrong';
-  const { code, name: clean } = splitFlag(name);
+  const { code, name: clean } = splitFlag(playerName(name));
   const nameCls = lime ? 'text-pc-on-accent' : on ? 'text-pc-text' : won ? 'text-pc-text' : lost ? 'text-pc-muted/60' : 'text-pc-muted';
   const setCls = lime ? 'text-pc-on-accent' : 'text-pc-muted';
 
@@ -51,11 +54,11 @@ export function PickRow({ name, state, layoutId, disabled, onClick, sets = [], p
       )}
       <Avatar code={code} onAccent={lime} />
       <span className={`relative min-w-0 flex-1 truncate text-[17px] font-semibold leading-[22px] transition-colors duration-200 ${nameCls}`}>
-        {clean || name}
+        {clean || playerName(name)}
       </span>
       {/* Итог не только цветом: подпись справа */}
-      {state === 'correct' && <span className="relative shrink-0 text-[13px] font-semibold leading-[18px] text-pc-on-accent">Угадал</span>}
-      {state === 'wrong' && <span className="relative shrink-0 text-[13px] font-semibold leading-[18px] text-pc-text">Мимо</span>}
+      {state === 'correct' && <span className="relative shrink-0 text-[13px] font-semibold leading-[18px] text-pc-on-accent">{t('Угадал', 'Correct')}</span>}
+      {state === 'wrong' && <span className="relative shrink-0 text-[13px] font-semibold leading-[18px] text-pc-text">{t('Мимо', 'Missed')}</span>}
       {(sets.length > 0 || point) && (
         <span className="relative flex shrink-0 items-center gap-1 tabular-nums">
           {sets.map((s, i) => {

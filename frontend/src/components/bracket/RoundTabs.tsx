@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { EASE_OUT } from '../home/shared';
 import { Accent, roundLabel } from './theme';
+import { useT } from '@/hooks/useT';
 
 // Вкладки раундов (макет 03a): открытый раунд белый с текстом цвета тура,
 // остальные на поверхности. Вкладка заливается цветом тура по мере заполнения раунда, у готового появляется галочка.
@@ -18,6 +19,7 @@ export default function RoundTabs({ rounds, selected, onSelect, accent, filled =
   /** Доля заполненных матчей раунда, от 0 до 1 */
   filled?: Record<string, number>;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
 
   // Открытая вкладка всегда в зоне видимости, даже если раундов много
@@ -28,7 +30,7 @@ export default function RoundTabs({ rounds, selected, onSelect, accent, filled =
   }, [selected]);
 
   return (
-    <div ref={ref} role="tablist" aria-label="Раунды"
+    <div ref={ref} role="tablist" aria-label={t('Раунды', 'Rounds')}
       className="relative -mx-4 flex gap-2 overflow-x-auto px-4 py-4 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
       {rounds.map((r) => {
         const active = r === selected;
@@ -46,7 +48,7 @@ export default function RoundTabs({ rounds, selected, onSelect, accent, filled =
             <span className="relative">{roundLabel(r)}</span>
             <AnimatePresence initial={false}>
               {done && (
-                <motion.svg key="check" width="12" height="12" viewBox="0 0 24 24" fill="none" role="img" aria-label="заполнен" className="relative" exit={{ opacity: 0, transition: { duration: 0 } }}>
+                <motion.svg key="check" width="12" height="12" viewBox="0 0 24 24" fill="none" role="img" aria-label={t('заполнен', 'complete')} className="relative" exit={{ opacity: 0, transition: { duration: 0 } }}>
                   <motion.path d="M4 12l5 5L20 6" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"
                     initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.25, ease: EASE_OUT }} />
                 </motion.svg>

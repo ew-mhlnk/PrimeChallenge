@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import styles from '../Finals.module.css';
 import { pointsWord } from './helpers';
+import { useT } from '@/hooks/useT';
 
 interface PointsCounterProps {
   points: number;
@@ -13,6 +14,7 @@ interface PointsCounterProps {
 }
 
 export const PointsCounter = ({ points, maxPoints, showMax, href }: PointsCounterProps) => {
+  const t = useT();
   const [shown, setShown] = useState(0);
   const shownRef = useRef(0);
 
@@ -36,7 +38,7 @@ export const PointsCounter = ({ points, maxPoints, showMax, href }: PointsCounte
     <Link href={href} className={styles.points}>
       <strong>{shown}</strong>
       <span>{pointsWord(shown)}</span>
-      {showMax && <small>из {maxPoints} возможных</small>}
+      {showMax && <small>{t(`из ${maxPoints} возможных`, `of ${maxPoints} possible`)}</small>}
     </Link>
   );
 };

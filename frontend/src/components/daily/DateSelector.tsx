@@ -5,6 +5,8 @@ import { motion, AnimatePresence, PanInfo } from 'framer-motion';
 import { DayCalendar, Popover } from '@/components/ui/Calendar';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP, EASE_OUT, TEXT_LINK } from '@/components/home/shared';
+import { useT } from '@/hooks/useT';
+import { locale, monthName, weekDays } from '@/lib/dates';
 
 // Неделя по макету «04 Календарь» (Figma: Clean): месяц Headline 17/22, под ним 16 и семь дней.
 // День — колонка 48 шириной: название и число по 17/22, выбранный день — лаймовая плашка 48×88 со скруглением 16.
@@ -17,8 +19,6 @@ const Chevron = ({ dir }: { dir: 'l' | 'r' | 'd' }) => (
 );
 
 const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base';
-const DAY = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
-const MONTH = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 
 const sameDay = (a: Date, b: Date) =>
   a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
@@ -36,6 +36,7 @@ const variants = {
 };
 
 export const DateSelector = ({ selectedDate, onSelect }: { selectedDate: Date; onSelect: (date: Date) => void }) => {
+  const t = useT();
   const { impact, selection } = useHapticFeedback();
   const [weekStart, setWeekStart] = useState<Date>(() => getMonday(selectedDate));
   const [open, setOpen] = useState(false);
@@ -66,7 +67,7 @@ export const DateSelector = ({ selectedDate, onSelect }: { selectedDate: Date; o
   const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i));
   // Месяц недели — по её четвергу: неделя «29 дек – 4 янв» относится к январю, если в нём большая часть дней
   const thu = days[3];
-  const title = `${MONTH[thu.getMonth()]} ${thu.getFullYear()}`;
+  const title = `${monthName(thu.getMonth())} ${thu.getFullYear()}`;
   const isToday = sameDay(selectedDate, today);
 
   return (
@@ -86,12 +87,12 @@ export const DateSelector = ({ selectedDate, onSelect }: { selectedDate: Date; o
           {!isToday && (
             <button type="button" onClick={() => { impact('light'); onSelect(new Date()); }}
               className={`flex h-10 items-center rounded-full px-2 text-[15px] font-medium leading-[20px] ${TEXT_LINK}`}>
-              Сегодня
+              {t('Сегодня', 'Today')}
             </button>
           )}
-          <button type="button" aria-label="Предыдущая неделя" onClick={() => changeWeek(-1)}
+          <button type="button" aria-label={t('Предыдущая неделя', 'Previous week')} onClick={() => changeWeek(-1)}
             className={`flex h-10 w-10 items-center justify-center rounded-full ${BTN_CHIP}`}><Chevron dir="l" /></button>
-          <button type="button" aria-label="Следующая неделя" onClick={() => changeWeek(1)}
+          <button type="button" aria-label={t('Следующая неделя', 'Next week')} onClick={() => changeWeek(1)}
             className={`flex h-10 w-10 items-center justify-center rounded-full ${BTN_CHIP}`}><Chevron dir="r" /></button>
         </div>
       </div>
@@ -109,10 +110,10 @@ export const DateSelector = ({ selectedDate, onSelect }: { selectedDate: Date; o
               return (
                 <button key={i} type="button" onClick={() => { if (!on) { impact('light'); onSelect(d); } }}
                   aria-pressed={on} aria-current={now ? 'date' : undefined}
-                  aria-label={d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  aria-label={d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}
                   className={`relative flex h-[88px] w-12 flex-col items-center gap-1 rounded-[16px] pt-5 text-[17px] font-semibold leading-[22px] transition-colors duration-150 ${RING}
                     ${on ? 'bg-pc-lime text-pc-on-accent' : '[@media(hover:hover)]:hover:bg-pc-surface active:bg-pc-surface-press'}`}>
-                  <span className={on ? '' : 'text-pc-muted/30'}>{DAY[i]}</span>
+                  <span className={on ? '' : 'text-pc-muted/30'}>{weekDays()[i].toUpperCase()}</span>
                   <span className={`tabular-nums ${on ? '' : 'text-pc-muted'}`}>{d.getDate()}</span>
                   {now && <span aria-hidden className={`absolute bottom-2.5 h-1 w-1 rounded-full ${on ? 'bg-pc-on-accent/60' : 'bg-pc-lime'}`} />}
                 </button>

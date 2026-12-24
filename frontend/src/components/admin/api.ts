@@ -26,6 +26,8 @@ export type Tournament = {
   tag: string | null;
   surface: string | null;
   description: string | null;
+  name_en: string | null;
+  description_en: string | null;
   month: string | null;
   image_url: string | null;
   start: string | null;

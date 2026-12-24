@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/home/shared';
 import Hint from '@/components/onboarding/Hint';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { markSeen } from '@/lib/onboarding';
+import { useT } from '@/hooks/useT';
 
 // Экран Дейли по макетам «04 Календарь — есть матчи» и «05 Календарь — нет матчей» (Figma: Clean).
 // Сверху неделя, под ней 32 и карточки матчей через 12. Телефон: поля 16; планшет и компьютер: колонка 720.
@@ -17,6 +18,7 @@ const sameDay = (a: Date, b: Date) =>
   a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
 
 export default function DailyPage() {
+  const t = useT();
   const { matches, isLoading, makePick, selectedDate, setSelectedDate } = useDailyChallenge();
 
   const hint = useOnboarding('daily');
@@ -33,7 +35,7 @@ export default function DailyPage() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-pc-base pb-32 font-onest text-pc-text lg:pb-16">
         <main className="mx-auto w-full max-w-[720px] px-4 pt-[calc(16px+env(safe-area-inset-top))] md:px-6 lg:px-0 lg:pt-10">
-          <h1 className="sr-only">Матчи дня</h1>
+          <h1 className="sr-only">{t('Матчи дня', 'Today’s matches')}</h1>
           <div className="mt-8 lg:mt-0">
             <DateSelector selectedDate={selectedDate} onSelect={setSelectedDate} />
           </div>
@@ -45,21 +47,21 @@ export default function DailyPage() {
               </div>
             ) : matches.length === 0 ? (
               <EmptyState
-                text={isPast ? 'В этот день игр не было' : isToday ? 'Игр нет, загляни завтра' : 'Игр пока нет, загляни позже'}
-                action={isToday ? undefined : { label: 'К сегодняшним', onClick: () => setSelectedDate(new Date()) }}
+                text={isPast ? t('В этот день игр не было', 'No matches on this day') : isToday ? t('Игр нет, загляни завтра', 'No matches today, check back tomorrow') : t('Игр пока нет, загляни позже', 'No matches yet, check back later')}
+                action={isToday ? undefined : { label: t('К сегодняшним', 'Go to today'), onClick: () => setSelectedDate(new Date()) }}
                 bare
               />
             ) : (
               <>
                 {hint.show && matches.some((m) => (m.status || 'PLANNED').toUpperCase() === 'PLANNED') && (
                   <Hint className="mb-4" onClose={hint.close}
-                    text="Нажми на того, кто победит. За верный прогноз 1 балл." />
+                    text={t('Нажми на того, кто победит. За верный прогноз 1 балл.', 'Tap the player you think will win. A correct pick earns 1 point.')} />
                 )}
                 {/* Итог дня: сколько выбрано, а когда матчи сыграны — сколько угадано */}
                 <p className="mb-3 flex h-5 items-center justify-between text-[15px] font-medium leading-[20px] text-pc-muted">
-                  <span>Матчей: <span className="tabular-nums">{matches.length}</span></span>
+                  <span>{t('Матчей', 'Matches')}: <span className="tabular-nums">{matches.length}</span></span>
                   <span className="tabular-nums">
-                    {completed.length > 0 ? `Угадано ${guessed} из ${completed.length}` : `Выбрано ${picked} из ${matches.length}`}
+                    {completed.length > 0 ? t(`Угадано ${guessed} из ${completed.length}`, `${guessed} of ${completed.length} correct`) : t(`Выбрано ${picked} из ${matches.length}`, `${picked} of ${matches.length} picked`)}
                   </span>
                 </p>
                 <div className="flex flex-col gap-3">

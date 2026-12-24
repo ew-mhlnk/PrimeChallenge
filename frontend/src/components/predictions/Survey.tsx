@@ -6,7 +6,8 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP, EASE_OUT } from '@/components/home/shared';
 import { primaryBtn } from '@/components/rooms/Sheet';
 import { Answers, NOBODY, plateOf, Poll, Question, SEASON, Side, SIDES } from '@/lib/predictions';
-import { Lang, TEXTS } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 import { Flag, PlayerPicker } from './PlayerPicker';
 
 // Опрос по шагам: вопрос на цветной плашке и два ответа, М и Ж. Черновик живёт в браузере,

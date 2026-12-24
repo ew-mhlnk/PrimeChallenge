@@ -1,5 +1,5 @@
 import type { Card } from '@/lib/predictions';
-import type { Lang } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
 
 /** Карточка по коду, только на сервере. null — такой карточки нет. */
 export async function fetchCard(code: string, lang: Lang): Promise<Card | null> {

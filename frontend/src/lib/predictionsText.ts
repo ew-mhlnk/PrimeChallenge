@@ -1,26 +1,25 @@
+import { Lang } from '@/lib/lang';
 import { plural } from '@/lib/plural';
 
 // Тексты опроса, карточки и баннеров на двух языках. Вопросы и имена игроков приходят с сервера тоже на двух.
 
-export type Lang = 'ru' | 'en';
-export const toLang = (v: unknown): Lang => (v === 'en' ? 'en' : 'ru');
 
 /** Сколько осталось до закрытия опроса: «8 дн 3 ч» */
 function until(ms: number, [d, h, m]: [string, string, string]): string {
   const min = Math.max(1, Math.floor(ms / 60000));
   const days = Math.floor(min / 1440), hours = Math.floor(min / 60), rest = min % 60;
-  if (days >= 2) return `${days} ${d} ${hours % 24} ${h}`;
-  return hours > 0 ? `${hours} ${h} ${rest} ${m}` : `${rest} ${m}`;
+  if (days >= 2) return `${days}${d} ${hours % 24}${h}`;
+  return hours > 0 ? `${hours}${h} ${rest}${m}` : `${rest}${m}`;
 }
 
 const ru = {
   // Блок на главной
   section: 'Предсказания на сезон', guess: 'Угадай, как пройдёт сезон', ready: 'Все ответы приняты',
   more: (n: number) => `Ещё ${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')} для тебя`,
-  opened: 'Ответы принимаем', editable: 'Можно менять', left: (ms: number) => `ещё ${until(ms, ['дн', 'ч', 'мин'])}`,
+  opened: 'Ответы принимаем', editable: 'Можно менять', left: (ms: number) => `ещё ${until(ms, [' дн', ' ч', ' мин'])}`,
   answer: 'Ответить', share: 'Поделиться',
   // Опрос
-  short: 'Предсказания', title: (year: number) => `Предсказания на ${year}`, language: 'Язык',
+  short: 'Предсказания', title: (year: number) => `Предсказания на ${year}`,
   step: (n: number, all: number) => `Вопрос ${n} из ${all}`, sides: { m: 'М', w: 'Ж' }, sideNames: { m: 'Мужчины', w: 'Женщины' },
   choose: 'Выбрать', chooseLabel: 'выбрать игрока', nobody: 'Никто', private: 'Этот ответ видишь только ты: на карточку он не попадёт',
   back: 'Назад', next: 'Дальше', skip: 'Пропустить', finish: 'Получить карточку', saving: 'Сохраняем…', close: 'Закрыть',
@@ -48,7 +47,7 @@ const en: typeof ru = {
   more: (n) => `${n} more ${n === 1 ? 'question' : 'questions'} for you`,
   opened: 'Answers close in', editable: 'You can edit for', left: (ms) => until(ms, ['d', 'h', 'min']),
   answer: 'Answer', share: 'Share',
-  short: 'Predictions', title: (year) => `Predictions for ${year}`, language: 'Language',
+  short: 'Predictions', title: (year) => `Predictions for ${year}`,
   step: (n, all) => `Question ${n} of ${all}`, sides: { m: 'M', w: 'W' }, sideNames: { m: 'Men', w: 'Women' },
   choose: 'Choose', chooseLabel: 'choose a player', nobody: 'No one', private: 'Only you can see this answer: it won’t appear on your card',
   back: 'Back', next: 'Next', skip: 'Skip', finish: 'Get my card', saving: 'Saving…', close: 'Close',

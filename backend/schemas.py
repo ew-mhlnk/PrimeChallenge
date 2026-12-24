@@ -37,6 +37,7 @@ class TournamentBase(BaseModel):
     surface: Optional[str] = None
     defending_champion: Optional[str] = None
     description: Optional[str] = None
+    description_en: Optional[str] = None
     matches_count: Optional[str] = None
     month: Optional[str] = None
     

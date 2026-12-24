@@ -13,12 +13,17 @@ import { Scope, ScopePills } from '@/components/rooms/ScopePills';
 import Screen from '@/components/Screen';
 import { Avatar } from '@/components/leaderboard/Avatar';
 import { BTN_CHIP, BTN_LIME, CARD_LINK, EmptyState, SURFACE, TEXT_LINK } from '@/components/home/shared';
+import { useT } from '@/hooks/useT';
+import { Pair, tr } from '@/lib/lang';
 
 const ShareIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><path d="M16 6l-4-4-4 4" /><path d="M12 2v13" />
   </svg>
 );
+
+// Причину жалобы читает админ, поэтому на сервер она уходит по-русски
+const REASONS: Pair[] = [['Оскорбительное название', 'Offensive name'], ['Спам или реклама', 'Spam or ads'], ['Другое', 'Something else']];
 
 type Board = { room: Room; season: number | null; tournament_id: number | null; rows: RoomRow[]; hidden?: boolean };
 
@@ -31,6 +36,7 @@ const SHEET_LABEL = 'mt-2 text-[15px] font-semibold leading-[20px] text-pc-muted
 const LINK_BTN = `flex h-11 items-center rounded-full px-4 text-[15px] font-semibold leading-[20px] ${TEXT_LINK}`;
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
+  const t = useT();
   const { code } = use(params);
   const router = useRouter();
   const search = useSearchParams();
@@ -54,7 +60,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   // Только что создали — сразу предлагаем позвать друзей
   useEffect(() => {
     if (search.get('new') && board?.room) {
-      toast.success('Комната готова. Позови друзей по ссылке!');
+      toast.success(tr('Комната готова. Позови друзей по ссылке!', 'Your room is ready. Send the link to your friends!'));
       router.replace(`/rooms/${code}`);
     }
   }, [search, board?.room, code, router]);
@@ -69,12 +75,12 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
   }, [code]);
 
   const join = async () => {
-    if (!requireLogin('Чтобы вступить в комнату и попасть в её таблицу, нужен аккаунт.')) return;
+    if (!requireLogin(t('Чтобы вступить в комнату и попасть в её таблицу, нужен аккаунт.', 'You need an account to join the room and appear in its table.'))) return;
     setBusy(true);
     try {
       const r = await roomsApi<Room>(`/${code}/join`, { method: 'POST' });
       notification('success');
-      toast.success(r.is_pending ? 'Заявка отправлена создателю' : 'Ты в комнате!');
+      toast.success(r.is_pending ? t('Заявка отправлена создателю', 'Request sent to the owner') : t('Ты в комнате!', 'You’re in!'));
       await load();
     } catch (e) { toast.error((e as Error).message); }
     setBusy(false);
@@ -85,8 +91,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     impact('light');
     try {
       const how = await shareInvite(room);
-      if (how === 'copied') toast.success('Ссылка скопирована');
-    } catch { toast.error('Не получилось поделиться'); }
+      if (how === 'copied') toast.success(t('Ссылка скопирована', 'Link copied'));
+    } catch { toast.error(t('Не получилось поделиться', 'Couldn’t share')); }
   };
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -95,36 +101,36 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
     setBusy(false);
   };
 
-  const leave = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); router.replace('/rooms'); refreshLists(); }, 'Ты вышел из комнаты');
-  const cancelRequest = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); await load(); }, 'Заявка отменена');
+  const leave = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); router.replace('/rooms'); refreshLists(); }, t('Ты вышел из комнаты', 'You left the room'));
+  const cancelRequest = () => act(async () => { await roomsApi(`/${code}/leave`, { method: 'POST' }); await load(); }, t('Заявка отменена', 'Request cancelled'));
   const approve = (uid: number) => act(async () => { await roomsApi(`/${code}/requests/${uid}/approve`, { method: 'POST' }); notification('success'); await load(); });
   const decline = (uid: number) => act(async () => { await roomsApi(`/${code}/requests/${uid}`, { method: 'DELETE' }); await load(); });
   const setPrivacy = (v: boolean) => act(async () => {
     await roomsApi(`/${code}`, { method: 'PATCH', body: JSON.stringify({ is_private: v }) });
     await load();
-  }, v ? 'Комната закрыта: новые участники только по заявке' : 'Комната открыта');
+  }, v ? t('Комната закрыта: новые участники только по заявке', 'The room is private: new members need your approval') : t('Комната открыта', 'The room is open'));
   const transfer = (uid: number, who: string) => {
-    if (!window.confirm(`Передать комнату игроку ${who}? Управлять ей будет он, а ты останешься участником.`)) return;
+    if (!window.confirm(t(`Передать комнату игроку ${who}? Управлять ей будет он, а ты останешься участником.`, `Hand the room over to ${who}? They will manage it and you’ll stay as a member.`))) return;
     act(async () => { await roomsApi(`/${code}/transfer`, { method: 'POST', body: JSON.stringify({ user_id: uid }) }); setSheet(null); await load(); },
-      'Комната передана');
+      t('Комната передана', 'Room handed over'));
   };
   const newLink = () => {
-    if (!window.confirm('Сделать новую ссылку? Старая перестанет работать, а все, кто уже в комнате, останутся.')) return;
+    if (!window.confirm(t('Сделать новую ссылку? Старая перестанет работать, а все, кто уже в комнате, останутся.', 'Create a new link? The old one will stop working. Everyone already in the room stays.'))) return;
     act(async () => {
       const r = await roomsApi<Room>(`/${code}/new-link`, { method: 'POST' });
       setSheet(null);
       router.replace(`/rooms/${r.code}`);
       refreshLists();
-    }, 'Новая ссылка готова, старая больше не работает');
+    }, t('Новая ссылка готова, старая больше не работает', 'The new link is ready, the old one no longer works'));
   };
   const report = () => act(async () => {
     await roomsApi(`/${code}/report`, { method: 'POST', body: JSON.stringify({ reason }) });
     setSheet(null); setReason('');
-  }, 'Спасибо, жалоба отправлена');
+  }, t('Спасибо, жалоба отправлена', 'Thank you, your report was sent'));
   const remove = (uid: number) => act(async () => { await roomsApi(`/${code}/members/${uid}`, { method: 'DELETE' }); await load(); });
   const del = () => {
-    if (!window.confirm('Удалить комнату для всех участников?')) return;
-    act(async () => { await roomsApi(`/${code}`, { method: 'DELETE' }); router.replace('/rooms'); refreshLists(); }, 'Комната удалена');
+    if (!window.confirm(t('Удалить комнату для всех участников?', 'Delete the room for everyone?'))) return;
+    act(async () => { await roomsApi(`/${code}`, { method: 'DELETE' }); router.replace('/rooms'); refreshLists(); }, t('Комната удалена', 'Room deleted'));
   };
   const rename = () => act(async () => {
     await roomsApi(`/${code}`, { method: 'PATCH', body: JSON.stringify({ name }) });
@@ -133,23 +139,23 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
 
   if (missing) {
     return (
-      <Screen back="/rooms" narrow title="Комната">
-        <EmptyState className="min-h-[220px]" text="Комната не найдена. Возможно, её удалили или в ссылке опечатка"
-          action={{ label: 'К комнатам', href: '/rooms' }} />
+      <Screen back="/rooms" narrow title={t('Комната', 'Room')}>
+        <EmptyState className="min-h-[220px]" text={t('Комната не найдена. Возможно, её удалили или в ссылке опечатка', 'Room not found. It may have been deleted, or there’s a typo in the link')}
+          action={{ label: t('К комнатам', 'All rooms'), href: '/rooms' }} />
       </Screen>
     );
   }
 
   return (
-    <Screen back="/rooms" narrow title={room?.name || 'Комната'}
+    <Screen back="/rooms" narrow title={room?.name || t('Комната', 'Room')}
       subtitle={room && (
         <>
           {room.is_private && <span className="mr-1 inline-block align-[-1px]"><LockIcon size={12} /></span>}
-          {room.members_count} в комнате · создал {room.owner_name}
+          {t(`${room.members_count} в комнате`, `${room.members_count} ${room.members_count === 1 ? 'member' : 'members'}`)}{t(` · создал ${room.owner_name}`, ` · by ${room.owner_name}`)}
         </>
       )}
       right={room?.is_member && (
-        <button type="button" onClick={share} aria-label="Позвать друзей"
+        <button type="button" onClick={share} aria-label={t('Позвать друзей', 'Invite friends')}
           className={`relative flex size-10 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-0.5 ${BTN_CHIP}`}>
           <ShareIcon />
         </button>
@@ -158,19 +164,19 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         {/* Приглашение: ещё не в комнате */}
         {room && !room.is_member && !room.is_pending && (
           <div className={CARD}>
-            <p className={CARD_TITLE}>{room.is_private ? `Закрытая комната «${room.name}»` : `Тебя позвали в «${room.name}»`}</p>
+            <p className={CARD_TITLE}>{room.is_private ? t(`Закрытая комната «${room.name}»`, `Private room “${room.name}”`) : t(`Тебя позвали в «${room.name}»`, `You’re invited to “${room.name}”`)}</p>
             <p className={CARD_TEXT}>
               {room.is_private
-                ? 'Отправь заявку: как только создатель её примет, твои очки появятся в таблице.'
-                : 'Вступай, и твои очки за турниры появятся в таблице комнаты.'}
+                ? t('Отправь заявку: как только создатель её примет, твои очки появятся в таблице.', 'Send a request: once the owner accepts it, your points will show up in the table.')
+                : t('Вступай, и твои очки за турниры появятся в таблице комнаты.', 'Join, and your tournament points will show up in the room’s table.')}
             </p>
             {tgUrl ? (
               <>
-                <a href={tgUrl} className={`${primaryBtn} mt-5`}>Открыть в Telegram</a>
-                <button type="button" onClick={join} disabled={busy} className={`${ghostBtn} mt-1`}>Войти на сайте</button>
+                <a href={tgUrl} className={`${primaryBtn} mt-5`}>{t('Открыть в Telegram', 'Open in Telegram')}</a>
+                <button type="button" onClick={join} disabled={busy} className={`${ghostBtn} mt-1`}>{t('Войти на сайте', 'Sign in on the website')}</button>
               </>
             ) : (
-              <button type="button" onClick={join} disabled={busy} className={`${primaryBtn} mt-5`}>{room.is_private ? 'Отправить заявку' : 'Вступить в комнату'}</button>
+              <button type="button" onClick={join} disabled={busy} className={`${primaryBtn} mt-5`}>{room.is_private ? t('Отправить заявку', 'Send a request') : t('Вступить в комнату', 'Join the room')}</button>
             )}
           </div>
         )}
@@ -178,25 +184,25 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         {/* Заявка ждёт создателя */}
         {room?.is_pending && (
           <div className={CARD}>
-            <p className={CARD_TITLE}>Заявка отправлена</p>
-            <p className={CARD_TEXT}>Как только {room.owner_name} её примет, ты попадёшь в таблицу комнаты.</p>
+            <p className={CARD_TITLE}>{t('Заявка отправлена', 'Request sent')}</p>
+            <p className={CARD_TEXT}>{t(`Как только ${room.owner_name} её примет, ты попадёшь в таблицу комнаты.`, `Once ${room.owner_name} accepts it, you’ll appear in the room’s table.`)}</p>
             <button type="button" onClick={cancelRequest} disabled={busy}
-              className={`login-press mt-5 h-12 w-full rounded-full text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>Отменить заявку</button>
+              className={`login-press mt-5 h-12 w-full rounded-full text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>{t('Отменить заявку', 'Cancel request')}</button>
           </div>
         )}
 
         {/* Заявки на вступление: видит создатель */}
         {room?.is_owner && !!room.requests?.length && (
           <section className={`${SURFACE} rounded-[24px] px-5 pb-2 pt-5`}>
-            <h2 className={CARD_TITLE}>Хотят в комнату <span className="tabular-nums text-pc-muted/70">{room.requests.length}</span></h2>
+            <h2 className={CARD_TITLE}>{t('Хотят в комнату', 'Requests to join')} <span className="tabular-nums text-pc-muted/70">{room.requests.length}</span></h2>
             <ul className="mt-2 divide-y divide-pc-stroke">
               {room.requests.map((r) => (
                 <li key={r.user_id} className="flex min-h-[64px] items-center gap-3">
                   <Avatar name={r.username} />
                   <span className="min-w-0 flex-1 truncate text-[16px] font-semibold leading-[22px]">{r.username}</span>
-                  <button type="button" onClick={() => decline(r.user_id)} disabled={busy} aria-label={`Отклонить: ${r.username}`} className={`${LINK_BTN} !px-2`}>Нет</button>
-                  <button type="button" onClick={() => approve(r.user_id)} disabled={busy} aria-label={`Принять: ${r.username}`}
-                    className={`login-press flex h-11 shrink-0 items-center rounded-full px-4 text-[15px] font-bold leading-[20px] ${BTN_LIME}`}>Принять</button>
+                  <button type="button" onClick={() => decline(r.user_id)} disabled={busy} aria-label={t(`Отклонить: ${r.username}`, `Decline: ${r.username}`)} className={`${LINK_BTN} !px-2`}>{t('Нет', 'Decline')}</button>
+                  <button type="button" onClick={() => approve(r.user_id)} disabled={busy} aria-label={t(`Принять: ${r.username}`, `Accept: ${r.username}`)}
+                    className={`login-press flex h-11 shrink-0 items-center rounded-full px-4 text-[15px] font-bold leading-[20px] ${BTN_LIME}`}>{t('Принять', 'Accept')}</button>
                 </li>
               ))}
             </ul>
@@ -207,8 +213,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         {room?.is_member && room.members_count === 1 && (
           <button type="button" onClick={share} className={`${CARD} ${CARD_LINK} flex w-full items-center justify-between gap-4 text-left`}>
             <span className="min-w-0">
-              <span className={`block ${CARD_TITLE}`}>Позови друзей</span>
-              <span className={`block ${CARD_TEXT}`}>Отправь ссылку: кто откроет и вступит, попадёт в таблицу</span>
+              <span className={`block ${CARD_TITLE}`}>{t('Позови друзей', 'Invite friends')}</span>
+              <span className={`block ${CARD_TEXT}`}>{t('Отправь ссылку: кто откроет и вступит, попадёт в таблицу', 'Send the link: whoever opens it and joins gets into the table')}</span>
             </span>
             <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-pc-lime text-pc-on-accent"><ShareIcon /></span>
           </button>
@@ -217,22 +223,22 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         {board?.hidden ? (
           <div className={`${SURFACE} flex flex-col items-center rounded-[24px] px-6 py-10 text-center`}>
             <span className="flex size-12 items-center justify-center rounded-full bg-pc-chip text-pc-muted"><LockIcon size={20} /></span>
-            <p className="mt-4 text-[17px] font-semibold leading-[22px]">Таблица видна только участникам</p>
-            <p className={CARD_TEXT}>В комнате {room?.members_count} чел. Вступи, чтобы видеть, кто впереди.</p>
+            <p className="mt-4 text-[17px] font-semibold leading-[22px]">{t('Таблица видна только участникам', 'Only members can see the table')}</p>
+            <p className={CARD_TEXT}>{t(`В комнате ${room?.members_count} чел. Вступи, чтобы видеть, кто впереди.`, `Members: ${room?.members_count}. Join to see who’s ahead.`)}</p>
           </div>
         ) : error && !board ? (
-          <EmptyState className="min-h-[220px]" text="Не удалось загрузить комнату" action={{ label: 'Повторить', onClick: () => { load(); } }} />
+          <EmptyState className="min-h-[220px]" text={t('Не удалось загрузить комнату', 'Couldn’t load the room')} action={{ label: t('Повторить', 'Try again'), onClick: () => { load(); } }} />
         ) : (<>
           <ScopePills value={scope} onChange={setScope} />
 
-          <section aria-label="Таблица комнаты" className={`${SURFACE} overflow-hidden rounded-[24px]`}>
+          <section aria-label={t('Таблица комнаты', 'Room table')} className={`${SURFACE} overflow-hidden rounded-[24px]`}>
             <table className="w-full table-fixed">
               <thead>
                 <tr className="text-[13px] leading-[18px] text-pc-muted">
-                  <th scope="col" className="w-12 py-3 pl-2 font-medium"><span className="sr-only">Место</span>#</th>
-                  <th scope="col" className="py-3 pl-2 text-left font-medium">Игрок</th>
-                  <th scope="col" className="w-[68px] py-3 text-right font-medium">Угадал</th>
-                  <th scope="col" className="w-[72px] py-3 pr-4 text-right font-medium">Очки</th>
+                  <th scope="col" className="w-12 py-3 pl-2 font-medium"><span className="sr-only">{t('Место', 'Rank')}</span>#</th>
+                  <th scope="col" className="py-3 pl-2 text-left font-medium">{t('Игрок', 'Player')}</th>
+                  <th scope="col" className="w-[68px] py-3 text-right font-medium">{t('Угадал', 'Correct')}</th>
+                  <th scope="col" className="w-[72px] py-3 pr-4 text-right font-medium">{t('Очки', 'Points')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-pc-stroke border-t border-pc-stroke">
@@ -247,9 +253,9 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5">
                             <span className="truncate text-[16px] font-semibold leading-[22px]">{r.username}</span>
-                            {r.is_me && <span className="shrink-0 text-[13px] font-semibold leading-[18px] text-pc-lime">ты</span>}
+                            {r.is_me && <span className="shrink-0 text-[13px] font-semibold leading-[18px] text-pc-lime">{t('ты', 'you')}</span>}
                           </span>
-                          {r.is_owner && <span className="block text-[13px] leading-[18px] text-pc-muted">создатель</span>}
+                          {r.is_owner && <span className="block text-[13px] leading-[18px] text-pc-muted">{t('создатель', 'owner')}</span>}
                         </span>
                       </span>
                     </td>
@@ -266,11 +272,11 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           <div className="flex flex-wrap justify-center gap-1">
             {room.is_owner ? (
               <button type="button" onClick={() => { impact('light'); setSheet('manage'); }}
-                className={`login-press h-12 w-full rounded-full text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>Управление комнатой</button>
+                className={`login-press h-12 w-full rounded-full text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>{t('Управление комнатой', 'Manage room')}</button>
             ) : (
               <>
-                {room.is_member && <button type="button" onClick={leave} disabled={busy} className={LINK_BTN}>Выйти из комнаты</button>}
-                <button type="button" onClick={() => { if (requireLogin('Чтобы пожаловаться на комнату, нужен аккаунт.')) setSheet('report'); }} className={LINK_BTN}>Пожаловаться</button>
+                {room.is_member && <button type="button" onClick={leave} disabled={busy} className={LINK_BTN}>{t('Выйти из комнаты', 'Leave room')}</button>}
+                <button type="button" onClick={() => { if (requireLogin(t('Чтобы пожаловаться на комнату, нужен аккаунт.', 'You need an account to report a room.'))) setSheet('report'); }} className={LINK_BTN}>{t('Пожаловаться', 'Report')}</button>
               </>
             )}
           </div>
@@ -278,72 +284,72 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
       </div>
 
       {/* Управление для создателя */}
-      <Sheet open={sheet === 'manage'} onClose={closeSheet} title="Управление комнатой">
+      <Sheet open={sheet === 'manage'} onClose={closeSheet} title={t('Управление комнатой', 'Manage room')}>
         <div className="grid gap-2.5">
           <button onClick={() => { setName(room?.name || ''); setSheet('rename'); }} className={SHEET_ROW}>
-            Переименовать <span className={SHEET_NOTE}>{room?.name}</span>
+            {t('Переименовать', 'Rename')} <span className={SHEET_NOTE}>{room?.name}</span>
           </button>
           <button onClick={newLink} disabled={busy} className={SHEET_ROW}>
-            Новая ссылка <span className={SHEET_NOTE}>старая отключится</span>
+            {t('Новая ссылка', 'New link')} <span className={SHEET_NOTE}>{t('старая отключится', 'the old one stops working')}</span>
           </button>
           {(board?.rows.length || 0) > 1 && (
             <button onClick={() => setSheet('transfer')} className={SHEET_ROW}>
-              Передать комнату <span className={SHEET_NOTE}>другому участнику</span>
+              {t('Передать комнату', 'Hand over')} <span className={SHEET_NOTE}>{t('другому участнику', 'to another member')}</span>
             </button>
           )}
-          <p className={SHEET_LABEL}>Кто может вступить</p>
+          <p className={SHEET_LABEL}>{t('Кто может вступить', 'Who can join')}</p>
           {room && <PrivacyPicker value={room.is_private} onChange={(v) => v !== room.is_private && setPrivacy(v)} />}
-          <p className={SHEET_LABEL}>Участники</p>
+          <p className={SHEET_LABEL}>{t('Участники', 'Members')}</p>
           <div className="max-h-[40vh] overflow-y-auto rounded-[14px] bg-pc-base">
             {board?.rows.map((r) => (
               <div key={r.user_id} className="flex items-center justify-between min-h-12 gap-3 border-b border-pc-stroke pl-4 pr-1 text-[16px] leading-[22px] last:border-b-0">
                 <span className="truncate">{r.username}</span>
-                {r.is_owner && <span className="shrink-0 pr-3 text-[13px] leading-[18px] text-pc-muted">создатель</span>}
+                {r.is_owner && <span className="shrink-0 pr-3 text-[13px] leading-[18px] text-pc-muted">{t('создатель', 'owner')}</span>}
                 {!r.is_owner && (
-                  <button onClick={() => remove(r.user_id)} disabled={busy} aria-label={`Убрать: ${r.username}`} className="h-11 shrink-0 rounded-[10px] px-3 text-[15px] font-semibold text-pc-live outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pc-text">Убрать</button>
+                  <button onClick={() => remove(r.user_id)} disabled={busy} aria-label={t(`Убрать: ${r.username}`, `Remove: ${r.username}`)} className="h-11 shrink-0 rounded-[10px] px-3 text-[15px] font-semibold text-pc-live outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pc-text">{t('Убрать', 'Remove')}</button>
                 )}
               </div>
             ))}
           </div>
           <button onClick={del} disabled={busy} className={`${ghostBtn} mt-2 !text-pc-live`}>
-            Удалить комнату
+            {t('Удалить комнату', 'Delete room')}
           </button>
-          <button onClick={closeSheet} className={ghostBtn}>Закрыть</button>
+          <button onClick={closeSheet} className={ghostBtn}>{t('Закрыть', 'Close')}</button>
         </div>
       </Sheet>
 
-      <Sheet open={sheet === 'transfer'} onClose={closeSheet} title="Кому передать комнату">
+      <Sheet open={sheet === 'transfer'} onClose={closeSheet} title={t('Кому передать комнату', 'Who gets the room?')}>
         <div className="grid gap-2.5">
-          <p className="text-pretty text-[15px] leading-[20px] text-pc-muted">Новый создатель сможет управлять комнатой, а ты останешься обычным участником и сможешь выйти.</p>
+          <p className="text-pretty text-[15px] leading-[20px] text-pc-muted">{t('Новый создатель сможет управлять комнатой, а ты останешься обычным участником и сможешь выйти.', 'The new owner will manage the room. You’ll stay as a regular member and can leave.')}</p>
           <div className="max-h-[45vh] overflow-y-auto rounded-[14px] bg-pc-base">
             {board?.rows.filter((r) => !r.is_owner).map((r) => (
               <button key={r.user_id} onClick={() => transfer(r.user_id, r.username)} disabled={busy}
                 className="flex w-full items-center justify-between min-h-12 gap-3 border-b border-pc-stroke px-4 text-left text-[16px] leading-[22px] outline-none last:border-b-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pc-text active:bg-pc-surface-press">
                 <span className="truncate">{r.username}</span>
-                <span className="shrink-0 text-[15px] font-semibold text-pc-lime">Передать</span>
+                <span className="shrink-0 text-[15px] font-semibold text-pc-lime">{t('Передать', 'Hand over')}</span>
               </button>
             ))}
           </div>
-          <button onClick={() => setSheet('manage')} className={ghostBtn}>Назад</button>
+          <button onClick={() => setSheet('manage')} className={ghostBtn}>{t('Назад', 'Back')}</button>
         </div>
       </Sheet>
 
-      <Sheet open={sheet === 'report'} onClose={closeSheet} title="Пожаловаться на комнату">
+      <Sheet open={sheet === 'report'} onClose={closeSheet} title={t('Пожаловаться на комнату', 'Report this room')}>
         <form onSubmit={(e) => { e.preventDefault(); report(); }} className="grid gap-2">
-          {['Оскорбительное название', 'Спам или реклама', 'Другое'].map((r) => (
+          {REASONS.map(([r, en]) => (
             <button key={r} type="button" onClick={() => setReason(r)}
-              className={`flex h-12 items-center rounded-[14px] px-4 text-left text-[16px] leading-[22px] ${OPTION} ${reason === r ? OPTION_ON : OPTION_OFF}`} aria-pressed={reason === r}>{r}</button>
+              className={`flex h-12 items-center rounded-[14px] px-4 text-left text-[16px] leading-[22px] ${OPTION} ${reason === r ? OPTION_ON : OPTION_OFF}`} aria-pressed={reason === r}>{t(r, en)}</button>
           ))}
-          <button type="submit" disabled={busy || !reason} className={`${primaryBtn} mt-2`}>Отправить</button>
-          <button type="button" onClick={closeSheet} className={ghostBtn}>Отмена</button>
+          <button type="submit" disabled={busy || !reason} className={`${primaryBtn} mt-2`}>{t('Отправить', 'Send')}</button>
+          <button type="button" onClick={closeSheet} className={ghostBtn}>{t('Отмена', 'Cancel')}</button>
         </form>
       </Sheet>
 
-      <Sheet open={sheet === 'rename'} onClose={closeSheet} title="Новое название">
+      <Sheet open={sheet === 'rename'} onClose={closeSheet} title={t('Новое название', 'New name')}>
         <form onSubmit={(e) => { e.preventDefault(); rename(); }} className="grid gap-2.5">
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className={inputCls} />
-          <button type="submit" disabled={busy || !name.trim()} className={`${primaryBtn} mt-2`}>Сохранить</button>
-          <button type="button" onClick={closeSheet} className={ghostBtn}>Отмена</button>
+          <button type="submit" disabled={busy || !name.trim()} className={`${primaryBtn} mt-2`}>{t('Сохранить', 'Save')}</button>
+          <button type="button" onClick={closeSheet} className={ghostBtn}>{t('Отмена', 'Cancel')}</button>
         </form>
       </Sheet>
     </Screen>

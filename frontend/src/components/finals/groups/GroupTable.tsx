@@ -2,7 +2,8 @@
 
 import styles from '../Finals.module.css';
 import { FinalsGroup } from '../shared/types';
-import { includesPlayer } from '../shared/helpers';
+import { groupTitle, includesPlayer } from '../shared/helpers';
+import { playerName } from '@/lib/names';
 
 interface GroupTableProps {
   group: FinalsGroup;
@@ -26,11 +27,11 @@ export const GroupTable = ({ group, selected, editable, onToggle, onLocked }: Gr
   <section>
     <div className={styles.groupHeader}>
       <div className={styles.groupTitle}>
-        {group.title}
+        {groupTitle(group)}
         <span className={selected.length === 2 ? styles.countDone : styles.count}>{selected.length}/2</span>
       </div>
       {group.columns.map((column, index) => (
-        <div key={index} className={styles.columnCell}><span>{column}</span></div>
+        <div key={index} className={styles.columnCell}><span>{playerName(column)}</span></div>
       ))}
       <div className={styles.wlTitle}>W-L</div>
     </div>
@@ -48,7 +49,7 @@ export const GroupTable = ({ group, selected, editable, onToggle, onLocked }: Gr
             className={`${styles.groupRow} ${state.className}`}
           >
             <span className={styles.playerName}>
-              <span>{player}</span>
+              <span>{playerName(player)}</span>
               {state.mark && <b>{state.mark}</b>}
             </span>
             {group.rows[rowIndex]?.cells.map((cell, cellIndex) => (

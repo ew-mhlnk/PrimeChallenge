@@ -14,6 +14,8 @@ import { RoomTag, requestsText } from '@/components/rooms/RoomTag';
 import Screen, { SearchInput } from '@/components/Screen';
 import { Avatar } from '@/components/leaderboard/Avatar';
 import { BTN_CHIP, CARD_LINK, EmptyState, SURFACE, SectionHead } from '@/components/home/shared';
+import { tr } from '@/lib/lang';
+import { useT } from '@/hooks/useT';
 
 /** Код из ссылки или сам код */
 function codeFrom(input: string) {
@@ -22,6 +24,7 @@ function codeFrom(input: string) {
 }
 
 function RoomCard({ r, onClick }: { r: Room; onClick: () => void }) {
+  const t = useT();
   const mine = r.is_member || r.is_pending;
   return (
     <Link href={`/rooms/${r.code}`} onClick={onClick}
@@ -33,28 +36,30 @@ function RoomCard({ r, onClick }: { r: Room; onClick: () => void }) {
           <span className="truncate">{r.name}</span>
         </span>
         <span className="block truncate text-[13px] leading-[18px] text-pc-muted">
-          {r.members_count} в комнате{r.is_owner ? ' · твоя' : mine ? '' : ` · создал ${r.owner_name}`}
+          {t(`${r.members_count} в комнате`, `${r.members_count} ${r.members_count === 1 ? 'member' : 'members'}`)}{r.is_owner ? t(' · твоя', ' · yours') : mine ? '' : t(` · создал ${r.owner_name}`, ` · by ${r.owner_name}`)}
         </span>
       </span>
       {r.is_owner && !!r.requests?.length && <RoomTag accent>{requestsText(r.requests.length)}</RoomTag>}
-      {r.is_pending && <RoomTag>Ждёт</RoomTag>}
+      {r.is_pending && <RoomTag>{t('Ждёт', 'Pending')}</RoomTag>}
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-pc-muted opacity-70" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
     </Link>
   );
 }
 
 const GRID = 'grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2 lg:grid-cols-3 lg:gap-3';
-const Bones = ({ n }: { n: number }) => (
-  <div className={GRID} role="status" aria-label="Загрузка комнат">
+const Bones = ({ n }: { n: number }) => {
+  const t = useT();
+  return <div className={GRID} role="status" aria-label={t('Загрузка комнат', 'Loading rooms')}>
     {Array.from({ length: n }, (_, i) => <div key={i} className="h-[72px] animate-pulse rounded-[20px] bg-pc-surface" />)}
-  </div>
-);
+  </div>;
+};
 
 export default function RoomsPage() {
   return <Suspense fallback={null}><RoomsInner /></Suspense>;
 }
 
 function RoomsInner() {
+  const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const { impact } = useHapticFeedback();
@@ -69,8 +74,8 @@ function RoomsInner() {
   const close = useCallback(() => { setSheet(null); setValue(''); setErr(''); setPriv(false); }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => setSearch(q.trim()), 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(timer);
   }, [q]);
 
   // Каталог открытых комнат виден и гостям
@@ -89,12 +94,12 @@ function RoomsInner() {
   useEffect(() => {
     if (params.get('create')) {
       router.replace('/rooms');
-      if (requireLogin('Чтобы создать комнату, нужен аккаунт.')) setSheet('create');
+      if (requireLogin(tr('Чтобы создать комнату, нужен аккаунт.', 'You need an account to create a room.'))) setSheet('create');
     }
   }, [params, router]);
 
   const open = (k: 'create' | 'join') => {
-    if (!requireLogin(k === 'create' ? 'Чтобы создать комнату, нужен аккаунт.' : 'Чтобы вступить в комнату, нужен аккаунт.')) return;
+    if (!requireLogin(k === 'create' ? t('Чтобы создать комнату, нужен аккаунт.', 'You need an account to create a room.') : t('Чтобы вступить в комнату, нужен аккаунт.', 'You need an account to join a room.'))) return;
     impact('light');
     setSheet(k);
   };
@@ -120,50 +125,51 @@ function RoomsInner() {
   const others = pub?.filter((r) => !r.is_member);
 
   return (
-    <Screen title="Комнаты">
+    <Screen title={t('Комнаты', 'Rooms')}>
       <div className="flex flex-col gap-8 lg:gap-12">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
           <p className="max-w-[560px] text-pretty text-[16px] leading-[24px] text-pc-muted">
-            Своя таблица с друзьями: создай комнату, кинь ссылку, и все, кто вступил, соревнуются по турнирам и за сезон.
+            {t('Своя таблица с друзьями: создай комнату, кинь ссылку, и все, кто вступил, соревнуются по турнирам и за сезон.',
+              'Your own table with friends: create a room, share the link, and everyone who joins competes in each tournament and over the season.')}
           </p>
           <div className="grid shrink-0 grid-cols-2 gap-2 lg:gap-3">
-            <button type="button" onClick={() => open('create')} className={`${primaryBtn} !px-4`}>Создать</button>
+            <button type="button" onClick={() => open('create')} className={`${primaryBtn} !px-4`}>{t('Создать', 'Create')}</button>
             <button type="button" onClick={() => open('join')}
-              className={`login-press h-12 rounded-full px-4 text-[17px] font-semibold leading-[22px] lg:px-6 ${BTN_CHIP}`}>Есть код</button>
+              className={`login-press h-12 rounded-full px-4 text-[17px] font-semibold leading-[22px] lg:px-6 ${BTN_CHIP}`}>{t('Есть код', 'I have a code')}</button>
           </div>
         </div>
 
         <section>
-          <SectionHead title="Мои комнаты" />
+          <SectionHead title={t('Мои комнаты', 'My rooms')} />
           {rooms === null ? <Bones n={2} /> : rooms.length === 0 ? (
-            <EmptyState className="min-h-[120px]" text={guest ? 'Войди, чтобы создавать комнаты и вступать в них' : 'Пока ни одной. Создай свою или вступи по ссылке друга'} />
+            <EmptyState className="min-h-[120px]" text={guest ? t('Войди, чтобы создавать комнаты и вступать в них', 'Sign in to create and join rooms') : t('Пока ни одной. Создай свою или вступи по ссылке друга', 'None yet. Create one or join with a friend’s link')} />
           ) : (
             <div className={GRID}>{rooms.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}</div>
           )}
         </section>
 
         <section>
-          <SectionHead title="Открытые комнаты" />
-          <div className="mb-3 lg:max-w-[416px]"><SearchInput value={q} onChange={setQ} maxLength={60} placeholder="Найти по названию" /></div>
+          <SectionHead title={t('Открытые комнаты', 'Open rooms')} />
+          <div className="mb-3 lg:max-w-[416px]"><SearchInput value={q} onChange={setQ} maxLength={60} placeholder={t('Найти по названию', 'Search by name')} /></div>
           {!others ? <Bones n={3} /> : others.length === 0 ? (
-            <EmptyState className="min-h-[120px]" text={q ? 'Ничего не нашлось' : 'Открытых комнат пока нет. Создай первую!'} />
+            <EmptyState className="min-h-[120px]" text={q ? t('Ничего не нашлось', 'Nothing found') : t('Открытых комнат пока нет. Создай первую!', 'No open rooms yet. Create the first one!')} />
           ) : (
             <div className={GRID}>{others.map((r) => <RoomCard key={r.code} r={r} onClick={() => impact('light')} />)}</div>
           )}
         </section>
       </div>
 
-      <Sheet open={sheet !== null} onClose={close} title={sheet === 'create' ? 'Новая комната' : 'Вступить по коду'}>
+      <Sheet open={sheet !== null} onClose={close} title={sheet === 'create' ? t('Новая комната', 'New room') : t('Вступить по коду', 'Join with a code')}>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="grid gap-2.5">
           <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setErr(''); }} maxLength={sheet === 'create' ? 60 : 200}
-            placeholder={sheet === 'create' ? 'Например, «Теннис по пятницам»' : 'Код или ссылка-приглашение'}
+            placeholder={sheet === 'create' ? t('Например, «Теннис по пятницам»', 'For example, Friday Tennis') : t('Код или ссылка-приглашение', 'Code or invite link')}
             className={`${inputCls} ${err ? '!shadow-[0_0_0_2px_#FD2652]' : ''}`} aria-invalid={!!err} />
           {err && <p className="px-1 text-[13px] leading-[18px] text-pc-live">{err}</p>}
           {sheet === 'create' && <div className="mt-1"><PrivacyPicker value={priv} onChange={setPriv} /></div>}
           <button type="submit" disabled={busy || !value.trim()} className={`${primaryBtn} mt-2`}>
-            {sheet === 'create' ? 'Создать' : 'Открыть комнату'}
+            {sheet === 'create' ? t('Создать', 'Create') : t('Открыть комнату', 'Open room')}
           </button>
-          <button type="button" onClick={close} className={ghostBtn}>Отмена</button>
+          <button type="button" onClick={close} className={ghostBtn}>{t('Отмена', 'Cancel')}</button>
         </form>
       </Sheet>
     </Screen>

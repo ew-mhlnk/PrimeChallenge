@@ -6,6 +6,8 @@ import { finalsToast } from '../shared/toast';
 import { FinalsData } from '../shared/types';
 import { BracketBoard, BracketLine, BracketSlot } from './BracketBoard';
 import { slotState } from './slotState';
+import { playerName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
 interface SemifinalPanelProps {
   data: FinalsData;
@@ -29,6 +31,7 @@ const buildLines = (first: boolean, second: boolean): BracketLine[] => {
 };
 
 export const SemifinalPanel = ({ data, finalists, droppedPick, hasChampion, onSelect }: SemifinalPanelProps) => {
+  const t = useT();
   const { playoff, playoff_stage: stage, scoring } = data;
   const editable = stage.state === 'open';
   const ready = playoff.pairs.flat().every(Boolean);
@@ -42,18 +45,18 @@ export const SemifinalPanel = ({ data, finalists, droppedPick, hasChampion, onSe
     pair.map((player, slotIndex) => ({
       key: `${pairIndex}-${slotIndex}`,
       top: TOPS[pairIndex][slotIndex],
-      tag: `П${pairIndex + 1}`,
-      label: player || null,
-      placeholder: 'Определится в группе',
+      tag: `${t('П', 'SF')}${pairIndex + 1}`,
+      label: player ? playerName(player) : null,
+      placeholder: t('Определится в группе', 'Decided in the groups'),
       state: slotState(player, finalists[pairIndex], winners[pairIndex]),
       onClick: () => onSelect(pairIndex, player),
     })),
   );
 
   let hint = '';
-  if (hasResults) hint = `Угадано финалистов: ${hits} из 2 · по ${scoring.SF} ${pointsWord(scoring.SF)}`;
-  else if (editable) hint = 'Выберите победителя каждого полуфинала';
-  else if (stage.state === 'closed') hint = 'Прогноз принят. Результаты появятся после матчей';
+  if (hasResults) hint = t(`Угадано финалистов: ${hits} из 2 · по ${scoring.SF} ${pointsWord(scoring.SF)}`, `${hits} of 2 finalists correct · ${scoring.SF} ${pointsWord(scoring.SF)} each`);
+  else if (editable) hint = t('Выберите победителя каждого полуфинала', 'Pick the winner of each semifinal');
+  else if (stage.state === 'closed') hint = t('Прогноз принят. Результаты появятся после матчей', 'Your picks are in. Results appear after the matches');
 
   const missed = finalists.filter((player) => player && playoff.finalists.length === 2 && !includesPlayer(playoff.finalists, player));
 
@@ -61,7 +64,7 @@ export const SemifinalPanel = ({ data, finalists, droppedPick, hasChampion, onSe
     <section className={styles.panel}>
       <StageHint stage={stage} hint={hint} points={hasResults ? playoff.finalist_points : null} />
       {droppedPick && editable && (
-        <p className={styles.warning}>Один из выбранных игроков снялся. Выберите заново и сохраните.</p>
+        <p className={styles.warning}>{t('Один из выбранных игроков снялся. Выберите заново и сохраните.', 'One of your picks has withdrawn. Pick again and save.')}</p>
       )}
       <BracketBoard
         slots={slots}
@@ -72,8 +75,8 @@ export const SemifinalPanel = ({ data, finalists, droppedPick, hasChampion, onSe
       />
       {hasResults && (
         <p className={styles.summary}>
-          Ваш прогноз на финалистов: {finalists.map((player) => player || '—').join(', ')}.
-          {missed.length > 0 && ` Не прошли дальше: ${missed.join(', ')}.`}
+          {t('Ваш прогноз на финалистов', 'Your finalists')}: {finalists.map((player) => (player ? playerName(player) : '—')).join(', ')}.
+          {missed.length > 0 && ` ${t('Не прошли дальше', 'Didn’t make it')}: ${missed.map((player) => playerName(player as string)).join(', ')}.`}
         </p>
       )}
       {ready && <Legend results={hasResults} />}

@@ -6,7 +6,8 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP } from '@/components/home/shared';
 import { ghostBtn, primaryBtn } from '@/components/rooms/Sheet';
 import { imagePath, Mine, versionOf } from '@/lib/predictions';
-import { Lang, TEXTS } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 import { canShareToStory, saveImage, shareLink, shareToStory } from '@/lib/sharePredictions';
 
 /** Готовая карточка: вертикальный баннер и кнопки «Поделиться», «В сторис», «Скачать». */

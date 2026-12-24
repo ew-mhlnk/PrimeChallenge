@@ -13,8 +13,11 @@ import { PointsCounter } from './shared/PointsCounter';
 import { finalsFont } from './shared/font';
 import { finalsLogo, finalsTag } from './shared/helpers';
 import { FinalsData, FinalsSavePayload } from './shared/types';
+import type { Pair } from '@/lib/lang';
+import { tournamentName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
-const TABS = ['Групповая стадия', 'Полуфинал', 'Финал'];
+const TABS: Pair[] = [['Групповая стадия', 'Group stage'], ['Полуфинал', 'Semifinals'], ['Финал', 'Final']];
 
 const initialTab = (data: FinalsData) => {
   if (data.playoff_stage.state === 'waiting') return 0;
@@ -28,6 +31,7 @@ interface ContentProps {
 }
 
 const FinalsContent = ({ data, saving, save }: ContentProps) => {
+  const t = useT();
   const router = useRouter();
   const { impact, selection: tapFeedback } = useHapticFeedback();
   const panelsRef = useRef<HTMLDivElement>(null);
@@ -75,11 +79,11 @@ const FinalsContent = ({ data, saving, save }: ContentProps) => {
   const renderCta = () => {
     if (activeTab === 0 && groupsEditable && groups.length > 0) {
       if (!picks.groupsComplete) {
-        return <button type="button" className={styles.cta} disabled>Осталось выбрать: {4 - picks.groupsCount}</button>;
+        return <button type="button" className={styles.cta} disabled>{t('Осталось выбрать', 'Picks left')}: {4 - picks.groupsCount}</button>;
       }
       return (
         <button type="button" className={styles.cta} disabled={saving || picks.groupsSaved} onClick={() => submit(picks.groupsPayload())}>
-          {saving ? 'Сохраняем...' : picks.groupsSaved ? 'Прогноз сохранен' : 'Подтвердить прогноз'}
+          {saving ? t('Сохраняем...', 'Saving…') : picks.groupsSaved ? t('Прогноз сохранен', 'Picks saved') : t('Подтвердить прогноз', 'Confirm picks')}
         </button>
       );
     }
@@ -87,16 +91,16 @@ const FinalsContent = ({ data, saving, save }: ContentProps) => {
       if (picks.playoffComplete) {
         return (
           <button type="button" className={styles.cta} disabled={saving || picks.playoffSaved} onClick={() => submit(picks.playoffPayload())}>
-            {saving ? 'Сохраняем...' : picks.playoffSaved ? 'Прогноз сохранен' : 'Подтвердить прогноз'}
+            {saving ? t('Сохраняем...', 'Saving…') : picks.playoffSaved ? t('Прогноз сохранен', 'Picks saved') : t('Подтвердить прогноз', 'Confirm picks')}
           </button>
         );
       }
       if (picks.chosenFinalists.length === 2) {
         return activeTab === 1
-          ? <button type="button" className={styles.cta} onClick={() => goToTab(2)}>Далее: финал</button>
-          : <button type="button" className={styles.cta} disabled>Осталось выбрать: 1</button>;
+          ? <button type="button" className={styles.cta} onClick={() => goToTab(2)}>{t('Далее: финал', 'Next: the final')}</button>
+          : <button type="button" className={styles.cta} disabled>{t('Осталось выбрать', 'Picks left')}: 1</button>;
       }
-      return <button type="button" className={styles.cta} disabled>Осталось выбрать: {3 - picks.chosenFinalists.length}</button>;
+      return <button type="button" className={styles.cta} disabled>{t('Осталось выбрать', 'Picks left')}: {3 - picks.chosenFinalists.length}</button>;
     }
     return null;
   };
@@ -106,15 +110,15 @@ const FinalsContent = ({ data, saving, save }: ContentProps) => {
   return (
     <div className={`${styles.page} ${finalsFont.className}`} data-tag={finalsTag(data.tag)}>
       <div className={styles.column}>
-        <button type="button" aria-label="Назад" className={styles.back} onClick={() => { impact('light'); router.back(); }}>
+        <button type="button" aria-label={t('Назад', 'Back')} className={styles.back} onClick={() => { impact('light'); router.back(); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 19L8 12L15 5" /></svg>
         </button>
 
         <header className={styles.header}>
           {logo
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={logo} alt={data.name} className={styles.logo} onError={() => setLogoFailed(true)} />
-            : <h1 className={styles.title}>{data.name}</h1>}
+            ? <img src={logo} alt={tournamentName(data.name)} className={styles.logo} onError={() => setLogoFailed(true)} />
+            : <h1 className={styles.title}>{tournamentName(data.name)}</h1>}
           <PointsCounter
             points={data.score}
             maxPoints={scoring.GROUP * 4 + scoring.SF * 2 + scoring.F}
@@ -123,16 +127,16 @@ const FinalsContent = ({ data, saving, save }: ContentProps) => {
           />
         </header>
 
-        <nav ref={tabsRef} className={`${styles.tabs} scrollbar-hide`} aria-label="Этапы турнира">
+        <nav ref={tabsRef} className={`${styles.tabs} scrollbar-hide`} aria-label={t('Этапы турнира', 'Tournament stages')}>
           {TABS.map((tab, index) => (
             <button
-              key={tab}
+              key={tab[0]}
               type="button"
               aria-current={activeTab === index ? 'step' : undefined}
               onClick={() => goToTab(index)}
               className={`${styles.tab} ${activeTab === index ? styles.tabActive : ''}`}
             >
-              {tab}
+              {t(...tab)}
               {tabDone[index] && !hasAnyResults && <span className={styles.tabDone}>✓</span>}
             </button>
           ))}
@@ -168,12 +172,13 @@ const FinalsContent = ({ data, saving, save }: ContentProps) => {
 
 // tag приходит со страницы заранее, чтобы экран загрузки сразу был в цветах турнира
 export default function FinalsTournament({ tournamentId, tag }: { tournamentId: string; tag?: string }) {
+  const t = useT();
   const { data, error, saving, save } = useFinals(tournamentId);
 
   if (!data) {
     return (
       <div className={styles.loading} data-tag={finalsTag(tag)}>
-        {error ? <p className={styles.empty}>Не удалось загрузить турнир</p> : <div className={styles.spinner} />}
+        {error ? <p className={styles.empty}>{t('Не удалось загрузить турнир', 'Couldn’t load the tournament')}</p> : <div className={styles.spinner} />}
       </div>
     );
   }

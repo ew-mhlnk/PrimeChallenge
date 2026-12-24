@@ -5,17 +5,22 @@ import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { CARD_LINK, EmptyState, PRESS, SURFACE, SectionHead, SlamTag, TourTag, tourOf } from './shared';
+import { useT } from '@/hooks/useT';
+import { Pair, tr } from '@/lib/lang';
+import { datesText } from '@/lib/dates';
+import { tournamentName } from '@/lib/names';
 
 // «Турниры недели»: плашка ПраймСпорт выглядывает из-под первой карточки (макет: баннер 72, карточка 140).
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  ACTIVE: { label: 'Сетка открыта', cls: 'bg-pc-lime text-pc-on-accent' },
-  CLOSED: { label: 'Идёт', cls: 'bg-pc-chip text-pc-text' },
+const STATUS: Record<string, { label: Pair; cls: string }> = {
+  ACTIVE: { label: ['Сетка открыта', 'Bracket open'], cls: 'bg-pc-lime text-pc-on-accent' },
+  CLOSED: { label: ['Идёт', 'Live'], cls: 'bg-pc-chip text-pc-text' },
 };
 
 const isSlam = (t: Tournament) => !!t.tag && (t.tag.includes('ТБШ') || t.tag.toUpperCase().includes('SLAM'));
 
 const Card = ({ t }: { t: Tournament }) => {
+  useT();
   const { impact } = useHapticFeedback();
   const st = STATUS[t.status];
   return (
@@ -34,10 +39,10 @@ const Card = ({ t }: { t: Tournament }) => {
           {isSlam(t) && <SlamTag />}
         </div>
         <div className="relative">
-          <h3 className="max-w-[70%] truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text">{t.name}</h3>
+          <h3 className="max-w-[70%] truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text">{tournamentName(t.name)}</h3>
           <div className="mt-1 flex items-center gap-2">
-            {st && <span className={`inline-flex h-6 items-center rounded-[6px] px-2 text-[13px] font-semibold leading-[18px] ${st.cls}`}>{st.label}</span>}
-            {t.dates && <span className="truncate text-[14px] font-medium leading-[20px] text-pc-muted">{t.dates}</span>}
+            {st && <span className={`inline-flex h-6 items-center rounded-[6px] px-2 text-[13px] font-semibold leading-[18px] ${st.cls}`}>{tr(...st.label)}</span>}
+            {t.dates && <span className="truncate text-[14px] font-medium leading-[20px] text-pc-muted">{datesText(t.dates)}</span>}
           </div>
         </div>
       </Link>
@@ -46,6 +51,7 @@ const Card = ({ t }: { t: Tournament }) => {
 };
 
 export function WeekTournaments({ tournaments }: { tournaments: Tournament[] | null }) {
+  const tl = useT();
   const { impact } = useHapticFeedback();
   const list = (tournaments || [])
     .filter((t) => t.status === 'ACTIVE' || t.status === 'CLOSED')
@@ -57,18 +63,18 @@ export function WeekTournaments({ tournaments }: { tournaments: Tournament[] | n
 
   return (
     <section>
-      <SectionHead title="Турниры недели" href="/archive" link="Календарь" onLink={() => impact('light')} />
+      <SectionHead title={tl('Турниры недели', 'This week')} href="/archive" link={tl('Календарь', 'Calendar')} onLink={() => impact('light')} />
 
       <a href="https://vk.com/tennisprimesport" target="_blank" rel="noopener noreferrer"
         className="relative block h-[72px] rounded-[16px] outline-none transition-[filter] duration-150 focus-visible:ring-2 focus-visible:ring-pc-text [@media(hover:hover)]:hover:brightness-125 active:brightness-90 bg-gradient-to-r from-pc-base to-[#43557A] pt-2 text-center text-[13px] font-semibold leading-[18px] text-pc-muted">
-        Смотрим турнир вместе на ПраймСпорт
+        {tl('Смотрим турнир вместе на ПраймСпорт', 'Watch along with PrimeSport (in Russian)')}
       </a>
 
       <div className={`relative -mt-[38px] grid gap-3 ${cols}`}>
         {!tournaments
           ? [0, 1].map((i) => <div key={i} className="h-[140px] animate-pulse rounded-[24px] bg-pc-surface" />)
           : list.length === 0
-            ? <EmptyState text="На этой неделе турниров нет" action={{ label: 'Календарь', href: '/archive', onClick: () => impact('light') }} className="h-[180px]" />
+            ? <EmptyState text={tl('На этой неделе турниров нет', 'No tournaments this week')} action={{ label: tl('Календарь', 'Calendar'), href: '/archive', onClick: () => impact('light') }} className="h-[180px]" />
             : list.map((t) => <Card key={t.id} t={t} />)}
       </div>
     </section>

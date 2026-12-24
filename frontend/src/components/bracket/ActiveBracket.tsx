@@ -16,6 +16,8 @@ import Hint from '../onboarding/Hint';
 import { useOnboarding } from '@/hooks/useOnboarding';
 import { BTN_CHIP, EASE_OUT, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
+import { tr } from '@/lib/lang';
+import { useT } from '@/hooks/useT';
 
 // Заполнение сетки, макеты 03a (WTA, фиолетовый) и 03b (ATP, синий).
 // Телефон: шапка, вкладки раундов, матчи, «Сохранить» внизу поверх.
@@ -53,13 +55,16 @@ const ROLL = {
 const SaveButton = ({ press, failed, picked, total, onClick }: {
   press: Press; failed: boolean; picked: number; total: number; onClick: () => void;
 }) => {
-  const label = press === 'loading' ? 'Сохраняем' : press === 'success' ? 'Сохранено' : failed ? 'Не сохранено. Повторить' : `Сохранить, выбрано ${picked} из ${total}`;
+  const t = useT();
+  const saved = t('Сохранено', 'Saved');
+  const retry = t('Не сохранено. Повторить', 'Not saved. Retry');
+  const label = press === 'loading' ? t('Сохраняем', 'Saving') : press === 'success' ? saved : failed ? retry : t(`Сохранить, выбрано ${picked} из ${total}`, `Save, ${picked} of ${total} picked`);
   const content = press === 'loading' ? (
     <span className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
   ) : press === 'success' ? (
-    <><Check />Сохранено</>
-  ) : failed ? 'Не сохранено. Повторить' : (
-    <span className="flex items-baseline gap-2">Сохранить{total > 0 && <Counter picked={picked} total={total} />}</span>
+    <><Check />{saved}</>
+  ) : failed ? retry : (
+    <span className="flex items-baseline gap-2">{t('Сохранить', 'Save')}{total > 0 && <Counter picked={picked} total={total} />}</span>
   );
   const layer = 'flex h-full items-center justify-center gap-2 px-6';
   const left = total > 0 ? 100 - (picked / total) * 100 : 0;
@@ -73,7 +78,7 @@ const SaveButton = ({ press, failed, picked, total, onClick }: {
         {/* Контур поверх слоёв: и почти пустая кнопка остаётся главной на экране */}
         <span aria-hidden className="absolute inset-0 rounded-full shadow-[inset_0_0_0_2px_#B8F227]" />
       </motion.button>
-      <span role="status" className="sr-only">{press === 'success' ? 'Сохранено' : ''}</span>
+      <span role="status" className="sr-only">{press === 'success' ? saved : ''}</span>
     </MotionConfig>
   );
 };
@@ -84,6 +89,7 @@ const ADVANCE_MS = 450;  // успеть увидеть свой выбор, п�
 const clean = (name: string | undefined | null) => (!name || name === 'TBD' || name.toLowerCase() === 'bye' ? 'tbd' : name);
 
 export default function ActiveBracket({ tournament }: { tournament: Tournament }) {
+  const t = useT();
   const { bracket, selectedRound, setSelectedRound, rounds, handlePick, saveNow, saveStatus } = useActiveTournament(tournament);
   const { impact, notification, selection } = useHapticFeedback();
   const [celebrate, setCelebrate] = useState(false);
@@ -112,8 +118,8 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const hint = hinting && total.picked < total.total && (
     <Hint key={total.picked ? 'next' : 'pick'} onClose={closeHint}
       text={total.picked
-        ? 'Победитель прошёл дальше. Выбор можно менять до закрытия.'
-        : 'Нажми на того, кто победит. Он пройдёт в следующий раунд.'} />
+        ? t('Победитель прошёл дальше. Выбор можно менять до закрытия.', 'The winner moved on. You can change your picks until the bracket closes.')
+        : t('Нажми на того, кто победит. Он пройдёт в следующий раунд.', 'Tap the player you think will win. They go through to the next round.')} />
   );
 
   const changeRound = (to: string) => {
@@ -150,8 +156,8 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   };
 
   const save = async () => {
-    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return;
-    if (total.picked === 0) { toast('Сначала выбери победителя хотя бы в одном матче', { id: 'bracket-empty' }); return; }
+    if (!requireLogin(tr('Чтобы заполнить сетку и получать очки, нужен аккаунт.', 'You need an account to fill in brackets and earn points.'))) return;
+    if (total.picked === 0) { toast(t('Сначала выбери победителя хотя бы в одном матче', 'Pick the winner of at least one match first'), { id: 'bracket-empty' }); return; }
     impact('medium');
     setPress('loading');
     if (!(await saveNow())) { notification('error'); setPress('idle'); return; }
@@ -205,7 +211,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
           <div className="mb-4 hidden h-[34px] items-baseline justify-between lg:flex">
             <h2 className="text-[28px] font-bold leading-[34px] tracking-[-0.01em]">{roundLabel(selectedRound)}</h2>
             {inRound.total > 0 && (
-              <span className="text-[15px] font-medium leading-[20px] tabular-nums text-pc-muted">Выбрано {inRound.picked} из {inRound.total}</span>
+              <span className="text-[15px] font-medium leading-[20px] tabular-nums text-pc-muted">{t(`Выбрано ${inRound.picked} из ${inRound.total}`, `${inRound.picked} of ${inRound.total} picked`)}</span>
             )}
           </div>
 
@@ -217,7 +223,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
             renderCard={renderCard}
             connect={(r) => !['F', 'Champion'].includes(r)}
             onSwipe={(dir) => { const i = rounds.indexOf(selectedRound) + dir; if (i >= 0 && i < rounds.length) changeRound(rounds[i]); }}
-            empty={<p className="py-20 text-center text-[15px] text-pc-muted">В этом раунде пока нет матчей</p>}
+            empty={<p className="py-20 text-center text-[15px] text-pc-muted">{t('В этом раунде пока нет матчей', 'No matches in this round yet')}</p>}
           />
         </main>
       </div>

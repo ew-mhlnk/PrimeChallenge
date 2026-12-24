@@ -58,7 +58,7 @@ def _snapshot(obj, fields) -> dict:
 
 
 PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url", "tour")
-TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "month",
+TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "name_en", "description_en", "month",
                      "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion",
                      "start_date", "end_date")
 MATCH_FIELDS = ("player1_id", "player2_id", "seed1", "seed2", "winner_id", "score", "status",
@@ -390,6 +390,8 @@ class TournamentIn(BaseModel):
     tag: Optional[str] = None
     surface: Optional[str] = None
     description: Optional[str] = None
+    name_en: Optional[str] = None
+    description_en: Optional[str] = None
     month: Optional[str] = None
     image_url: Optional[str] = None
     picks_close_at: Optional[datetime] = None
@@ -408,6 +410,8 @@ class TournamentPatch(BaseModel):
     tag: Optional[str] = None
     surface: Optional[str] = None
     description: Optional[str] = None
+    name_en: Optional[str] = None
+    description_en: Optional[str] = None
     month: Optional[str] = None
     image_url: Optional[str] = None
     picks_close_at: Optional[datetime] = None

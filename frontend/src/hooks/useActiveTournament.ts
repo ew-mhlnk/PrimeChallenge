@@ -6,6 +6,7 @@ import { useCallback, useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
 import { pickRound, useSetSavedBracket } from '@/hooks/useTournament';
+import { tr } from '@/lib/lang';
 
 export type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 type PickPayload = {
@@ -212,11 +213,11 @@ export function useActiveTournament(tournament: Tournament) {
       const status = e instanceof ApiError ? e.status : 0;
       const text = (e as Error).message;
       if (text === 'Tournament is closed') {
-        toast.error('Прогнозы уже закрыты. Последний выбор не сохранился.', { id: 'bracket-save' });
+        toast.error(tr('Прогнозы уже закрыты. Последний выбор не сохранился.', 'Picks are closed. Your last pick wasn’t saved.'), { id: 'bracket-save' });
       } else if (status === 401 || status === 403) {
-        toast.error('Сессия истекла. Обнови страницу, чтобы продолжить.', { id: 'bracket-save' });
+        toast.error(tr('Сессия истекла. Обнови страницу, чтобы продолжить.', 'Your session has expired. Refresh the page to continue.'), { id: 'bracket-save' });
       } else {
-        toast.error(status === 400 ? text : 'Нет связи. Последний выбор пока не сохранён.', { id: 'bracket-save' });
+        toast.error(status === 400 ? text : tr('Нет связи. Последний выбор пока не сохранён.', 'No connection. Your last pick isn’t saved yet.'), { id: 'bracket-save' });
       }
       return false;
     } finally {
@@ -264,13 +265,13 @@ export function useActiveTournament(tournament: Tournament) {
     setBracket(merged);
     edits.current += 1;  // сетка другая: то, что сейчас уходит на сервер, уже не последнее
     saveSoon();
-    if (lost) toast('Состав сетки изменился. Проверь свои прогнозы.', { id: 'bracket-changed' });
+    if (lost) toast(tr('Состав сетки изменился. Проверь свои прогнозы.', 'The draw has changed. Check your picks.'), { id: 'bracket-changed' });
   }, [tournament, setBracket, saveSoon]);
 
   /** Выбрать победителя. Возвращает новую сетку или null, если ничего не изменилось. */
   const handlePick = (round: string, matchId: string, player: string): BracketRoundMap | null => {
     if (!isPlayer(player)) return null;
-    if (!requireLogin('Чтобы заполнить сетку и получать очки, нужен аккаунт.')) return null;
+    if (!requireLogin(tr('Чтобы заполнить сетку и получать очки, нужен аккаунт.', 'You need an account to fill in brackets and earn points.'))) return null;
 
     const next: BracketRoundMap = JSON.parse(JSON.stringify(current.current));
     const m = next[round]?.find((x) => x.id === matchId);

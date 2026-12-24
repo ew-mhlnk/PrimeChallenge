@@ -3,16 +3,19 @@
 import { DailyMatch } from '@/types';
 import { SURFACE, TourTag, tourOf } from '@/components/home/shared';
 import { PickRow, parseScore, pickState } from './PickRow';
+import { tournamentName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
 // Карточка матча дня по макету «Дейли карточка» (Figma: Clean → Дейли карточка / Выбор, Live, Завершён).
 // 408×140 на телефоне: отступ 16, шапка 16 (тег тура, турнир, справа время или статус), под ней 12 и две строки по 38 через 4.
 
 const Status = ({ status, time }: { status: string; time: string }) => {
+  const t = useT();
   if (status === 'LIVE') {
     return <span className="rounded-[6px] bg-pc-live px-1.5 text-[12px] font-semibold leading-[20px] text-pc-surface">LIVE</span>;
   }
-  if (status === 'COMPLETED') return <span className="text-[12px] font-semibold leading-[16px] text-pc-muted">Завершён</span>;
-  if (status === 'CANCELLED') return <span className="text-[12px] font-semibold leading-[16px] text-pc-live">Отменён</span>;
+  if (status === 'COMPLETED') return <span className="text-[12px] font-semibold leading-[16px] text-pc-muted">{t('Завершён', 'Finished')}</span>;
+  if (status === 'CANCELLED') return <span className="text-[12px] font-semibold leading-[16px] text-pc-live">{t('Отменён', 'Cancelled')}</span>;
   return <span className="text-[12px] font-semibold leading-[16px] tabular-nums text-pc-muted">{time}</span>;
 };
 
@@ -32,7 +35,7 @@ export const DailyMatchCard = ({ match, onPick }: { match: DailyMatch; onPick: (
     <article className={`${SURFACE} flex flex-col rounded-[25px] px-4 pb-[22px] pt-4`}>
       <header className="mb-3 flex h-5 items-center gap-2">
         <TourTag tour={tour} />
-        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold leading-[16px] text-pc-muted">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold leading-[16px] text-pc-muted">{tournamentName(title || '')}</span>
         <Status status={status} time={time} />
       </header>
       <div className="flex flex-col gap-1">

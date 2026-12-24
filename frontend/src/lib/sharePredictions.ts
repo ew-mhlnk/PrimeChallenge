@@ -1,5 +1,6 @@
 import { cardPath, imagePath, SEASON } from '@/lib/predictions';
-import { Lang, TEXTS } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 
 // Поделиться предсказаниями. Ссылка ведёт на страницу карточки: мессенджер сам покажет в превью горизонтальный баннер.
 

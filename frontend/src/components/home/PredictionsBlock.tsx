@@ -6,7 +6,7 @@ import { useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { POLL_CLOSES_AT, PollStatus, SEASON } from '@/lib/predictions';
 import { TEXTS } from '@/lib/predictionsText';
-import { usePredictionsLang } from '@/hooks/usePredictionsLang';
+import { useLang } from '@/hooks/useT';
 import { SectionHead } from './shared';
 import { useNow } from './BracketHero';
 import { YearEcho } from '@/components/predictions/YearEcho';
@@ -17,7 +17,7 @@ export function PredictionsBlock({ fallback }: { fallback: React.ReactNode }) {
   // Время сервера и браузера может разойтись, поэтому решаем после гидратации
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const lang = usePredictionsLang();
+  const lang = useLang();
   const t = TEXTS[lang];
   const { impact } = useHapticFeedback();
   const early = now < POLL_CLOSES_AT;

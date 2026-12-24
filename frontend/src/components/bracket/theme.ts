@@ -1,5 +1,6 @@
 import { Tournament } from '@/types';
 import { tourOf } from '../home/shared';
+import { tr } from '@/lib/lang';
 
 // Цвет тура ведёт весь экран сетки (макеты 03a фиолетовый WTA и 03b синий ATP)
 export type Accent = {
@@ -18,7 +19,7 @@ export function accentOf(t: Pick<Tournament, 'type' | 'tag' | 'name'>): Accent {
   const wta = slam ? /\sЖ$|WTA|женск/i.test(`${t.name || ''} ${t.type || ''}`) : tourOf(t) === 'WTA';
   const base = wta ? WTA : ATP;
   return slam
-    ? { ...base, label: 'ТБШ', labelCls: 'bg-gradient-to-r from-[#FDF765] to-[#DAB07F] text-pc-on-accent' }
+    ? { ...base, label: tr('ТБШ', 'SLAM'), labelCls: 'bg-gradient-to-r from-[#FDF765] to-[#DAB07F] text-pc-on-accent' }
     : base;
 }
 
@@ -27,7 +28,7 @@ const ATP: Accent = { tour: 'ATP', label: 'ATP', labelCls: 'bg-pc-atp text-pc-te
 
 // «R128» → «R-128», как в макете
 export function roundLabel(r: string): string {
-  if (r === 'Champion') return 'Чемпион';
+  if (r === 'Champion') return tr('Чемпион', 'Champion');
   const m = r.match(/^R-?(\d+)$/i);
   return m ? `R-${m[1]}` : r;
 }
@@ -38,9 +39,9 @@ export function closeText(ms: number): string {
   const d = Math.floor(min / 1440);
   const h = Math.floor((min % 1440) / 60);
   const m = min % 60;
-  if (d > 0) return `${d} д. ${h} ч.`;
-  if (h > 0) return `${h} ч. ${m} мин.`;
-  return `${Math.max(m, 1)} мин.`;
+  if (d > 0) return tr(`${d} д. ${h} ч.`, `${d}d ${h}h`);
+  if (h > 0) return tr(`${h} ч. ${m} мин.`, `${h}h ${m}min`);
+  return tr(`${Math.max(m, 1)} мин.`, `${Math.max(m, 1)} min`);
 }
 
 // Флаг страны лежит в начале имени игрока эмодзи («🇷🇺 Д. Медведев (1)»).

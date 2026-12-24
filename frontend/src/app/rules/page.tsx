@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Screen from '@/components/Screen';
 import { BTN_CHIP, SURFACE } from '@/components/home/shared';
 import { restartOnboarding } from '@/lib/onboarding';
+import { useT } from '@/hooks/useT';
 
 // Очки за угаданный матч: раунд → ТБШ, 1000, 500, 250 (как в настройках подсчёта)
 const ROWS: [string, ...(number | null)[]][] = [
@@ -20,26 +21,28 @@ const H2 = 'text-[20px] font-bold leading-[26px] tracking-[-0.01em]';
 const P = 'mt-2 text-pretty text-[16px] leading-[24px] text-pc-muted';
 
 export default function RulesPage() {
+  const t = useT();
   const router = useRouter();
   return (
-    <Screen back narrow title="Правила">
+    <Screen back narrow title={t('Правила', 'Rules')}>
       <div className="flex flex-col gap-8">
         <section>
-          <h2 className={H2}>Об игре</h2>
+          <h2 className={H2}>{t('Об игре', 'About the game')}</h2>
           <p className={P}>
-            Tennis Challenge — фэнтези-игра по теннису. Твоя задача: предсказать победителей всех матчей в турнирной сетке до начала турнира.
+            {t('Tennis Challenge — фэнтези-игра по теннису. Твоя задача: предсказать победителей всех матчей в турнирной сетке до начала турнира.',
+              'Tennis Challenge is a fantasy tennis game. Your goal is to predict the winner of every match in the draw before the tournament starts.')}
           </p>
         </section>
 
         <section>
-          <h2 className={H2}>Сетки турниров</h2>
-          <p className={P}>Очки начисляются за каждый угаданный исход. Чем дальше раунд и крупнее турнир, тем их больше.</p>
+          <h2 className={H2}>{t('Сетки турниров', 'Tournament brackets')}</h2>
+          <p className={P}>{t('Очки начисляются за каждый угаданный исход. Чем дальше раунд и крупнее турнир, тем их больше.', 'You earn points for every match you get right. The later the round and the bigger the tournament, the more points you get.')}</p>
           <div className={`${SURFACE} mt-4 overflow-hidden rounded-[24px]`}>
             <table className="w-full table-fixed text-center text-[16px] leading-[22px]">
               <thead>
                 <tr className="text-[13px] leading-[18px] text-pc-muted">
-                  <th scope="col" className="w-[26%] py-3 pl-5 text-left font-medium">Раунд</th>
-                  {['ТБШ', '1000', '500', '250'].map((c) => <th key={c} scope="col" className="py-3 font-medium last:pr-3">{c}</th>)}
+                  <th scope="col" className="w-[26%] py-3 pl-5 text-left font-medium">{t('Раунд', 'Round')}</th>
+                  {[t('ТБШ', 'SLAM'), '1000', '500', '250'].map((c) => <th key={c} scope="col" className="py-3 font-medium last:pr-3">{c}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-pc-stroke border-t border-pc-stroke">
@@ -57,15 +60,15 @@ export default function RulesPage() {
         </section>
 
         <section>
-          <h2 className={H2}>Дейли</h2>
+          <h2 className={H2}>{t('Дейли', 'Daily')}</h2>
           <p className={P}>
-            Каждый игровой день выбирай победителей отдельных матчей. <span className="font-semibold text-pc-text">Один верный прогноз — один балл</span> в рейтинг Дейли.
+            {t('Каждый игровой день выбирай победителей отдельных матчей.', 'Every match day, pick the winners of selected matches.')} <span className="font-semibold text-pc-text">{t('Один верный прогноз — один балл', 'One correct pick is one point')}</span> {t('в рейтинг Дейли.', 'in the Daily rankings.')}
           </p>
         </section>
 
         <button type="button" onClick={() => { restartOnboarding(); router.push('/'); }}
           className={`login-press flex h-12 items-center justify-center self-start rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
-          Показать, как играть
+          {t('Показать, как играть', 'Show me how to play')}
         </button>
       </div>
     </Screen>

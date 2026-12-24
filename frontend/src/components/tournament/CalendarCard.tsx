@@ -6,20 +6,26 @@ import { Tournament } from '@/types';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { CARD_LINK, PRESS, SURFACE, SlamTag, TourTag, tourOf } from '@/components/home/shared';
 import { AO_BG, isAustralianOpen } from './australianOpen';
+import { useT } from '@/hooks/useT';
+import { Pair, tr } from '@/lib/lang';
+import { datesText } from '@/lib/dates';
+import { playerName, tournamentName } from '@/lib/names';
 
 // Карточка турнира для календаря (Figma: «Карточка турнира / Календарь — анонс», 408×140).
 // Отступы 12, скругления 24 снаружи и 12 у обложки (24 − 12), обложка 132×116, текст с x=156.
 
-const SURFACES: { test: RegExp; label: string; color: string }[] = [
-  { test: /clay|грунт/i, label: 'Грунт', color: '#E06528' },
-  { test: /grass|трав/i, label: 'Трава', color: '#3E8E41' },
-  { test: /hard|хард/i, label: 'Хард', color: '#2B8AFF' },
-  { test: /indoor|зал/i, label: 'Хард (зал)', color: '#2B8AFF' },
+const SURFACES: { test: RegExp; label: Pair; color: string }[] = [
+  { test: /clay|грунт/i, label: ['Грунт', 'Clay'], color: '#E06528' },
+  { test: /grass|трав/i, label: ['Трава', 'Grass'], color: '#3E8E41' },
+  { test: /hard|хард/i, label: ['Хард', 'Hard'], color: '#2B8AFF' },
+  { test: /indoor|зал/i, label: ['Хард (зал)', 'Indoor hard'], color: '#2B8AFF' },
 ];
 
-export function surfaceOf(s?: string) {
+/** Покрытие на языке экрана и его цвет */
+export function surfaceOf(s?: string): { label: string; color: string } | null {
   if (!s) return null;
-  return SURFACES.find((x) => x.test.test(s)) || { label: s, color: '#8B93A3' };
+  const known = SURFACES.find((x) => x.test.test(s));
+  return known ? { label: tr(...known.label), color: known.color } : { label: s, color: '#8B93A3' };
 }
 
 const isSlam = (t: Tournament) =>
@@ -31,13 +37,14 @@ function categoryOf(t: Tournament): string | null {
   return m ? m[1] : null;
 }
 
-const STATUS: Record<string, { label: string; cls: string }> = {
-  ACTIVE: { label: 'Сетка открыта', cls: 'text-pc-lime' },
-  CLOSED: { label: 'Идёт', cls: 'text-pc-text' },
-  COMPLETED: { label: 'Завершён', cls: 'text-pc-muted/70' },
+const STATUS: Record<string, { label: Pair; cls: string }> = {
+  ACTIVE: { label: ['Сетка открыта', 'Bracket open'], cls: 'text-pc-lime' },
+  CLOSED: { label: ['Идёт', 'Live'], cls: 'text-pc-text' },
+  COMPLETED: { label: ['Завершён', 'Finished'], cls: 'text-pc-muted/70' },
 };
 
 export function CalendarCard({ t }: { t: Tournament }) {
+  useT();
   const { impact } = useHapticFeedback();
   const surface = surfaceOf(t.surface);
   const cat = categoryOf(t);
@@ -65,7 +72,7 @@ export function CalendarCard({ t }: { t: Tournament }) {
               className="h-full w-full object-cover transition-transform duration-300 ease-out [@media(hover:hover)]:group-hover:scale-[1.04]" />
           ) : (
             <span aria-hidden className="flex h-full w-full items-center justify-center text-[28px] font-bold text-pc-muted/40">
-              {t.name.slice(0, 1)}
+              {tournamentName(t.name).slice(0, 1)}
             </span>
           )}
         </div>
@@ -74,25 +81,25 @@ export function CalendarCard({ t }: { t: Tournament }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start gap-2">
             {/* 18px там, где карточка уже 330px: иначе «Australian Open Ж» не помещается целиком */}
-            <h3 className={`min-w-0 flex-1 truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text ${ao ? 'max-[374px]:text-[18px] md:max-lg:text-[18px]' : ''}`}>{t.name}</h3>
+            <h3 className={`min-w-0 flex-1 truncate text-[20px] font-bold leading-[26px] tracking-[-0.01em] text-pc-text ${ao ? 'max-[374px]:text-[18px] md:max-lg:text-[18px]' : ''}`}>{tournamentName(t.name)}</h3>
             {!ao && <div className="mt-[5px] flex shrink-0 items-center gap-[5px]">{tags}</div>}
           </div>
           <div className="mt-0.5 flex items-center gap-2">
             <p className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-pc-muted">
-              {t.dates || 'Даты уточняются'}
+              {datesText(t.dates) || tr('Даты уточняются', 'Dates to be confirmed')}
             </p>
             {/* У Australian Open метка рядом с датами: иначе на телефоне в названии обрезается «М» или «Ж» */}
             {ao && <div className="flex shrink-0 items-center gap-[5px]">{tags}</div>}
           </div>
           {/* Статус своей строкой: в строке с датами на узком экране он обрезался */}
-          {st && <p className={`mt-1 truncate text-[13px] font-semibold leading-[18px] ${st.cls}`}>{st.label}</p>}
+          {st && <p className={`mt-1 truncate text-[13px] font-semibold leading-[18px] ${st.cls}`}>{tr(...st.label)}</p>}
 
           <div className="mt-auto flex min-w-0 items-center gap-6 text-[14px] font-medium leading-[20px] text-pc-muted">
             {t.defending_champion && (
-              <span className="flex min-w-0 items-center gap-1.5" title="Действующий чемпион">
+              <span className="flex min-w-0 items-center gap-1.5" title={tr('Действующий чемпион', 'Defending champion')}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/icons/champion-star.svg" alt="" width={16} height={16} className="shrink-0" />
-                <span className="truncate"><span className="sr-only">Действующий чемпион: </span>{t.defending_champion}</span>
+                <span className="truncate"><span className="sr-only">{tr('Действующий чемпион', 'Defending champion')}: </span>{playerName(t.defending_champion)}</span>
               </span>
             )}
             {surface && (

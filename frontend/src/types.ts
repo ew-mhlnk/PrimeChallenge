@@ -98,6 +98,7 @@ export interface Tournament {
   surface?: string;
   defending_champion?: string;
   description?: string;
+  description_en?: string | null;
   matches_count?: string;
   month?: string;
   image_url?: string; // <--- ВАЖНО: Добавлено для отображения изображения турнира

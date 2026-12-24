@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getSiteUser, inTelegram } from '@/lib/auth';
+import { getLang } from '@/lib/lang';
 
 // Текущий игрок: в мини-аппе из Telegram, на сайте — из входа (Telegram-виджет или Яндекс).
 interface User {
@@ -36,7 +37,7 @@ export default function useAuth() {
             await fetch('/api/auth/', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ initData: telegram.initData }),
+              body: JSON.stringify({ initData: telegram.initData, lang: getLang() }),
             });
           }
           return;

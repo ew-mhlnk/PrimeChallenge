@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 import { useEffect, useState } from 'react';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
+import { useT } from '@/hooks/useT';
+import type { Pair } from '@/lib/lang';
 
 // --- ИКОНКИ ---
 
@@ -59,16 +61,17 @@ const ProfileIcon = ({ active }: { active: boolean }) => (
 
 // --- КОНФИГУРАЦИЯ ---
 
-const navItems = [
-  { label: 'Главная', path: '/', icon: HomeIcon },
-  { label: 'Дейли', path: '/daily', icon: FireIcon }, // <--- ВТОРОЙ ПУНКТ
-  { label: 'Турниры', path: '/archive', icon: ListIcon },
-  { label: 'Лидеры', path: '/leaderboard', icon: ChartIcon },
-  { label: 'Комнаты', path: '/rooms', icon: RoomsIcon },
-  { label: 'Профиль', path: '/profile', icon: ProfileIcon },
+const navItems: { label: Pair; path: string; icon: typeof HomeIcon }[] = [
+  { label: ['Главная', 'Home'], path: '/', icon: HomeIcon },
+  { label: ['Дейли', 'Daily'], path: '/daily', icon: FireIcon }, // <--- ВТОРОЙ ПУНКТ
+  { label: ['Турниры', 'Events'], path: '/archive', icon: ListIcon },
+  { label: ['Лидеры', 'Ranking'], path: '/leaderboard', icon: ChartIcon },
+  { label: ['Комнаты', 'Rooms'], path: '/rooms', icon: RoomsIcon },
+  { label: ['Профиль', 'Profile'], path: '/profile', icon: ProfileIcon },
 ];
 
 export default function Navigation() {
+  const t = useT();
   const pathname = usePathname();
   const scrollDirection = useScrollDirection();
   const [isVisible, setIsVisible] = useState(true);
@@ -121,6 +124,7 @@ export default function Navigation() {
                 <Link 
                   key={item.path} 
                   href={item.path}
+                  aria-label={t(...item.label)}
                   onClick={() => !isActive && impact('light')}
                   className="relative flex items-center"
                 >
@@ -160,7 +164,7 @@ export default function Navigation() {
                             }}
                             className="overflow-hidden whitespace-nowrap text-[13px] font-semibold text-pc-text max-[359px]:hidden"
                         >
-                            {item.label}
+                            {t(...item.label)}
                         </motion.span>
                     </div>
                   </motion.div>

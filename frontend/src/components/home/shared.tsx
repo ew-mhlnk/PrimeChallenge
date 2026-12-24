@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Tournament } from '@/types';
+import { useT } from '@/hooks/useT';
+import { tr } from '@/lib/lang';
 
 // Моушн главной по правилам из .claude/skills (Emil Kowalski):
 // сильный ease-out для UI, короткие длительности, пружины без лишнего «отскока».
@@ -30,9 +32,10 @@ export const TourTag = ({ tour, size = 'sm' }: { tour: 'ATP' | 'WTA' | null; siz
 };
 
 // Тег Большого шлема
-export const SlamTag = ({ size = 'md' }: { size?: 'sm' | 'md' }) => (
-  <span className={`inline-flex items-center bg-gradient-to-r from-[#FDF765] to-[#DAB07F] font-semibold text-pc-on-accent ${size === 'sm' ? 'h-4 rounded-[4px] px-1 text-[10px] leading-[12px]' : 'h-6 rounded-[6px] px-2 text-[13px] leading-[18px]'}`}>ТБШ</span>
-);
+export const SlamTag = ({ size = 'md' }: { size?: 'sm' | 'md' }) => {
+  const t = useT();
+  return <span className={`inline-flex items-center bg-gradient-to-r from-[#FDF765] to-[#DAB07F] font-semibold text-pc-on-accent ${size === 'sm' ? 'h-4 rounded-[4px] px-1 text-[10px] leading-[12px]' : 'h-6 rounded-[6px] px-2 text-[13px] leading-[18px]'}`}>{t('ТБШ', 'SLAM')}</span>;
+};
 
 // Заголовок секции: «Матчи дня 2/8 ··· Все >»
 export const SectionHead = ({ title, extra, href, link, onLink, className = '' }: {
@@ -76,10 +79,10 @@ export function untilText(ms: number): string {
   const d = Math.floor(min / 1440);
   const h = Math.floor((min % 1440) / 60);
   const mm = min % 60;
-  if (d >= 2) return `${d} дн ${h} ч`;
-  if (d === 1) return `${24 + h} ч ${mm} мин`;
-  if (h > 0) return `${h} ч ${mm} мин`;
-  return `${Math.max(mm, 1)} мин`;
+  if (d >= 2) return tr(`${d} дн ${h} ч`, `${d}d ${h}h`);
+  if (d === 1) return tr(`${24 + h} ч ${mm} мин`, `${24 + h}h ${mm}min`);
+  if (h > 0) return tr(`${h} ч ${mm} мин`, `${h}h ${mm}min`);
+  return tr(`${Math.max(mm, 1)} мин`, `${Math.max(mm, 1)} min`);
 }
 
 // Пустое состояние: одна подпись и, если есть куда идти дальше, одна кнопка-чип 48 высотой.
