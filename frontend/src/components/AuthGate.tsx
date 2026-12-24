@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { getSiteToken, inTelegram } from '@/lib/auth';
+import { loginPage } from '@/lib/loginPrompt';
 
 // Всё открыто без входа: гость смотрит турниры, сетки и рейтинг, а при попытке сделать прогноз
 // видит окно входа (lib/loginPrompt.ts). Без входа нельзя только в профиль.
@@ -25,7 +26,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       if (tries >= 8) {
         clearInterval(t);
         sessionStorage.setItem('pc_login_next', pathname);
-        router.replace('/login');
+        router.replace(loginPage());
       }
     }, 100);
     return () => clearInterval(t);

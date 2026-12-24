@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchCard } from '@/lib/predictionCard';
 import type { Card } from '@/lib/predictions';
-import { toLang } from '@/lib/predictionsText';
+import { toLang } from '@/lib/lang';
 import { LINK, LinkBanner, STORY, StoryBanner } from '@/components/predictions/banners';
 
 // Картинка с предсказаниями: ?format=story (1080×1920) или link (1200×630, превью ссылки), язык ?lang=en.

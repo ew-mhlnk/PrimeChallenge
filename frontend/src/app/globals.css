@@ -212,3 +212,6 @@ body {
 .popover-in { animation: popover-in 180ms var(--ease-out-strong) both; }
 @keyframes popover-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .popover-in { animation: login-fade 120ms ease both; } }
+/* Английскому игроку не показываем русскую страницу с сервера: ждём первый кадр на его языке, но не дольше 3 секунд */
+.lang-wait body { visibility: hidden; animation: lang-show 0s 3s forwards; }
+@keyframes lang-show { to { visibility: visible; } }

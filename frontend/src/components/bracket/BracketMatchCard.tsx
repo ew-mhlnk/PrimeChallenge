@@ -3,6 +3,9 @@
 import { Player } from '@/types';
 import { useState } from 'react';
 import { Accent, splitFlag } from './theme';
+import { tr } from '@/lib/lang';
+import { playerName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
 // Карточка матча по макетам 03a/03b/03c: поверхность с двумя строками игроков.
 // Отступы по сетке 4/8 и концентрические радиусы: строка 12 + отступ 16 = карточка 28.
@@ -54,7 +57,8 @@ const Flag = ({ code, onAccent, faded }: { code: string | null; onAccent: boolea
 };
 
 const Row = ({ player, status, accent, sets = [], hint, dim, onClick }: RowProps) => {
-  const { code, name: cleanName } = splitFlag(player?.name);
+  const t = useT();
+  const { code, name: cleanName } = splitFlag(playerName(player?.name || ''));
   const name = player?.name || 'TBD';
   const tbd = status === 'tbd' || name === 'TBD';
   const onColor = status === 'correct' || status === 'incorrect';
@@ -82,10 +86,10 @@ const Row = ({ player, status, accent, sets = [], hint, dim, onClick }: RowProps
       <Flag key={code || "none"} code={tbd ? null : code} onAccent={status === 'correct'} faded={tbd} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className={`truncate text-[17px] font-semibold leading-[22px] ${status === 'incorrect' ? 'line-through decoration-1' : ''}`}>{tbd ? 'Ждём соперника' : cleanName}</span>
+          <span className={`truncate text-[17px] font-semibold leading-[22px] ${status === 'incorrect' ? 'line-through decoration-1' : ''}`}>{tbd ? t('Ждём соперника', 'To be decided') : cleanName}</span>
           {!tbd && player?.seed ? <span className="shrink-0 text-[12px] font-semibold leading-[16px] tabular-nums opacity-60">{player.seed}</span> : null}
         </span>
-        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">Прошёл {splitFlag(hint).name}</span>}
+        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">{t('Прошёл', 'Advanced:')} {splitFlag(playerName(hint)).name}</span>}
       </span>
       {sets.length > 0 && (
         <span className="flex shrink-0 tabular-nums">
@@ -126,7 +130,7 @@ export const BracketMatchCard = ({
       <span className="flex items-center gap-1.5 px-1 text-[13px] font-semibold leading-[18px] text-pc-muted">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/champion-star.svg" alt="" width={16} height={16} />
-        Чемпион турнира
+        {tr('Чемпион турнира', 'Tournament champion')}
       </span>
     )}
     <Row player={player1} status={p1Status} accent={accent} sets={setsOf(scores, 0)} hint={p1Hint} dim={loser === 1} onClick={onP1Click} />

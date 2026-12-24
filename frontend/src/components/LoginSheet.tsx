@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ghostBtn, primaryBtn } from '@/components/rooms/Sheet';
 import { openLogin, onAskLogin } from '@/lib/loginPrompt';
+import type { Lang } from '@/lib/lang';
 
 const T = {
   ru: { title: 'Войди, чтобы участвовать', reason: 'Прогнозы сохраняются в твоём профиле и попадают в рейтинг.',
@@ -14,7 +15,7 @@ const T = {
 // Окно «Войди, чтобы участвовать»: снизу на телефоне, по центру на компьютере.
 export default function LoginSheet() {
   const [reason, setReason] = useState<string | null>(null);
-  const [lang, setLang] = useState<keyof typeof T>('ru');
+  const [lang, setLang] = useState<Lang>('ru');
   const t = T[lang];
   const open = reason !== null;
 

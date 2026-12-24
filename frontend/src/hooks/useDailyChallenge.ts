@@ -8,6 +8,7 @@ import { requireLogin } from '@/lib/loginPrompt';
 import { apiKey, useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { DailyMatch } from '@/types';
+import { tr } from '@/lib/lang';
 
 const SAVE_DELAY_MS = 500;  // ждём, не передумает ли игрок
 const NONE: DailyMatch[] = [];
@@ -38,7 +39,7 @@ export function useDailyChallenge() {
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const makePick = useCallback((matchId: string, winner: 1 | 2) => {
-    if (!requireLogin('Чтобы угадывать победителей матчей дня, нужен аккаунт.')) return;
+    if (!requireLogin(tr('Чтобы угадывать победителей матчей дня, нужен аккаунт.', 'You need an account to pick the winners of today’s matches.'))) return;
     impact('medium');
 
     const key = apiKey(url);  // день, в котором выбирали: пока сохраняем, игрок может открыть другой
@@ -58,12 +59,12 @@ export function useDailyChallenge() {
         notification('error');
         const text = (e as Error).message;
         if (isAuthError(e)) {
-          toast.error('Сессия истекла. Обновите страницу!');
+          toast.error(tr('Сессия истекла. Обновите страницу!', 'Your session has expired. Please refresh the page.'));
           setTimeout(reloadOnce, 1500);
         } else if (text === 'Match started' || text === 'Time expired') {
-          toast.error('Матч уже начался! Ставки закрыты.');
+          toast.error(tr('Матч уже начался! Ставки закрыты.', 'The match has started, picks are closed.'));
         } else {
-          toast.error('Ошибка сети. Прогноз не сохранен.');
+          toast.error(tr('Ошибка сети. Прогноз не сохранен.', 'Network error. Your pick wasn’t saved.'));
         }
         // Выбор не сохранился: возвращаем на экран то, что лежит на сервере
         if (latest()) mutate(key);

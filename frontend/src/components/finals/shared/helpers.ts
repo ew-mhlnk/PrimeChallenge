@@ -1,5 +1,8 @@
 import { Tournament } from '@/types';
-import { FinalsStage } from './types';
+import { FinalsGroup, FinalsStage } from './types';
+import { tr } from '@/lib/lang';
+import { locale } from '@/lib/dates';
+import { plural } from '@/lib/plural';
 
 export const isFinalsTournament = (tournament?: Pick<Tournament, 'type'> | null) =>
   (tournament?.type || '').trim().toUpperCase() === 'FINALS';
@@ -20,35 +23,32 @@ export const includesPlayer = (list: string[], name?: string | null) =>
   list.some((item) => samePlayer(item, name));
 
 const formatDate = (value: string) =>
-  new Intl.DateTimeFormat('ru-RU', {
+  new Intl.DateTimeFormat(locale(), {
     day: 'numeric',
     month: 'long',
     hour: '2-digit',
     minute: '2-digit',
     timeZone: 'Europe/Moscow',
-  }).format(new Date(value)).replace(' в ', ', ');
+  }).format(new Date(value)).replace(/ (в|at) /, ', ');
 
 export const stageLabel = (stage: FinalsStage) => {
   if (stage.state === 'open' && stage.closes_at) {
-    return `Выбор открыт до ${formatDate(stage.closes_at)} МСК`;
+    return tr(`Выбор открыт до ${formatDate(stage.closes_at)} МСК`, `Picks open until ${formatDate(stage.closes_at)} Moscow time`);
   }
   if (stage.state === 'waiting') {
     return stage.opens_at
-      ? `Откроется ${formatDate(stage.opens_at)} МСК`
-      : 'Этап пока не открыт';
+      ? tr(`Откроется ${formatDate(stage.opens_at)} МСК`, `Opens ${formatDate(stage.opens_at)} Moscow time`)
+      : tr('Этап пока не открыт', 'This stage isn’t open yet');
   }
-  if (stage.state === 'closed') return 'Прием прогнозов закрыт, ждем результаты';
-  return 'Этап завершен';
+  if (stage.state === 'closed') return tr('Прием прогнозов закрыт, ждем результаты', 'Picks are closed, waiting for results');
+  return tr('Этап завершен', 'Stage finished');
 };
 
-export const pointsWord = (value: number) => {
-  const lastTwo = value % 100;
-  const last = value % 10;
-  if (last === 1 && lastTwo !== 11) return 'очко';
-  if (last >= 2 && last <= 4 && (lastTwo < 10 || lastTwo >= 20)) return 'очка';
-  return 'очков';
-};
+export const pointsWord = (value: number) => tr(plural(value, 'очко', 'очка', 'очков'), value === 1 ? 'point' : 'points');
 
+/** Названия групп пишутся в таблице по-русски, на английском группы просто A и B */
+export const groupTitle = (group: Pick<FinalsGroup, 'title' | 'stage'>) =>
+  tr(group.title, /[а-яё]/i.test(group.title) ? `Group ${group.stage.slice(-1)}` : group.title);
 
 // Тег сравниваем без учета регистра и пробелов: 'wta ' тоже считается WTA
 export const finalsTag = (tag?: string) => (tag || '').trim().toUpperCase();

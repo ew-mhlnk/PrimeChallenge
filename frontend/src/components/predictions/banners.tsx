@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { Lang, TEXTS } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 import { Card, CardAnswer, EXTRA_PLATE, plateOf } from '@/lib/predictions';
 
 // Баннеры «Мои предсказания»: вертикальный для сторис и горизонтальный для превью ссылки.

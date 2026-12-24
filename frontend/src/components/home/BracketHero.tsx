@@ -7,8 +7,11 @@ import { Tournament } from '@/types';
 import { PickProgress, usePickProgress } from '@/hooks/usePickProgress';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP, BTN_LIME, EASE_OUT, PRESS, SlamTag, TourTag, parseMsk, tourOf, untilText } from './shared';
-import { plural } from '@/lib/plural';
 import { AO_BG, nextAustralianOpen } from '@/components/tournament/australianOpen';
+import { tr } from '@/lib/lang';
+import { daysText, locale } from '@/lib/dates';
+import { tournamentName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
 // «Моя сетка»: карусель открытых сеток (макет: 01 Главная, блок 408×200).
 // Телефон: всё по центру, как в макете. Компьютер: текст и кнопка слева, обложка турнира справа.
@@ -26,13 +29,14 @@ export function useNow(stepMs = 30_000) {
 export const HERO_H = 'h-[200px] md:h-[240px] lg:h-[296px]';
 
 const Slide = ({ t, now, progress }: { t: Tournament; now: number; progress?: PickProgress }) => {
+  useT();
   const { impact } = useHapticFeedback();
   const open = t.status === 'ACTIVE';
   const close = parseMsk(t.close);
   const left = close ? close.getTime() - now : null;
   const timer = open
-    ? (left !== null && left > 0 ? `${untilText(left)} до закрытия` : 'Сетка открыта')
-    : 'Прогнозы закрыты, турнир идёт';
+    ? (left !== null && left > 0 ? tr(`${untilText(left)} до закрытия`, `Closes in ${untilText(left)}`) : tr('Сетка открыта', 'Bracket open'))
+    : tr('Прогнозы закрыты, турнир идёт', 'Picks closed, tournament under way');
 
   // Кнопка говорит, что осталось сделать: начать, продолжить с того же места или уже ничего
   const picked = progress?.picked ?? 0;
@@ -51,24 +55,24 @@ const Slide = ({ t, now, progress }: { t: Tournament; now: number; progress?: Pi
       {/* Телефон: тег и название мелко сверху */}
       <div className="absolute left-4 right-4 top-4 flex items-center gap-2 lg:hidden">
         <TourTag tour={tourOf(t)} />
-        <span className="truncate text-[13px] font-semibold leading-[18px] text-pc-muted">{t.name}</span>
+        <span className="truncate text-[13px] font-semibold leading-[18px] text-pc-muted">{tournamentName(t.name)}</span>
       </div>
       {/* Компьютер: тег и название крупно */}
       <div className="relative mb-2 hidden lg:flex">
         <TourTag tour={tourOf(t)} size="md" />
       </div>
-      <h3 className="relative mb-1 hidden max-w-[60%] truncate text-[36px] font-bold leading-[42px] tracking-[-0.02em] text-pc-text lg:block">{t.name}</h3>
+      <h3 className="relative mb-1 hidden max-w-[60%] truncate text-[36px] font-bold leading-[42px] tracking-[-0.02em] text-pc-text lg:block">{tournamentName(t.name)}</h3>
 
       <p className="relative mb-3 text-[14px] font-medium leading-[20px] tabular-nums text-pc-muted lg:mb-6 lg:text-[16px] lg:leading-[24px]">{timer}</p>
       <motion.div whileTap={PRESS} className="relative">
         <Link href={`/tournament/${t.id}`} onClick={() => impact('medium')}
           className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] gap-2 ${open && !ready ? BTN_LIME : BTN_CHIP}`}>
-          {!open ? 'Смотреть сетку' : ready ? (
+          {!open ? tr('Смотреть сетку', 'View bracket') : ready ? (
             <>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="text-pc-lime" aria-hidden><path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              Сетка готова
+              {tr('Сетка готова', 'Bracket complete')}
             </>
-          ) : picked > 0 ? <span className="tabular-nums">Продолжить, {picked} из {progress!.total}</span> : 'Заполнить сетку'}
+          ) : picked > 0 ? <span className="tabular-nums">{tr(`Продолжить, ${picked} из ${progress!.total}`, `Continue, ${picked} of ${progress!.total}`)}</span> : tr('Заполнить сетку', 'Fill in bracket')}
         </Link>
       </motion.div>
     </div>
@@ -77,8 +81,9 @@ const Slide = ({ t, now, progress }: { t: Tournament; now: number; progress?: Pi
 
 // Открытых и идущих сеток нет: вместо пустого блока отсчёт дней до Australian Open
 const AustralianOpenCountdown = ({ start, days }: { start: Date; days: number }) => {
+  const t = useT();
   const { impact } = useHapticFeedback();
-  const date = start.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const date = start.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
   const month = `${String(start.getMonth() + 1).padStart(2, '0')}.${start.getFullYear()}`;
   return (
     <div style={AO_BG}
@@ -89,16 +94,16 @@ const AustralianOpenCountdown = ({ start, days }: { start: Date; days: number })
       </div>
       <div>
         <p className="text-[40px] font-bold leading-[44px] tracking-[-0.02em] text-pc-text md:text-[56px] md:leading-[60px] lg:text-[72px] lg:leading-[76px]">
-          {days > 0 ? `${days} ${plural(days, 'день', 'дня', 'дней')}` : 'Сегодня'}
+          {days > 0 ? daysText(days) : t('Сегодня', 'Today')}
         </p>
         <p className="text-[14px] font-medium leading-[20px] text-pc-text lg:text-[16px] lg:leading-[24px]">
-          {days > 0 ? `до старта, ${date}` : 'старт турнира'}
+          {days > 0 ? t(`до старта, ${date}`, `to go, starts ${date}`) : t('старт турнира', 'it starts')}
         </p>
       </div>
       <motion.div whileTap={PRESS}>
         <Link href={`/archive?month=${month}`} onClick={() => impact('light')}
           className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
-          Календарь
+          {t('Календарь', 'Calendar')}
         </Link>
       </motion.div>
     </div>
@@ -106,6 +111,7 @@ const AustralianOpenCountdown = ({ start, days }: { start: Date; days: number })
 };
 
 export function BracketHero({ tournaments }: { tournaments: Tournament[] | null }) {
+  const t = useT();
   const now = useNow();
   const progress = usePickProgress();
   const scroller = useRef<HTMLDivElement>(null);
@@ -138,10 +144,10 @@ export function BracketHero({ tournaments }: { tournaments: Tournament[] | null 
     if (ao) return <AustralianOpenCountdown {...ao} />;
     return (
       <div className={`${shell} flex flex-col items-center justify-end px-4 pb-[46px] lg:items-start lg:justify-center lg:px-10 lg:pb-0`}>
-        <p className="mb-3 text-[14px] font-medium leading-[20px] text-pc-muted lg:mb-6 lg:text-[16px]">Новые сетки скоро откроются</p>
+        <p className="mb-3 text-[14px] font-medium leading-[20px] text-pc-muted lg:mb-6 lg:text-[16px]">{t('Новые сетки скоро откроются', 'New brackets open soon')}</p>
         <motion.div whileTap={PRESS}>
           <Link href="/archive" className={`flex h-12 min-w-[200px] items-center justify-center rounded-full px-7 text-[17px] font-bold leading-[22px] ${BTN_CHIP}`}>
-            Календарь
+            {t('Календарь', 'Calendar')}
           </Link>
         </motion.div>
       </div>
@@ -158,7 +164,7 @@ export function BracketHero({ tournaments }: { tournaments: Tournament[] | null 
         <div className="absolute bottom-[12px] left-1/2 flex -translate-x-1/2 items-center gap-[2px] lg:bottom-6 lg:left-10 lg:translate-x-0">
           {slides.map((t, i) => (
             // Точка 5px, но зона нажатия 24px (кнопки перекрывают друг друга, чтобы точки стояли плотно, как в макете)
-            <button key={t.id} type="button" aria-label={`Сетка ${i + 1}: ${t.name}`} aria-current={i === index}
+            <button key={t.id} type="button" aria-label={`${tr('Сетка', 'Bracket')} ${i + 1}: ${tournamentName(t.name)}`} aria-current={i === index}
               onClick={() => go(i)}
               className="group relative flex h-6 w-[9px] items-center justify-center rounded-full outline-none after:absolute after:-inset-x-[8px] after:inset-y-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-pc-text">
               {/* Анимируем только transform и opacity: ширина — свойство раскладки */}

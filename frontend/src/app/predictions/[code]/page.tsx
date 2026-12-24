@@ -5,7 +5,8 @@ import Screen from '@/components/Screen';
 import { primaryBtn } from '@/components/rooms/Sheet';
 import { fetchCard } from '@/lib/predictionCard';
 import { imagePath, pollIsOpen } from '@/lib/predictions';
-import { TEXTS, toLang } from '@/lib/predictionsText';
+import { toLang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 
 // Карточка с чужими предсказаниями: сюда ведёт ссылка, которой делятся. В превью ссылки горизонтальный баннер.
 // Язык (?lang=en) — язык того, кто поделился.

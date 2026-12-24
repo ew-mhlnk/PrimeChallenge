@@ -7,6 +7,9 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { useApi } from '@/hooks/useApi';
 import Screen from '@/components/Screen';
 import { CARD_LINK, EmptyState, PRESS, SURFACE, SlamTag, TourTag, tourOf } from '@/components/home/shared';
+import { datesText } from '@/lib/dates';
+import { tournamentName } from '@/lib/names';
+import { useT } from '@/hooks/useT';
 
 interface TournamentRanked {
   id: number;
@@ -24,6 +27,7 @@ interface TournamentRanked {
 }
 
 const TournamentRow = ({ item }: { item: TournamentRanked }) => {
+  const t = useT();
   const { impact } = useHapticFeedback();
   const href = item.isGroup
     ? `/leaderboard/grandslam?atp=${item.atpId}&wta=${item.wtaId}&name=${encodeURIComponent(item.name)}`
@@ -35,11 +39,11 @@ const TournamentRow = ({ item }: { item: TournamentRanked }) => {
       <Link href={href} onClick={() => impact('light')}
         className={`${SURFACE} ${CARD_LINK} flex min-h-[80px] items-center gap-4 rounded-[20px] px-4 py-3`}>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-semibold leading-[22px]">{item.name}</span>
+          <span className="block truncate text-[17px] font-semibold leading-[22px]">{tournamentName(item.name)}</span>
           <span className="mt-1.5 flex items-center gap-1.5">
             {slam && <SlamTag size="sm" />}
             {item.isGroup ? <><TourTag tour="ATP" /><TourTag tour="WTA" /></> : <TourTag tour={tourOf(item)} />}
-            <span className="ml-0.5 truncate text-[13px] leading-[18px] text-pc-muted">{item.dates}</span>
+            <span className="ml-0.5 truncate text-[13px] leading-[18px] text-pc-muted">{datesText(item.dates)}</span>
           </span>
         </span>
         {item.isGroup ? null : item.my_rank ? (
@@ -47,9 +51,9 @@ const TournamentRow = ({ item }: { item: TournamentRanked }) => {
             <span className="block text-[17px] font-bold leading-[22px] tabular-nums">
               {item.my_rank}<span className="font-medium text-pc-muted/70"> / {item.total_participants}</span>
             </span>
-            <span className="block text-[12px] leading-[16px] text-pc-muted">твоё место</span>
+            <span className="block text-[12px] leading-[16px] text-pc-muted">{t('твоё место', 'your rank')}</span>
           </span>
-        ) : <span className="shrink-0 text-[13px] leading-[18px] text-pc-muted/70">без участия</span>}
+        ) : <span className="shrink-0 text-[13px] leading-[18px] text-pc-muted/70">{t('без участия', 'didn’t play')}</span>}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="-ml-1 shrink-0 text-pc-muted opacity-70" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
       </Link>
     </motion.li>
@@ -111,19 +115,20 @@ function groupSlams(data: TournamentRanked[]): TournamentRanked[] {
 const GRID = 'grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2 lg:gap-3';
 
 export default function TournamentListLeaderboard() {
+  const t = useT();
   const { data, error, mutate } = useApi<TournamentRanked[]>('/api/leaderboard/list', { dedupingInterval: 60000 });
   const list = useMemo(() => groupSlams(data || []), [data]);
 
   return (
-    <Screen back title="Рейтинги турниров">
+    <Screen back title={t('Рейтинги турниров', 'Tournament rankings')}>
       {error && !data ? (
-        <EmptyState className="min-h-[220px]" text="Не удалось загрузить турниры" action={{ label: 'Повторить', onClick: () => mutate() }} />
+        <EmptyState className="min-h-[220px]" text={t('Не удалось загрузить турниры', 'Couldn’t load the tournaments')} action={{ label: t('Повторить', 'Try again'), onClick: () => mutate() }} />
       ) : !data ? (
-        <div className={GRID} role="status" aria-label="Загрузка турниров">
+        <div className={GRID} role="status" aria-label={t('Загрузка турниров', 'Loading tournaments')}>
           {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[80px] animate-pulse rounded-[20px] bg-pc-surface" />)}
         </div>
       ) : list.length === 0 ? (
-        <EmptyState className="min-h-[220px]" text="Рейтинги появятся, когда откроется первая сетка" action={{ label: 'Календарь', href: '/archive' }} />
+        <EmptyState className="min-h-[220px]" text={t('Рейтинги появятся, когда откроется первая сетка', 'Rankings appear when the first bracket opens')} action={{ label: t('Календарь', 'Calendar'), href: '/archive' }} />
       ) : (
         <ul className={GRID}>{list.map((t) => <TournamentRow key={t.isGroup ? `g${t.atpId}` : t.id} item={t} />)}</ul>
       )}

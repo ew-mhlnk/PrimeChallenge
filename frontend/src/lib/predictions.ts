@@ -1,4 +1,4 @@
-import type { Lang } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
 
 // Предсказания на сезон: типы ответов /api/predictions и цвета вопросов.
 

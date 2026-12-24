@@ -7,8 +7,8 @@ import { getSiteToken, saveSiteSession, SiteUser } from '@/lib/auth';
 import Faq from '@/components/Faq';
 import { FAQ_EN, FAQ_RU } from '@/lib/seo';
 import { BTN_CHIP, BTN_LIME, SURFACE, TEXT_LINK } from '@/components/home/shared';
-
-export type Lang = 'ru' | 'en';
+import { Lang, setLang } from '@/lib/lang';
+import { serverText } from '@/lib/serverText';
 
 const T = {
   ru: {
@@ -51,13 +51,13 @@ type Config = { telegram_bot: string; telegram_bot_id?: string; yandex_client_id
 function afterLogin(router: ReturnType<typeof useRouter>) {
   const next = sessionStorage.getItem('pc_login_next') || '/';
   sessionStorage.removeItem('pc_login_next');
-  router.replace(next.startsWith('/login') ? '/' : next);
+  router.replace(/^\/(login|en)(\/|$)/.test(next) ? '/' : next);
 }
 
 async function finish(path: string, body: unknown, router: ReturnType<typeof useRouter>, fail: string) {
   const r = await fetch(`/api${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.detail || fail);
+  if (!r.ok) throw new Error(data.detail ? serverText(data.detail) : fail);
   saveSiteSession(data.token, data.user as SiteUser);
   afterLogin(router);
 }
@@ -93,12 +93,13 @@ const TgIcon = ({ className = '' }: { className?: string }) => (
 function TelegramButton({ botId, onUser, t }: { botId: string; onUser: (u: TgUser) => void; t: Texts }) {
   useEffect(() => { loadTelegramLogin(t.tgDown).catch(() => {}); }, [t.tgDown]);
   const go = () => {
+    if (t.tgLang === 'en') setLang('en');  // кто вошёл с английской страницы, дальше видит английский
     // На телефоне и во встроенных браузерах (Telegram, Instagram) всплывающее окно входа
     // не открывается или не может вернуть ответ. Там уходим на страницу Telegram и возвращаемся
-    // на /login с #tgAuthResult=… (страница, откуда пришли, уже лежит в sessionStorage).
+    // на ту же страницу с #tgAuthResult=… (страница, откуда пришли, уже лежит в sessionStorage).
     if (window.matchMedia('(pointer: coarse)').matches) {
       const origin = window.location.origin;
-      const q = new URLSearchParams({ bot_id: botId, origin, request_access: 'write', lang: t.tgLang, return_to: `${origin}/login` });
+      const q = new URLSearchParams({ bot_id: botId, origin, request_access: 'write', lang: t.tgLang, return_to: `${origin}${window.location.pathname}` });
       window.location.href = `https://oauth.telegram.org/auth?${q}`;
       return;
     }
@@ -128,7 +129,7 @@ function TelegramWidget({ bot }: { bot: string }) {
     s.setAttribute('data-size', 'large');
     s.setAttribute('data-radius', '24');
     s.setAttribute('data-request-access', 'write');
-    s.setAttribute('data-auth-url', `${window.location.origin}/login`);
+    s.setAttribute('data-auth-url', window.location.origin + window.location.pathname);
     el.appendChild(s);
     return () => { el.innerHTML = ''; };
   }, [bot]);
@@ -137,6 +138,7 @@ function TelegramWidget({ bot }: { bot: string }) {
 
 function YandexButton({ clientId, t }: { clientId: string; t: Texts }) {
   const go = () => {
+    if (t.tgLang === 'en') setLang('en');
     const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
     sessionStorage.setItem('pc_yandex_state', state);
     const q = new URLSearchParams({
@@ -193,7 +195,7 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
     // Вернулись со страницы Telegram: ответ в #tgAuthResult=<base64 JSON>
     const hash = window.location.hash.match(/tgAuthResult=([^&]+)/);
     if (hash) {
-      window.history.replaceState(null, '', '/login');
+      window.history.replaceState(null, '', window.location.pathname);
       try {
         const b64 = hash[1].replace(/-/g, '+').replace(/_/g, '/');
         const json = decodeURIComponent(escape(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))));
@@ -210,7 +212,7 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
     if (p.get('hash') && p.get('id') && p.get('auth_date')) {
       setBusy(true);
       const body = Object.fromEntries(p.entries());
-      window.history.replaceState(null, '', '/login');
+      window.history.replaceState(null, '', window.location.pathname);
       finish('/auth/telegram', { ...body, id: Number(body.id), auth_date: Number(body.auth_date) }, router, T[lang].fail)
         .catch((e) => { toast.error((e as Error).message); setBusy(false); });
     }
@@ -260,7 +262,7 @@ export default function LoginScreen({ lang }: { lang: Lang }) {
           </div>
           <nav className="mt-4 flex justify-center gap-2 text-[13px] leading-[18px]">
             <a href="/rules" className={`flex h-11 items-center rounded-full px-3 ${TEXT_LINK}`}>{t.rules}</a>
-            <a href={t.otherHref} hrefLang={lang === 'ru' ? 'en' : 'ru'} className={`flex h-11 items-center rounded-full px-3 ${TEXT_LINK}`}>{t.other}</a>
+            <a href={t.otherHref} onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')} hrefLang={lang === 'ru' ? 'en' : 'ru'} className={`flex h-11 items-center rounded-full px-3 ${TEXT_LINK}`}>{t.other}</a>
           </nav>
         </section>
       </main>

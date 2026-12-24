@@ -5,6 +5,8 @@ import { requireLogin } from '@/lib/loginPrompt';
 import { useCallback, useEffect, useState } from 'react';
 import { finalsToast, finalsToastError } from '../shared/toast';
 import { FinalsData, FinalsSavePayload } from '../shared/types';
+import { tr } from '@/lib/lang';
+import { serverText } from '@/lib/serverText';
 
 const REFRESH_MS = 60_000;
 const MAX_TIMER_MS = 2_000_000_000;
@@ -63,10 +65,10 @@ export function useFinals(tournamentId: string) {
   }, [data, load]);
 
   const save = useCallback(async (payload: FinalsSavePayload) => {
-    if (!requireLogin('Чтобы сохранить прогноз на итоговый турнир, нужен аккаунт.')) return false;
+    if (!requireLogin(tr('Чтобы сохранить прогноз на итоговый турнир, нужен аккаунт.', 'You need an account to save your picks for the finals.'))) return false;
     const initData = getAuthSync();
     if (!initData) {
-      finalsToastError('Ошибка авторизации. Перезагрузка...');
+      finalsToastError(tr('Ошибка авторизации. Перезагрузка...', 'Sign-in error. Reloading…'));
       setTimeout(() => window.location.reload(), 1500);
       return false;
     }
@@ -80,24 +82,24 @@ export function useFinals(tournamentId: string) {
       });
 
       if (response.status === 401 || response.status === 403) {
-        finalsToastError('Сессия истекла. Обновляю...');
+        finalsToastError(tr('Сессия истекла. Обновляю...', 'Your session has expired. Reloading…'));
         setTimeout(() => window.location.reload(), 2000);
         return false;
       }
       if (!response.ok) {
         const body = await response.json().catch(() => null);
-        finalsToastError(body?.detail || 'Не удалось сохранить');
+        finalsToastError(serverText(body?.detail || 'Не удалось сохранить'));
         if (response.status === 409) await load();
         return false;
       }
 
       setData(await response.json());
-      finalsToast('Прогноз сохранен');
+      finalsToast(tr('Прогноз сохранен', 'Picks saved'));
       window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('success');
       return true;
     } catch (e) {
       console.error(e);
-      finalsToastError('Не удалось сохранить');
+      finalsToastError(serverText('Не удалось сохранить'));
       return false;
     } finally {
       setSaving(false);

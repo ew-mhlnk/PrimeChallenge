@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import Sheet, { OPTION, OPTION_OFF, OPTION_ON } from '@/components/rooms/Sheet';
 import { SearchInput } from '@/components/Screen';
-import { Lang, TEXTS } from '@/lib/predictionsText';
+import type { Lang } from '@/lib/lang';
+import { TEXTS } from '@/lib/predictionsText';
 import { NOBODY, Player, Question } from '@/lib/predictions';
 
 /** До этого места порядок в списке совпадает с рейтингом, дальше номер не показываем */

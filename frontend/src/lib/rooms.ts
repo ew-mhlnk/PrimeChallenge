@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { tr } from '@/lib/lang';
 
 // Комнаты друзей: запросы к /api/rooms и ссылка-приглашение.
 
@@ -41,7 +42,8 @@ export async function shareInvite(room: Room): Promise<'shared' | 'copied'> {
   const fromTelegram = !!(tg?.initData && tg.openTelegramLink);
   // Из Telegram зовём сразу в мини-апп: друг откроет комнату без входа. С сайта — обычная ссылка на сайт.
   const url = fromTelegram ? await telegramRoomUrl(room.code) : inviteUrl(room.code);
-  const text = `Залетай в мою комнату «${room.name}» в Теннисном челлендже: угадываем сетки турниров и смотрим, кто лучше`;
+  const text = tr(`Залетай в мою комнату «${room.name}» в Теннисном челлендже: угадываем сетки турниров и смотрим, кто лучше`,
+    `Join my room “${room.name}” in Tennis Challenge: we predict tournament brackets and see who’s best`);
   if (fromTelegram) {
     tg!.openTelegramLink!(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
     return 'shared';

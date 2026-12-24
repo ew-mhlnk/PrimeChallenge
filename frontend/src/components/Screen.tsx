@@ -5,13 +5,14 @@ import { MotionConfig } from 'framer-motion';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BackIcon } from '@/components/BackIcon';
 import { BTN_CHIP } from '@/components/home/shared';
+import { useT } from '@/hooks/useT';
 
 // Каркас экрана: фон, поля и шапка. Телефон: липкая шапка, колонка до 720. Компьютер: контейнер 1280
 // (narrow — 720), шапка обычной строкой, потому что сверху уже липкое меню сайта.
 // Высота липкой шапки лежит в --head: от неё считают отступ блоки, которые прилипают под шапкой (Standings).
 const PAD = 'mx-auto w-full max-w-[720px] px-4 md:px-6';
 
-export default function Screen({ title, subtitle, back, backLabel = 'Назад', right, tabs, narrow, lang, children }: {
+export default function Screen({ title, subtitle, back, backLabel, right, tabs, narrow, lang, children }: {
   title: string;
   subtitle?: React.ReactNode;
   /** Кнопка «Назад»: true — предыдущий экран, строка — конкретный адрес. У разделов таб-бара её нет */
@@ -20,10 +21,11 @@ export default function Screen({ title, subtitle, back, backLabel = 'Назад'
   right?: React.ReactNode;
   tabs?: React.ReactNode;
   narrow?: boolean;
-  /** Язык экрана, если он не русский */
+  /** Язык экрана, если он не совпадает с языком приложения */
   lang?: string;
   children: React.ReactNode;
 }) {
+  const t = useT();
   const router = useRouter();
   const { impact } = useHapticFeedback();
   const width = narrow ? 'lg:max-w-[720px] lg:px-0' : 'lg:max-w-[1280px] lg:px-8';
@@ -40,7 +42,7 @@ export default function Screen({ title, subtitle, back, backLabel = 'Назад'
           <div className={`${PAD} ${width}`}>
             <div className="flex h-11 items-center gap-3">
               {back && (
-                <button type="button" onClick={goBack} aria-label={backLabel}
+                <button type="button" onClick={goBack} aria-label={backLabel ?? t('Назад', 'Back')}
                   className={`relative flex size-10 shrink-0 items-center justify-center rounded-full before:absolute before:-inset-0.5 ${BTN_CHIP}`}>
                   <BackIcon />
                 </button>

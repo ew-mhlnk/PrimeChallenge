@@ -27,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-const TEXT_FIELDS = ['name', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date'] as const;
+const TEXT_FIELDS = ['name', 'name_en', 'description_en', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date'] as const;
 
 function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) => void }) {
   const [form, setForm] = useState<Record<string, string>>({});
@@ -101,6 +101,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2"><Field label="Название"><Input value={form.name || ''} onChange={set('name')} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Название на английском" hint="Можно не заполнять: тогда название переведётся само"><Input value={form.name_en || ''} onChange={set('name_en')} placeholder="Australian Open Men" /></Field></div>
           <DateRangeFields
             start={form.start_date || ''}
             end={form.end_date || ''}
@@ -113,6 +114,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
           <div className="sm:col-span-2"><Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={set('defending_champion')} /></Field></div>
           <div className="sm:col-span-2"><Field label="Картинка"><ImageField value={form.image_url || ''} onChange={(v) => setForm({ ...form, image_url: v })} /></Field></div>
           <div className="sm:col-span-2"><Field label="Описание" hint="Показывается игрокам на странице турнира"><Textarea rows={4} value={form.description || ''} onChange={set('description')} /></Field></div>
+          <div className="sm:col-span-2"><Field label="Описание на английском" hint="Для тех, кто выбрал английский. Пока пусто, они видят русское"><Textarea rows={4} value={form.description_en || ''} onChange={set('description_en')} /></Field></div>
         </CardContent>
       </Card>
       <div className="lg:col-span-2 flex justify-end">

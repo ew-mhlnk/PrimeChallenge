@@ -10,6 +10,8 @@ import RoundsTrack from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
 import { accentOf, roundLabel } from './theme';
+import { plural } from '@/lib/plural';
+import { useT } from '@/hooks/useT';
 
 // Результаты сетки, макет 03c: переключатель «Мой прогноз / Реальная сетка» и итог справа,
 // угаданный игрок на лайме, неугаданный на красном с подсказкой, кто прошёл на самом деле.
@@ -21,18 +23,12 @@ const clean = (name: string | undefined | null) => {
   return n || 'tbd';
 };
 
-const plural = (n: number, one: string, few: string, many: string) => {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-};
-
 const RING = 'outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base';
 
 type View = 'mine' | 'real';
 
 export default function ClosedBracket({ tournament }: { tournament: Tournament }) {
+  const t = useT();
   const { userBracket, trueBracket, hasPicks, selectedRound, setSelectedRound, rounds } = useClosedTournament(tournament);
   const { selection } = useHapticFeedback();
   const [view, setView] = useState<View>('mine');
@@ -104,7 +100,7 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
       <div className="mx-auto w-full max-w-[1280px] lg:grid lg:grid-cols-12 lg:gap-x-6 lg:px-8 lg:pb-16 lg:pt-10">
         <aside className="lg:col-span-4">
           <div className="lg:sticky lg:top-[104px]">
-            <BracketHeader tournament={tournament} accent={accent} status={finished ? 'Турнир завершён' : 'Прогнозы закрыты'} />
+            <BracketHeader tournament={tournament} accent={accent} status={finished ? t('Турнир завершён', 'Tournament finished') : t('Прогнозы закрыты', 'Picks closed')} />
             <div className="px-4 lg:px-0">
               <RoundTabs rounds={rounds} selected={selectedRound} onSelect={changeRound} accent={accent} />
             </div>
@@ -115,8 +111,8 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
           {/* Итог и переключатель вида: на телефоне под разделителем, на компьютере на линии верха обложки */}
           {hasPicks && (
             <div className="mb-4 flex items-center justify-between gap-3 border-t border-pc-stroke pt-4 lg:h-[34px] lg:border-t-0 lg:pt-0">
-              <div role="tablist" aria-label="Что показать" className="flex gap-2">
-                {([['mine', viewingOther ? 'Прогноз' : 'Мой прогноз'], ['real', 'Реальная сетка']] as [View, string][]).map(([v, label]) => (
+              <div role="tablist" aria-label={t('Что показать', 'What to show')} className="flex gap-2">
+                {([['mine', viewingOther ? t('Прогноз', 'Picks') : t('Мой прогноз', 'My picks')], ['real', t('Реальная сетка', 'Real draw')]] as [View, string][]).map(([v, label]) => (
                   <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => switchView(v)}
                     className={`relative h-7 rounded-[8px] px-3 text-[12px] font-semibold leading-[16px] transition-colors duration-150 ${view === v ? 'text-pc-surface' : 'bg-pc-surface text-pc-text [@media(hover:hover)]:hover:bg-pc-surface-hover'} ${RING}`}>
                     {view === v && (
@@ -129,12 +125,12 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
               <div className="flex items-start gap-2 text-right">
                 <span className="flex flex-col items-center">
                   <span className="text-[28px] font-bold leading-[34px] tabular-nums">{points}</span>
-                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">{plural(points, 'Очко', 'Очка', 'Очков')}</span>
+                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">{t(plural(points, 'Очко', 'Очка', 'Очков'), points === 1 ? 'Point' : 'Points')}</span>
                 </span>
                 <span aria-hidden className="mt-[15px] size-1 rounded-full bg-pc-text" />
                 <span className="flex flex-col items-center">
                   <span className="text-[28px] font-bold leading-[34px] tabular-nums">{correct}</span>
-                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">Угадано</span>
+                  <span className="text-[10px] font-semibold leading-[12px] text-pc-muted">{t('Угадано', 'Correct')}</span>
                 </span>
               </div>
             </div>
@@ -153,7 +149,7 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
             renderCard={renderCard}
             connect={(r) => !['F', 'Champion'].includes(r)}
             onSwipe={(dir) => { const i = rounds.indexOf(selectedRound) + dir; if (i >= 0 && i < rounds.length) changeRound(rounds[i]); }}
-            empty={<p className="py-20 text-center text-[15px] text-pc-muted">В этом раунде пока нет матчей</p>}
+            empty={<p className="py-20 text-center text-[15px] text-pc-muted">{t('В этом раунде пока нет матчей', 'No matches in this round yet')}</p>}
           />
         </main>
       </div>

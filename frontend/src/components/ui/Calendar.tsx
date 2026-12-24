@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '@/hooks/useT';
+import { monthName, monthShort, weekDays } from '@/lib/dates';
 
 // Календарь в духе shadcn/ui, в цветах приложения:
 // поверхность bg/surface, наведение bg/chip, выбранное brand/lime, приглушённое text/secondary.
@@ -34,29 +36,28 @@ function monthGrid(view: Date): Date[] {
   return Array.from({ length: weeks * 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 }
 
-const WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-
 export function DayCalendar({ selected, onSelect, marked }: {
   selected: Date;
   onSelect: (d: Date) => void;
   /** Дни, где что-то есть (точка под числом) */
   marked?: (d: Date) => boolean;
 }) {
+  const t = useT();
   const [view, setView] = useState(() => new Date(selected.getFullYear(), selected.getMonth(), 1));
   const today = new Date();
-  const caption = view.toLocaleString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '');
+  const caption = `${monthName(view.getMonth())} ${view.getFullYear()}`;
 
   return (
     <div className="w-[276px] p-3">
       <div className="relative mb-3 flex h-7 items-center justify-center">
-        <button type="button" aria-label="Предыдущий месяц" className={`${navBtn} absolute left-0`}
+        <button type="button" aria-label={t('Предыдущий месяц', 'Previous month')} className={`${navBtn} absolute left-0`}
           onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}><Chevron dir="l" /></button>
         <span className="text-[14px] font-semibold capitalize text-pc-text">{caption}</span>
-        <button type="button" aria-label="Следующий месяц" className={`${navBtn} absolute right-0`}
+        <button type="button" aria-label={t('Следующий месяц', 'Next month')} className={`${navBtn} absolute right-0`}
           onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}><Chevron dir="r" /></button>
       </div>
       <div className="grid grid-cols-7 gap-y-1">
-        {WEEK.map((w) => (
+        {weekDays().map((w) => (
           <span key={w} className="flex h-8 w-9 items-center justify-center text-[12px] font-normal text-pc-muted/60">{w}</span>
         ))}
         {monthGrid(view).map((d) => {
@@ -81,8 +82,6 @@ export function DayCalendar({ selected, onSelect, marked }: {
   );
 }
 
-const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
-
 /** Выбор месяца: год со стрелками и сетка 3×4 */
 export function MonthCalendar({ selected, onSelect, count }: {
   selected: { y: number; m: number };
@@ -90,17 +89,19 @@ export function MonthCalendar({ selected, onSelect, count }: {
   /** Сколько чего-то в месяце (показываем число, пустые приглушаем) */
   count?: (ym: { y: number; m: number }) => number;
 }) {
+  const t = useT();
   const [year, setYear] = useState(selected.y);
   const now = new Date();
   return (
     <div className="w-[264px] p-3">
       <div className="relative mb-3 flex h-7 items-center justify-center">
-        <button type="button" aria-label="Предыдущий год" className={`${navBtn} absolute left-0`} onClick={() => setYear(year - 1)}><Chevron dir="l" /></button>
+        <button type="button" aria-label={t('Предыдущий год', 'Previous year')} className={`${navBtn} absolute left-0`} onClick={() => setYear(year - 1)}><Chevron dir="l" /></button>
         <span className="text-[14px] font-semibold tabular-nums text-pc-text">{year}</span>
-        <button type="button" aria-label="Следующий год" className={`${navBtn} absolute right-0`} onClick={() => setYear(year + 1)}><Chevron dir="r" /></button>
+        <button type="button" aria-label={t('Следующий год', 'Next year')} className={`${navBtn} absolute right-0`} onClick={() => setYear(year + 1)}><Chevron dir="r" /></button>
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        {MONTHS.map((label, i) => {
+        {Array.from({ length: 12 }, (_, i) => {
+          const label = monthShort(i);
           const ym = { y: year, m: i + 1 };
           const isSel = selected.y === year && selected.m === i + 1;
           const isNow = now.getFullYear() === year && now.getMonth() === i;

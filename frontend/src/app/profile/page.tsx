@@ -11,11 +11,15 @@ import { Achievements, HistoryRow, TrophyShelf, useCabinet } from '@/components/
 import { Dashboard } from '@/components/profile/Dashboard';
 import { plural } from '@/lib/plural';
 import { BTN_CHIP, CARD_LINK, EmptyState, SectionHead, SURFACE } from '@/components/home/shared';
+import type { Pair } from '@/lib/lang';
+import { locale, monthOf } from '@/lib/dates';
+import { tournamentName } from '@/lib/names';
+import { LangSwitch } from '@/components/LangSwitch';
+import { useT } from '@/hooks/useT';
 
 // Профиль: имя и главные цифры, дашборд статистики, трофеи, достижения, история турниров.
 
-const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const TAGS = ['Все', 'ATP', 'WTA', 'ТБШ'];
+const TAGS: Pair[] = [['Все', 'All'], ['ATP', 'ATP'], ['WTA', 'WTA'], ['ТБШ', 'SLAM']];
 const HISTORY_SHORT = 8;
 
 const Kpi = ({ label, value }: { label: string; value: string }) => (
@@ -26,23 +30,24 @@ const Kpi = ({ label, value }: { label: string; value: string }) => (
 );
 
 function History({ rows }: { rows: HistoryRow[] }) {
+  const t = useT();
   const { impact } = useHapticFeedback();
   const [tag, setTag] = useState('Все');
   const [all, setAll] = useState(false);
   const list = rows.filter((h) => tag === 'Все' || (h.tag || 'ATP') === tag);
   return (
     <section>
-      <SectionHead title="Мои турниры" />
-      <div className="mb-3 flex gap-2" role="group" aria-label="Фильтр турниров">
-        {TAGS.map((t) => (
-          <button key={t} type="button" aria-pressed={tag === t} onClick={() => { impact('light'); setTag(t); }}
-            className={`h-11 rounded-full px-4 text-[15px] font-semibold ${BTN_CHIP} ${tag === t ? '!bg-pc-text !text-pc-on-accent' : ''}`}>
-            {t}
+      <SectionHead title={t('Мои турниры', 'My tournaments')} />
+      <div className="mb-3 flex gap-2" role="group" aria-label={t('Фильтр турниров', 'Filter tournaments')}>
+        {TAGS.map(([key, en]) => (
+          <button key={key} type="button" aria-pressed={tag === key} onClick={() => { impact('light'); setTag(key); }}
+            className={`h-11 rounded-full px-4 text-[15px] font-semibold ${BTN_CHIP} ${tag === key ? '!bg-pc-text !text-pc-on-accent' : ''}`}>
+            {t(key, en)}
           </button>
         ))}
       </div>
       {list.length === 0 ? (
-        <EmptyState className="min-h-[120px]" text="Здесь пока нет турниров" />
+        <EmptyState className="min-h-[120px]" text={t('Здесь пока нет турниров', 'No tournaments here yet')} />
       ) : (
         <ul className="grid gap-2 lg:grid-cols-2 lg:gap-3">
           {(all ? list : list.slice(0, HISTORY_SHORT)).map((h) => (
@@ -50,13 +55,13 @@ function History({ rows }: { rows: HistoryRow[] }) {
               <Link href={`/tournament/${h.tournament_id}`} onClick={() => impact('light')}
                 className={`${SURFACE} ${CARD_LINK} flex min-h-[64px] items-center justify-between gap-4 rounded-[20px] px-4 py-3`}>
                 <span className="min-w-0">
-                  <span className="block truncate text-[16px] font-semibold leading-[22px]">{h.name}</span>
+                  <span className="block truncate text-[16px] font-semibold leading-[22px]">{tournamentName(h.name)}</span>
                   <span className="block truncate text-[13px] leading-[18px] text-pc-muted">
-                    {[h.year, h.rank ? `${h.rank} место из ${h.participants}` : null, `${h.points} ${plural(h.points, 'очко', 'очка', 'очков')}`].filter(Boolean).join(' · ')}
+                    {[h.year, h.rank ? t(`${h.rank} место из ${h.participants}`, `rank ${h.rank} of ${h.participants}`) : null, t(`${h.points} ${plural(h.points, 'очко', 'очка', 'очков')}`, `${h.points} ${h.points === 1 ? 'point' : 'points'}`)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <span className="shrink-0 text-[17px] font-semibold tabular-nums">
-                  <span className="sr-only">Точность </span>{h.accuracy === null ? '—' : `${Math.round(h.accuracy)}%`}
+                  <span className="sr-only">{t('Точность', 'Accuracy')} </span>{h.accuracy === null ? '—' : `${Math.round(h.accuracy)}%`}
                 </span>
               </Link>
             </li>
@@ -66,7 +71,7 @@ function History({ rows }: { rows: HistoryRow[] }) {
       {!all && list.length > HISTORY_SHORT && (
         <button type="button" onClick={() => { impact('light'); setAll(true); }}
           className={`mt-3 h-12 w-full rounded-full text-[17px] font-semibold ${BTN_CHIP}`}>
-          Показать все {list.length}
+          {t('Показать все', 'Show all')} {list.length}
         </button>
       )}
     </section>
@@ -81,6 +86,7 @@ const Skeleton = () => (
 );
 
 export default function ProfilePage() {
+  const t = useT();
   const { impact } = useHapticFeedback();
   const { data: stats } = useApi<ProfileStats>('/api/users/profile/stats');
   const { cabinet, failed } = useCabinet();
@@ -104,15 +110,15 @@ export default function ProfilePage() {
         <main className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-4 pt-[calc(24px+env(safe-area-inset-top))] md:px-6 lg:max-w-[1200px] lg:px-8 lg:pt-10">
           <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
             <div className="min-w-0">
-              <h1 className="min-h-[34px] truncate text-[28px] font-bold leading-[34px] tracking-[-0.02em] lg:text-[40px] lg:leading-[46px]">{name || 'Профиль'}</h1>
+              <h1 className="min-h-[34px] truncate text-[28px] font-bold leading-[34px] tracking-[-0.02em] lg:text-[40px] lg:leading-[46px]">{name || t('Профиль', 'Profile')}</h1>
               <p className="mt-1 min-h-[20px] text-[15px] leading-[20px] text-pc-muted">
-                {since && `В игре с ${MONTHS_GEN[Number(since.slice(5, 7)) - 1]} ${since.slice(0, 4)}`}
+                {since && `${t('В игре с', 'Playing since')} ${monthOf(Number(since.slice(5, 7)) - 1)} ${since.slice(0, 4)}`}
               </p>
             </div>
             <dl className="grid shrink-0 grid-cols-[repeat(3,auto)] justify-between gap-4 lg:flex lg:gap-12">
-              <Kpi label="Место в топе" value={rank ? String(rank) : '—'} />
-              <Kpi label="Очки" value={cabinet ? cabinet.summary.points.toLocaleString('ru-RU') : '—'} />
-              <Kpi label="Турниры" value={cabinet ? String(cabinet.summary.tournaments) : '—'} />
+              <Kpi label={t('Место в топе', 'Overall rank')} value={rank ? String(rank) : '—'} />
+              <Kpi label={t('Очки', 'Points')} value={cabinet ? cabinet.summary.points.toLocaleString(locale()) : '—'} />
+              <Kpi label={t('Турниры', 'Tournaments')} value={cabinet ? String(cabinet.summary.tournaments) : '—'} />
             </dl>
           </header>
 
@@ -124,12 +130,12 @@ export default function ProfilePage() {
               {cabinet.history.length > 0 && <History rows={cabinet.history} />}
             </>
           ) : failed ? (
-            <EmptyState className="min-h-[220px]" text="Не удалось загрузить профиль"
-              action={{ label: 'Повторить', onClick: () => window.location.reload() }} />
+            <EmptyState className="min-h-[220px]" text={t('Не удалось загрузить профиль', 'Couldn’t load your profile')}
+              action={{ label: t('Повторить', 'Try again'), onClick: () => window.location.reload() }} />
           ) : <Skeleton />}
 
-          <nav aria-label="Ещё" className="grid gap-2 lg:grid-cols-3 lg:gap-3">
-            {[['Рейтинг турниров', '/leaderboard/tournaments'], ['Рейтинг Дейли', '/leaderboard/daily'], ['Правила игры', '/rules']].map(([label, href]) => (
+          <nav aria-label={t('Ещё', 'More')} className="grid gap-2 lg:grid-cols-3 lg:gap-3">
+            {[[t('Рейтинг турниров', 'Tournament rankings'), '/leaderboard/tournaments'], [t('Рейтинг Дейли', 'Daily rankings'), '/leaderboard/daily'], [t('Правила игры', 'How to play'), '/rules']].map(([label, href]) => (
               <Link key={href} href={href} onClick={() => impact('light')}
                 className={`${SURFACE} ${CARD_LINK} flex h-14 items-center justify-between rounded-[20px] px-4 text-[16px] font-semibold`}>
                 {label}
@@ -138,13 +144,18 @@ export default function ProfilePage() {
             ))}
           </nav>
 
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <span className="text-[16px] font-semibold leading-[22px]">{t('Язык', 'Language')}</span>
+            <LangSwitch />
+          </div>
+
           {siteUser && (
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="block text-[13px] leading-[18px] text-pc-muted">Аккаунт</span>
-                <span className="block truncate text-[16px] font-semibold leading-[22px]">{siteUser.first_name || siteUser.username || 'Игрок'}</span>
+                <span className="block text-[13px] leading-[18px] text-pc-muted">{t('Аккаунт', 'Account')}</span>
+                <span className="block truncate text-[16px] font-semibold leading-[22px]">{siteUser.first_name || siteUser.username || t('Игрок', 'Player')}</span>
               </div>
-              <button type="button" onClick={signOut} className={`h-12 shrink-0 rounded-full px-6 text-[17px] font-semibold ${BTN_CHIP}`}>Выйти</button>
+              <button type="button" onClick={signOut} className={`h-12 shrink-0 rounded-full px-6 text-[17px] font-semibold ${BTN_CHIP}`}>{t('Выйти', 'Sign out')}</button>
             </div>
           )}
         </main>

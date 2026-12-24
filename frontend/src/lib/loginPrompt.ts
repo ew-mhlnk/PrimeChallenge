@@ -1,6 +1,7 @@
 import { getAuthSync, inTelegram } from '@/lib/auth';
+import { getLang, Lang } from '@/lib/lang';
 
-type Ask = { reason: string; lang: 'ru' | 'en' };
+type Ask = { reason: string; lang: Lang };
 
 // Гость может всё смотреть; когда он пытается сделать прогноз, показываем окно «Войди, чтобы участвовать».
 const EVENT = 'pc:ask-login';
@@ -10,12 +11,12 @@ export function isGuest(): boolean {
   return !getAuthSync() && !inTelegram();
 }
 
-export function askLogin(reason = '', lang: Ask['lang'] = 'ru') {
+export function askLogin(reason = '', lang: Lang = getLang()) {
   window.dispatchEvent(new CustomEvent<Ask>(EVENT, { detail: { reason, lang } }));
 }
 
 /** true, если можно продолжать; иначе показывает окно входа и возвращает false. */
-export function requireLogin(reason?: string, lang?: Ask['lang']): boolean {
+export function requireLogin(reason?: string, lang?: Lang): boolean {
   if (!isGuest()) return true;
   askLogin(reason, lang);
   return false;
@@ -28,7 +29,8 @@ export function onAskLogin(cb: (ask: Ask) => void) {
 }
 
 /** Перейти на вход и вернуться на текущую страницу после него. */
-export const goLogin = () => openLogin('/login');
+export const goLogin = () => openLogin(loginPage());
+export const loginPage = () => (getLang() === 'en' ? '/en' : '/login');
 
 export function openLogin(page: '/login' | '/en') {
   sessionStorage.setItem('pc_login_next', window.location.pathname + window.location.search);

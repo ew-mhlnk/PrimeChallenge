@@ -12,6 +12,8 @@ import AuthGate from "@/components/AuthGate";
 import DesktopHeader from "@/components/DesktopHeader";
 import LoginSheet from "@/components/LoginSheet";
 import StartParamRouter from "@/components/StartParamRouter";
+import LangRoot from "@/components/LangRoot";
+import { LANG_WAIT } from "@/lib/lang";
 
 // Стандартный шрифт (файлы из пакета @fontsource, без загрузки с Google во время сборки)
 const inter = { className: "font-inter" };
@@ -49,12 +51,14 @@ export default function RootLayout({
     // 👇 ГЛАВНОЕ ИСПРАВЛЕНИЕ: suppressHydrationWarning
     <html lang="ru" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: LANG_WAIT }} />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
         {/* Своя копия SDK мини-аппа (Bot API 8.0, из @twa-dev/sdk): telegram.org в РФ без VPN часто не открывается */}
         <script src="/telegram-web-app.js" async />
       </head>
       <body className={`${inter.className} bg-pc-base text-pc-text antialiased`}>
         <DataProvider>
+          <LangRoot />
           <Toaster position="top-center" toastOptions={{
             className: 'font-onest',
             style: { background: '#232A38', color: '#F2F5FA', borderRadius: 16, fontSize: 15, lineHeight: '20px', boxShadow: '0 0 0 1px rgba(190, 215, 255, 0.12)' },
