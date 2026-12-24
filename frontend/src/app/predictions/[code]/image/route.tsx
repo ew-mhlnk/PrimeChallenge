@@ -22,7 +22,9 @@ const svg = (data: Buffer) => `data:image/svg+xml;base64,${data.toString('base64
 
 async function loadFlags(card: Card): Promise<Record<string, string>> {
   const codes = new Set(card.rows.flatMap((r) => [r.m.country, r.w.country]).filter((c): c is string => !!c && /^[A-Z]{2}$/.test(c)));
-  return Object.fromEntries(await Promise.all([...codes].map(async (c) => [c, svg(await file('public', 'flags', `${c}.svg`))])));
+  // Страны игроков из справочника вводят руками: если такого флага нет, рисуем без него
+  const flags = await Promise.all([...codes].map(async (c) => [c, await file('public', 'flags', `${c}.svg`).then(svg).catch(() => '')]));
+  return Object.fromEntries(flags.filter(([, src]) => src));
 }
 
 /** Эмодзи и редкие символы next/og пытается скачать из интернета, поэтому в имени оставляем только то, что есть в шрифте */

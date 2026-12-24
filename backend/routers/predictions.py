@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from database import models
 from database.db import get_db
 from routers.rooms import CODE_ALPHABET, _ensure_user
-from services.season_players import BY_KEY, PLAYERS
+from services.player_directory import directory
 from utils.auth import get_current_user, get_optional_user
 
 router = APIRouter()
@@ -81,14 +81,14 @@ def _is_open() -> bool:
     return datetime.now(timezone.utc) < CLOSES_AT
 
 
-def _fits(q: dict, side: str, key: str) -> bool:
+def _fits(q: dict, side: str, key: str, by_key: dict) -> bool:
     if "options" in q:
         return side == ONE and any(o["key"] == key for o in q["options"])
     if side not in SIDES:
         return False
     if key == NOBODY:
         return bool(q.get("nobody"))
-    player = BY_KEY[side].get(key)
+    player = by_key[side].get(key)
     if not player:
         return False
     return (not (q.get("exclude") and player[q["exclude"]])
@@ -97,17 +97,18 @@ def _fits(q: dict, side: str, key: str) -> bool:
             and player["order"] > q.get("below", 0))
 
 
-def _clean(raw: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+def _clean(raw: dict[str, dict[str, str]], by_key: dict) -> dict[str, dict[str, str]]:
     """Основные вопросы нужны все, дополнительные можно пропустить. Каждый ответ должен подходить под вопрос."""
     out: dict[str, dict[str, str]] = {}
     for q in QUESTIONS + EXTRA:
         given = {side: key for side, key in raw.get(q["key"], {}).items() if key}
         if q in QUESTIONS and any(side not in given for side in SIDES):
             raise HTTPException(status_code=422, detail="Ответь на все основные вопросы")
-        if not all(_fits(q, side, key) for side, key in given.items()):
+        if not all(_fits(q, side, key, by_key) for side, key in given.items()):
             raise HTTPException(status_code=422, detail=f"Этот ответ не подходит: «{q['title']}»")
         if given:
-            out[q["key"]] = given
+            # Игрока могли выбрать по p<id>, хотя у него есть постоянный ключ
+            out[q["key"]] = {side: by_key[side][key]["key"] if key in by_key.get(side, {}) else key for side, key in given.items()}
     return out
 
 
@@ -133,7 +134,7 @@ def _text(item: dict, field: str, lang: Lang) -> str:
     return item.get(f"{field}_en", item[field]) if lang == "en" else item[field]
 
 
-def _extras_out(answers: dict, lang: Lang) -> list[dict]:
+def _extras_out(answers: dict, lang: Lang, by_key: dict) -> list[dict]:
     """Ответы на дополнительные вопросы для карточки, без личных"""
     out = []
     for q in EXTRA:
@@ -144,14 +145,16 @@ def _extras_out(answers: dict, lang: Lang) -> list[dict]:
             values = [_text(o, "name", lang) for o in q["options"] if o["key"] == given.get(ONE)]
         else:
             # dict.fromkeys: «Никто» у мужчин и у женщин пишем один раз
-            values = list(dict.fromkeys(_answer_out(side, given[side], lang)["name"] for side in SIDES if side in given))
+            values = list(dict.fromkeys(_answer_out(side, given[side], lang, by_key)["name"] for side in SIDES if side in given))
         out.append({"key": q["key"], "title": _text(q, "short", lang), "values": values})
     return out
 
 
-def _answer_out(side: str, key: str, lang: Lang) -> dict:
-    p = BY_KEY[side].get(key)
-    return {"name": _text(p, "short", lang), "country": p["country"]} if p else {"name": NOBODY_NAME[lang], "country": None}
+def _answer_out(side: str, key: str, lang: Lang, by_key: dict) -> dict:
+    if key == NOBODY:
+        return {"name": NOBODY_NAME[lang], "country": None}
+    p = by_key[side].get(key)
+    return {"name": _text(p, "short", lang), "country": p["country"] or None} if p else {"name": "—", "country": None}
 
 
 @router.get("")
@@ -162,7 +165,7 @@ def get_poll(db: Session = Depends(get_db), user: dict = Depends(get_optional_us
         "is_open": _is_open(),
         "questions": [_question_out(q) for q in QUESTIONS],
         "extra": [_question_out(q) for q in EXTRA],
-        "players": PLAYERS,
+        "players": directory(db)["players"],
         "mine": _mine_out(_mine(db, user["id"])),
     }
 
@@ -179,7 +182,7 @@ def get_status(db: Session = Depends(get_db), user: dict = Depends(get_optional_
 def save_answers(body: AnswersIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     if not _is_open():
         raise HTTPException(status_code=403, detail="Сезон начался, предсказания уже закрыты")
-    answers = _clean(body.answers)
+    answers = _clean(body.answers, directory(db)["by_key"])
     _ensure_user(db, user)
     row = _mine(db, user["id"])
     if not row:
@@ -207,12 +210,13 @@ def get_card(code: str, lang: Lang = "ru", db: Session = Depends(get_db)):
     if not row:
         raise HTTPException(status_code=404, detail="Карточка не найдена")
     user = db.get(models.User, row.user_id)
+    by_key = directory(db)["by_key"]
     return {
         "season": row.season,
         "name": (user.first_name or user.username or "").strip() if user else "",
         "version": int(row.updated_at.timestamp()),
         "rows": [{"key": q["key"], "title": _text(q, "short", lang),
-                  **{side: _answer_out(side, row.answers[q["key"]][side], lang) for side in SIDES}}
+                  **{side: _answer_out(side, row.answers[q["key"]][side], lang, by_key) for side in SIDES}}
                  for q in QUESTIONS if q["key"] in row.answers],
-        "extras": _extras_out(row.answers, lang),
+        "extras": _extras_out(row.answers, lang, by_key),
     }
