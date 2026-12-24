@@ -153,10 +153,12 @@ def base(db):
         "wong": Player(name_en="Chak Lam Coleman Wong", name_ru="Ч. Лам Коулман Вонг", country="HKG", tour="ATP"),
         "stan": Player(name_en="Stan Wawrinka", name_ru="С. Вавринка", country="🇨🇭", tour="ATP"),
         "kenin": Player(name_en="S. Kenin", name_ru="С. Кенин", country="USA", tour="WTA"),
-        "nobody": Player(name_en="Ivan Newcomer", name_ru="Иван Новичков", country="RUS"),
+        "nobody": Player(name_en="Zed Newcomer", name_ru="Иван Новичков", country="RUS"),
         "karolina": Player(name_en="Karolina Muchova", name_ru="К. Мухова", country="CZE", tour="WTA"),
         "kristyna": Player(name_en="Kristyna Muchova", name_ru="К. Мухова", country="CZE", tour="WTA"),
         "connell": Player(name_en="Christopher O'Connell", country="AUS", tour="ATP"),
+        "azarenka": Player(name_en="Victoria Azarenka", name_ru="В. Азаренко", country="BLR"),
+        "merida": Player(name_en="D. Merida Aguilar", name_ru="Д. Мерида", country="ESP", tour="ATP"),
         "bye": Player(name_en="BYE"), "pair": Player(name_en="Ivanov / Petrov", tour="ATP"),
     }
     db.add_all(rows.values())
@@ -175,8 +177,10 @@ def test_players_from_base(api, base):
     kotov = next(p for p in players["m"] if p["en"] == "Pavel Kotov")
     assert kotov["country"] == "RU" and kotov["order"] > 100
     assert any(p["en"] == "Kristyna Muchova" for p in players["w"]) and sum(p["en"] == "Karolina Muchova" for p in players["w"]) == 1
-    # Тур не указан: игрока находят с обеих сторон
-    assert all(any(p["en"] == "Ivan Newcomer" and p["country"] == "RU" for p in players[s]) for s in ("m", "w"))
+    assert "D. Merida Aguilar" not in names
+    # Тур не указан: определяем по имени, а незнакомое имя находят с обеих сторон
+    assert "Victoria Azarenka" not in names and any(p["en"] == "Victoria Azarenka" for p in players["w"])
+    assert all(any(p["en"] == "Zed Newcomer" and p["country"] == "RU" for p in players[s]) for s in ("m", "w"))
 
     def put(q, side, key):
         return c.put("/predictions", json={"answers": {**GOOD, q: {**GOOD.get(q, {}), side: key}}})

@@ -384,4 +384,40 @@ def _parse_career(raw: str) -> dict:
     return out
 
 
+# У части игроков в справочнике не указан тур. Чтобы Азаренко не попадала к мужчинам, определяем его по имени;
+# полное имя стоит там, где одно имя носят и мужчины, и женщины. Поле tour из справочника важнее.
+_MEN_NAMES = """
+Alexandru, Alibek, Alvaro, Amir, Andre, Andreas, Andres, Anirudh, Anton, Ariel, Arjun, August, Austin, Bart, Beibit,
+Blake, Borna, Brandon, Calvin, Carlo, Charles, Chris, Christian, Christopher, Chun, Cleeve, Connor, Constant,
+Constantin, Cooper, Corentin, Daniel, Dante, David, Diego, Dmitry, Dominik, Duje, Edouard, Egor, Elliot, Emil, Evan,
+Fabien, Fabio, Facundo, Federico, Felipe, Fernando, Filip, Filippo, Francisco, Geoffrey, George, Gijs, Giulio, Gregoire,
+Guido, Harold, Harri, Hendrik, Henri, Henry, Horacio, Hugo, Hyeon, Inigo, Ivan, JJ, Jackson, Jacopo, Jakob, Jakub,
+James, Jamie Murray, Jan, Jay, Jean-Julien, Joe, Joel, Johan, Johannus, John, John-Patrick, Joran, Joshua, Jozef, Juan,
+Julian, Justin, Karol, Karue, Kevin, Leandro, Li Tu, Lloyd, Luca, Lucas, Lui, Luis, Lukas, Luke, Maks, Manuel, Marcel,
+Marcelo, Marcus, Mark, Martin, Mate, Matej, Matteo, Matthew, Max, Maximilian, Maximo, Maxwell, Michael, Miguel, Mikael,
+Mili, Murkel, N.Sriram, Nathaniel, Neal, Neil, Nick, Nicolas, Nikola, Norbert, Oliver, Olle, Omar, Oriol, Patrick,
+Patrik, Paul, Petr, Petros, Piotr, Radu, Rafael, Rajeev, Ray, Reese, Richard, Rithvik, Robert, Robin Haase, Rohan,
+Romain, Ryan, Sadio, Sander, Santiago, Sem, Seongchan, Simone, Skander, Stefan, Stefano, Theo, Theodore, Tim, Timofei,
+Trey, Vasek, Vasil, Victor, Vijay, William, Yasutaka, Yoshihito, Yosuke, Younes, Yuki, Yuta
+"""
+_WOMEN_NAMES = """
+Alice, Alicia, Alicja, Aliona, Alize, Alyssa, Amandine, Amelia, Amina, Ana, Anastasia, Anastasiia, Anastasija, Anca,
+Andrea Gamiz, Andreea, Ane, Angelica, Ankita, Anna, Anna-Lena, Ariana, Arianna, Arianne, Arina, Asia, Astrid, Ava, Aya,
+Barbora, Bernarda, Bethanie, Bianca, Bibiane, Camilla, Carmen, Caroline, Carson, Celine, Christina, Clervie, Conny,
+Dalila, Danielle, Daria, Demi, Desirae, Destanee, Diya, Eden, Ekaterina, Elixane, Ella, Ellen, Elyse, Emeline, Emilie,
+Emily, Emina, Emma, Eri, Erika, Erin, Estelle, Eudice, Eugenie, Eunhye, Eva, Fang-Hsien, Fanny, Fernanda, Freya,
+Gabriela, Gabriella, Galina, Georgia, Giorgia, Giulia, Giuliana, Haley, Hanna, Hao-Ching, Hina, Hiroko, Hong, I-Hsuan,
+Ines, Ingrid, Irina, Isabelle, Isis, Ivana, Jamie Loeb, Jana, Jenny, Jesika, Jessica, Jessie, Jizelle, Julia, Julie,
+Justine, Kanako, Katarzyna, Kathinka, Katrina, Kimberley, Kristiana, Kristina, Lakshmi, Laquisa, Lara, Laura, Lauren,
+Lea, Leonie, Lesia, Lian, Lina, Lola, Louisa, Lucia, Lucie, Luisa, Luiza, Lyudmyla, Madeleine, Madison, Magali, Maia,
+Makoto, Malene, Man, Mana, Manon, Margaret, Margaux, Maria, Mariana, Martina, Martyna, Maryna, Michaela, Mihaela,
+Miriam, Miyu, Momoko, Monica, Monika, Monique, Myrtille, Nadiia, Naima, Natsumi, Nauhany, Nicole, Nika, Nina, Nuria,
+Oksana, Olivia, Ons, Patricia, Peangtarn, Petra, Prarthana, Priska, Quinn, Raluka, Rasheeda, Rina, Riya, Ruth, Rutuja,
+Sabrina, Sara, Sarah, Sayaka, Selena, Shrivalli, Shuko, Sofya, Sonja, Sophie, Su-Wei, Tara, Tatiana, Tayisiya, Tereza,
+Tessa, Tessah, Thasaporn, Timea, Tina, Tiphanie, Tori, Ulrikke, Valerie, Valeriya, Varvara, Veronika, Victoria,
+Viktoria, Vitalia, Wakana, Yana, Yanina, Yara, Yasmine, Yu-Yun, Yuriko, Yvonne
+"""
+SIDE_BY_NAME: dict[str, str] = {
+    name.strip().lower(): side for side, raw in (("m", _MEN_NAMES), ("w", _WOMEN_NAMES)) for name in raw.replace("\n", " ").split(",")}
+
 CAREER: dict[str, dict] = {"m": _parse_career(_CAREER_MEN), "w": _parse_career(_CAREER_WOMEN)}

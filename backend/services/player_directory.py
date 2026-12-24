@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from database.models import Player, PlayerAlias, SeasonPrediction
 from services.players_import import _norm
-from services.season_players import CAREER, PLAYERS
+from services.season_players import CAREER, PLAYERS, SIDE_BY_NAME
 
 SIDE = {"ATP": "m", "WTA": "w"}
 UNRANKED = 10_000  # order игроков, которых нет в рейтинговом списке
@@ -32,7 +32,7 @@ _IOC = dict(pair.split(":") for pair in (
 ).split())
 
 # Служебные записи вместо игрока: BYE, квалификант, пара «A / B»
-_NOT_PLAYER = re.compile(r"[/\d?]|^(bye|tbd|tba|qualifier|lucky loser|winner|walkover|ll|wc)\b|квалиф|лаки|победител", re.I)
+_NOT_PLAYER = re.compile(r"[/\d?]|^(name surname|bye|tbd|tba|qualifier|lucky loser|winner|walkover|ll|wc)\b|квалиф|лаки|победител", re.I)
 
 
 # Отдельная буква или инициалы «J.J.», но не «O'Connell»
@@ -107,6 +107,10 @@ class _Side:
         words = frozenset(_norm(en).split())
         if _is_short(en):
             found = [r for r in self.short.get(words, []) if same(r)]
+            if not found and country and len(words) > 1:
+                # «D. Merida Aguilar» и «Daniel Merida», «M. Huesler» и «Marc Andrea Huesler»
+                found = [r for _, r in self.by_country.get(country, []) if r["en"][0].lower() == _norm(en)[0]
+                         and min(len(words), len(w := set(_norm(r["short_en"]).split()))) > 1 and (words <= w or w <= words)]
         else:
             # «Chak Lam Coleman Wong» и «Coleman Wong» из одной страны
             found = [r for w, r in (self.by_country.get(country, []) if country else [])
@@ -128,7 +132,11 @@ def build(players: list[Player], aliases: dict[int, list[str]]) -> dict:
             row["country"] = iso_country(p.country)
 
     def where(p: Player) -> list[str]:
-        return [SIDE[p.tour]] if p.tour in SIDE else list(sides)
+        if p.tour in SIDE:
+            return [SIDE[p.tour]]
+        full = p.name_en.strip().lower()
+        side = SIDE_BY_NAME.get(full) or SIDE_BY_NAME.get(full.split()[0])
+        return [side] if side else list(sides)
 
     # Сначала точные совпадения, полные имена раньше сокращённых: так «P. Kotov» найдёт «Pavel Kotov»
     for p in sorted(players, key=lambda p: (_is_short(p.name_en or ""), p.id)):
@@ -148,7 +156,7 @@ def build(players: list[Player], aliases: dict[int, list[str]]) -> dict:
         if hit:
             link(p, *hit)
             continue
-        # Тур не указан: игрока находят и у мужчин, и у женщин
+        # Тур не указан, и по имени его не понять: игрока находят и у мужчин, и у женщин
         for s in where(p):
             row = sides[s].add(_entry(p, country))
             marks = CAREER[s].get(frozenset(_norm(p.name_en).split()) if _is_short(p.name_en) else _letters(p.name_en), "")
