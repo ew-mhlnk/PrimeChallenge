@@ -6,6 +6,7 @@ interface TelegramWebApp {
       first_name: string;
       username?: string;
       photo_url?: string;
+      language_code?: string;
     };
     start_param?: string;
   };

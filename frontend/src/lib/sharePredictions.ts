@@ -1,8 +1,8 @@
 import { cardPath, imagePath, SEASON } from '@/lib/predictions';
+import { Lang, TEXTS } from '@/lib/predictionsText';
 
-// Поделиться предиктами. Ссылка ведёт на страницу карточки: мессенджер сам покажет в превью горизонтальный баннер.
+// Поделиться предсказаниями. Ссылка ведёт на страницу карточки: мессенджер сам покажет в превью горизонтальный баннер.
 
-const TEXT = `Мои предикты на ${SEASON} год в Теннисном челлендже. Сделай свои, в конце года сверим`;
 const FILE = `tennis-challenge-${SEASON}.png`;
 
 const telegram = () => {
@@ -13,15 +13,16 @@ const absolute = (path: string) => `${window.location.origin}${path}`;
 const cancelled = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
 
 /** Отправить ссылку: в Telegram выбор чата, на телефоне системное меню, иначе копируем. */
-export async function shareLink(code: string, version: number): Promise<'shared' | 'copied' | 'cancelled'> {
-  const url = absolute(cardPath(code, version));
+export async function shareLink(code: string, version: number, lang: Lang): Promise<'shared' | 'copied' | 'cancelled'> {
+  const text = TEXTS[lang].shareText(SEASON);
+  const url = absolute(cardPath(code, version, lang));
   const tg = telegram();
   if (tg?.openTelegramLink) {
-    tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(TEXT)}`);
+    tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
     return 'shared';
   }
   if (navigator.share) {
-    try { await navigator.share({ text: TEXT, url }); return 'shared'; } catch (e) { if (cancelled(e)) return 'cancelled'; }
+    try { await navigator.share({ text, url }); return 'shared'; } catch (e) { if (cancelled(e)) return 'cancelled'; }
   }
   await navigator.clipboard.writeText(url);
   return 'copied';
@@ -33,13 +34,13 @@ export function canShareToStory(): boolean {
   return !!tg?.shareToStory && !!tg.isVersionAtLeast?.('7.8') && /^(ios|android)/.test(tg.platform ?? '');
 }
 
-export function shareToStory(code: string, version: number) {
-  telegram()?.shareToStory?.(absolute(imagePath(code, 'story', version)), { text: TEXT });
+export function shareToStory(code: string, version: number, lang: Lang) {
+  telegram()?.shareToStory?.(absolute(imagePath(code, 'story', version, lang)), { text: TEXTS[lang].shareText(SEASON) });
 }
 
 /** Сохранить вертикальную картинку: в Telegram его окном загрузки, на телефоне через системное меню, иначе файлом. */
-export async function saveImage(code: string, version: number) {
-  const url = absolute(imagePath(code, 'story', version));
+export async function saveImage(code: string, version: number, lang: Lang) {
+  const url = absolute(imagePath(code, 'story', version, lang));
   const tg = telegram();
   if (tg) {
     if (tg.downloadFile && tg.isVersionAtLeast?.('8.0')) tg.downloadFile({ url, file_name: FILE });

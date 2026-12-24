@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 // Мини-апп открыли по ссылке t.me/<бот>?startapp=room_<код> — сразу ведём в комнату.
-// ?startapp=predictions — в предикты на сезон.
+// ?startapp=predictions — в предсказания на сезон.
 export default function StartParamRouter() {
   const router = useRouter();
   useEffect(() => {

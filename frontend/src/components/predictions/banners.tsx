@@ -1,12 +1,14 @@
 import type { CSSProperties } from 'react';
+import { Lang, TEXTS } from '@/lib/predictionsText';
 import { Card, CardAnswer, EXTRA_PLATE, plateOf } from '@/lib/predictions';
 
-// Баннеры «Мои предикты»: вертикальный для сторис и горизонтальный для превью ссылки.
+// Баннеры «Мои предсказания»: вертикальный для сторис и горизонтальный для превью ссылки.
 // Их рисует next/og (app/predictions/[code]/image/route.tsx): только flex и position, у каждого блока с детьми display: flex.
 // Чтобы сменить дизайн, достаточно поправить StoryBanner или LinkBanner, данные приходят готовыми.
 
 export type BannerProps = {
   card: Card;
+  lang: Lang;
   /** Имя без символов, которых нет в шрифте; может быть пустым */
   name: string;
   /** Код страны → картинка флага */
@@ -83,14 +85,15 @@ const Extras = ({ extras }: { extras: Card['extras'] }) => (
 
 export const STORY = { width: 1080, height: 1920 };
 
-export function StoryBanner({ card, name, flags, logo }: BannerProps) {
+export function StoryBanner({ card, lang, name, flags, logo }: BannerProps) {
+  const t = TEXTS[lang];
   // С дополнительными ответами всё плотнее, чтобы поместилась ещё одна плашка
   const dense = card.extras.length > 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT, position: 'relative' }}>
       <div style={{ display: 'flex', flexDirection: 'column', padding: `${dense ? 68 : 104}px 64px 0`, height: dense ? 520 : 684 }}>
         <NameTag name={name} size={38} />
-        <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.1, fontWeight: 800, letterSpacing: -2 }}>Мои предикты на</div>
+        <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.1, fontWeight: 800, letterSpacing: -2 }}>{t.my}</div>
         <Year year={card.season} size={dense ? 280 : 392} step={dense ? 15 : 22} style={{ marginTop: dense ? 26 : 40 }} />
       </div>
 
@@ -104,9 +107,9 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
               borderRadius: '48px 48px 0 0', marginTop: i ? -48 : 0,
             }}>
               <div style={{ display: 'flex', fontSize: dense ? 28 : 34, lineHeight: 1.2, fontWeight: 600, marginBottom: dense ? 9 : 14 }}>{row.title}</div>
-              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
+              <Pick label={t.sides.m} answer={row.m} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
               <div style={{ display: 'flex', height: dense ? 8 : 12 }} />
-              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
+              <Pick label={t.sides.w} answer={row.w} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
             </div>
           );
         })}
@@ -119,7 +122,7 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={logo} width={329} height={112} alt="" />
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', paddingTop: 12 }}>
-          <div style={{ display: 'flex', fontSize: 40, fontWeight: 800 }}>Сделай свои предикты</div>
+          <div style={{ display: 'flex', fontSize: 40, fontWeight: 800 }}>{t.yours}</div>
           <div style={{ display: 'flex', fontSize: 32, fontWeight: 600, color: LIME, marginTop: 8 }}>{SITE}</div>
         </div>
       </div>
@@ -129,12 +132,13 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
 
 export const LINK = { width: 1200, height: 630 };
 
-export function LinkBanner({ card, name, flags, logo }: BannerProps) {
+export function LinkBanner({ card, lang, name, flags, logo }: BannerProps) {
+  const t = TEXTS[lang];
   return (
     <div style={{ display: 'flex', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 540, padding: '44px 0 44px 52px' }}>
         <NameTag name={name} size={24} />
-        <div style={{ display: 'flex', fontSize: 46, lineHeight: 1.1, fontWeight: 800, letterSpacing: -1 }}>Мои предикты на</div>
+        <div style={{ display: 'flex', fontSize: 42, lineHeight: 1.1, fontWeight: 800, letterSpacing: -1 }}>{t.my}</div>
         <Year year={card.season} size={186} step={12} style={{ marginTop: 26 }} />
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -151,9 +155,9 @@ export function LinkBanner({ card, name, flags, logo }: BannerProps) {
               borderRadius: '30px 0 0 0', marginTop: i ? -24 : 0,
             }}>
               <div style={{ display: 'flex', fontSize: 22, lineHeight: 1.2, fontWeight: 600, marginBottom: 7 }}>{row.title}</div>
-              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
+              <Pick label={t.sides.m} answer={row.m} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
               <div style={{ display: 'flex', height: 5 }} />
-              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
+              <Pick label={t.sides.w} answer={row.w} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
             </div>
           );
         })}
