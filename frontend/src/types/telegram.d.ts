@@ -15,6 +15,9 @@ interface TelegramWebApp {
   platform?: string;
   isVersionAtLeast?: (version: string) => boolean;
   shareToStory?: (mediaUrl: string, params?: { text?: string }) => void;
+  shareMessage?: (id: string, callback?: (sent: boolean) => void) => void;
+  onEvent?: (event: 'shareMessageFailed', cb: (e: { error?: string }) => void) => void;
+  offEvent?: (event: 'shareMessageFailed', cb: (e: { error?: string }) => void) => void;
   downloadFile?: (params: { url: string; file_name: string }) => void;
   ready: () => void;
   // --- ДОБАВЛЯЕМ ЭТО ---

@@ -65,6 +65,6 @@ const langQuery = (lang: Lang) => (lang === 'en' ? '&lang=en' : '');
 
 /** Версия в адресе меняется вместе с ответами, поэтому мессенджер не покажет старую картинку */
 export const cardPath = (code: string, version: number, lang: Lang) => `/predictions/${code}?v=${version}${langQuery(lang)}`;
-export const imagePath = (code: string, format: 'story' | 'link', version: number, lang: Lang) =>
+export const imagePath = (code: string, format: 'story' | 'link' | 'photo', version: number, lang: Lang) =>
   `/predictions/${code}/image?format=${format}&v=${version}${langQuery(lang)}`;
 export const versionOf = (mine: Mine) => Math.floor(Date.parse(mine.updated_at) / 1000);

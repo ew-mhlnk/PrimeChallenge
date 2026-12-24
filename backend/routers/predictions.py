@@ -3,6 +3,7 @@
 До закрытия ответы можно менять, после закрытия они хранятся до конца года, чтобы сверить их с итогами.
 Карточку с ответами видно всем по коду из ссылки: ей игрок делится сам.
 """
+import logging
 import secrets
 from datetime import datetime, timezone
 from typing import Literal
@@ -16,9 +17,11 @@ from database import models
 from database.db import get_db
 from routers.rooms import CODE_ALPHABET, _ensure_user
 from services.player_directory import directory
+from services.prediction_share import ShareError, share_card
 from utils.auth import get_current_user, get_optional_user
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 SEASON = 2027
 # Первый матч сезона: United Cup в Перте, 1 января. Час начала ещё не объявлен, поэтому закрываем в 10:00 по Перту
@@ -202,6 +205,26 @@ def save_answers(body: AnswersIn, db: Session = Depends(get_db), user: dict = De
         db.commit()
     db.refresh(row)
     return _mine_out(row)
+
+
+class ShareIn(BaseModel):
+    lang: Lang = "ru"
+    prepared: bool = True  # умеет ли Telegram игрока отправлять готовые сообщения
+
+
+@router.post("/share")
+def share(body: ShareIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    """Карточка картинкой для отправки из мини-аппа. Не вышло — приложение поделится обычной ссылкой."""
+    row = _mine(db, user["id"])
+    if not row:
+        raise HTTPException(status_code=404, detail="Сначала ответь на вопросы")
+    card = {"code": row.code, "version": int(row.updated_at.timestamp()), "season": row.season}
+    db.close()  # дальше ждём сеть, соединение с базой не держим
+    try:
+        return share_card(user["id"], lang=body.lang, is_open=_is_open(), prepared=body.prepared, **card)
+    except ShareError as e:
+        logger.warning(f"share failed: {e}")
+        raise HTTPException(status_code=502, detail="Telegram не принял картинку")
 
 
 @router.get("/card/{code}")

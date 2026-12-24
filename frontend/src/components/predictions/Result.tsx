@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP } from '@/components/home/shared';
@@ -8,7 +8,7 @@ import { ghostBtn, primaryBtn } from '@/components/rooms/Sheet';
 import { imagePath, Mine, versionOf } from '@/lib/predictions';
 import type { Lang } from '@/lib/lang';
 import { TEXTS } from '@/lib/predictionsText';
-import { canShareToStory, saveImage, shareLink, shareToStory } from '@/lib/sharePredictions';
+import { canShareToStory, saveImage, shareCard, shareFile, shareToStory } from '@/lib/sharePredictions';
 
 /** Готовая карточка: вертикальный баннер и кнопки «Поделиться», «В сторис», «Скачать». */
 export function Result({ mine, lang, isOpen, left, onEdit }: { mine: Mine; lang: Lang; isOpen: boolean; left: number; onEdit: () => void }) {
@@ -16,15 +16,27 @@ export function Result({ mine, lang, isOpen, left, onEdit }: { mine: Mine; lang:
   const { impact } = useHapticFeedback();
   const [stories, setStories] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const file = useRef<File | null>(null);
   useEffect(() => setStories(canShareToStory()), []);
   const version = versionOf(mine);
+  useEffect(() => {
+    let stale = false;
+    file.current = null;
+    shareFile(mine.code, version, lang).then((f) => { if (!stale) file.current = f; }).catch(() => { /* поделимся ссылкой */ });
+    return () => { stale = true; };
+  }, [mine.code, version, lang]);
   const chip = `login-press flex min-h-12 flex-1 items-center justify-center rounded-full px-4 text-[17px] font-semibold leading-[22px] disabled:opacity-50 ${BTN_CHIP}`;
 
   const share = async () => {
     impact('medium');
+    setSharing(true);
     try {
-      if (await shareLink(mine.code, version, lang) === 'copied') toast.success(t.copied);
+      const result = await shareCard(mine.code, version, lang, file.current);
+      if (result === 'copied') toast.success(t.copied);
+      if (result === 'bot') toast.success(t.inBot, { duration: 6000 });
     } catch { toast.error(t.shareFail); }
+    setSharing(false);
   };
   const save = async () => {
     impact('light');
@@ -43,7 +55,7 @@ export function Result({ mine, lang, isOpen, left, onEdit }: { mine: Mine; lang:
         <p className="mb-2 text-pretty text-[16px] leading-[24px] text-pc-muted">
           {t.acceptedText}
         </p>
-        <button type="button" onClick={share} className={primaryBtn}>{t.share}</button>
+        <button type="button" onClick={share} disabled={sharing} className={primaryBtn}>{sharing ? t.preparing : t.share}</button>
         <div className="flex gap-3">
           {stories && <button type="button" onClick={() => { impact('light'); shareToStory(mine.code, version, lang); }} className={chip}>{t.story}</button>}
           <button type="button" onClick={save} disabled={saving} className={chip}>{saving ? t.preparing : t.download}</button>

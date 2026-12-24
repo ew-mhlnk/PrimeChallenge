@@ -30,7 +30,7 @@ const ru = {
   offline: 'Нет связи, попробуй ещё раз', saveFail: 'Не получилось сохранить, попробуй ещё раз',
   // Готовая карточка
   accepted: 'Предсказания приняты', acceptedText: 'Отправь друзьям и сравни, кто лучше чувствует сезон. В конце года сверим ответы.',
-  cardAlt: 'Карточка с твоими предсказаниями', copied: 'Ссылка скопирована', shareFail: 'Не получилось поделиться',
+  cardAlt: 'Карточка с твоими предсказаниями', copied: 'Ссылка скопирована', shareFail: 'Не получилось поделиться', inBot: 'Бот прислал тебе картинку, перешли её друзьям',
   story: 'В сторис', download: 'Скачать', preparing: 'Готовим…', downloadFail: 'Не получилось скачать картинку',
   answerMore: (n: number) => `Ответить ещё на ${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`, edit: 'Изменить ответы',
   shareText: (year: number) => `Мои предсказания на ${year} год в Теннисном челлендже. Сделай свои, в конце года сверим`,
@@ -57,7 +57,7 @@ const en: typeof ru = {
   closed: 'The season has started, predictions are closed', home: 'Go to home', loadFail: 'Couldn’t load the questions', retry: 'Try again',
   offline: 'No connection, please try again', saveFail: 'Couldn’t save, please try again',
   accepted: 'Your predictions are in', acceptedText: 'Send them to friends and see who reads the season best. We’ll check the answers at the end of the year.',
-  cardAlt: 'Card with your predictions', copied: 'Link copied', shareFail: 'Couldn’t share',
+  cardAlt: 'Card with your predictions', copied: 'Link copied', shareFail: 'Couldn’t share', inBot: 'The bot sent you the picture, forward it to your friends',
   story: 'To Stories', download: 'Download', preparing: 'Preparing…', downloadFail: 'Couldn’t download the image',
   answerMore: (n) => `Answer ${n} more ${n === 1 ? 'question' : 'questions'}`, edit: 'Edit answers',
   shareText: (year) => `My tennis predictions for ${year} on Tennis Challenge. Make yours and we’ll check them at the end of the year`,

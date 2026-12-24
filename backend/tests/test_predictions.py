@@ -208,6 +208,55 @@ def test_answer_survives_merge(api, base, db):
     assert values() == ["П. Котов"]
 
 
+class FakeTelegram:
+    """Подменяет requests: картинка с сайта и ответы Bot API"""
+    def __init__(self, prepared_ok=True, image_ok=True, photo_ok=True):
+        self.ok = {"savePreparedInlineMessage": prepared_ok, "sendPhoto": photo_ok}
+        self.image_ok, self.calls = image_ok, []
+
+    def get(self, url, timeout):
+        from types import SimpleNamespace
+        self.calls.append(("image", url))
+        return SimpleNamespace(ok=self.image_ok, status_code=200 if self.image_ok else 500, content=b"jpg", headers={"content-type": "image/jpeg"})
+
+    def post(self, url, data, files, timeout):
+        from types import SimpleNamespace
+        method = url.rsplit("/", 1)[1]
+        self.calls.append((method, data, files))
+        body = {"ok": True, "result": {"id": "msg1"}} if self.ok[method] else {"ok": False, "description": "Bad Request"}
+        return SimpleNamespace(json=lambda: body)
+
+
+@pytest.mark.parametrize("fake,prepared,status,answer", [
+    ({}, True, 200, {"message_id": "msg1"}),
+    ({"prepared_ok": False}, True, 200, {"sent": True}),  # бот присылает картинку сам
+    ({}, False, 200, {"sent": True}),                     # старый Telegram
+    ({"image_ok": False}, True, 200, {"message_id": "msg1"}),
+    ({"image_ok": False}, False, 502, None),
+    ({"photo_ok": False}, False, 502, None),              # игрок не разрешил боту писать
+])
+def test_share(api, monkeypatch, fake, prepared, status, answer):
+    import json
+    from services import prediction_share as ps
+    c, _ = api
+    tg = FakeTelegram(**fake)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:T")
+    monkeypatch.setattr(ps.requests, "get", tg.get)
+    monkeypatch.setattr(ps.requests, "post", tg.post)
+    monkeypatch.setattr(ps, "bot_username", lambda: "tc_bot")
+    assert c.post("/predictions/share", json={}).status_code == 404  # ещё не отвечал
+    code = c.put("/predictions", json={"answers": GOOD}).json()["code"]
+    r = c.post("/predictions/share", json={"lang": "en", "prepared": prepared})
+    assert r.status_code == status and (answer is None or r.json() == answer)
+    if answer == {"message_id": "msg1"}:
+        method, data, _ = tg.calls[-1]
+        photo = json.loads(data["result"])
+        assert data["user_id"] == 600 and photo["photo_url"].startswith(f"https://origin.tennischallenge.online/predictions/{code}/image?format=photo")
+        # Людям показываем только основной домен
+        assert "https://tennischallenge.online/predictions" in photo["caption"] and "origin" not in photo["caption"]
+        assert photo["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://t.me/tc_bot?startapp=predictions"
+
+
 def test_removed_question_is_dropped(api):
     """Вопрос убрали, а у игрока открыт старый опрос: остальные ответы сохраняются."""
     c, _ = api
