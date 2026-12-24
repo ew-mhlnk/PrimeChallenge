@@ -1,0 +1,104 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { useHapticFeedback } from '@/hooks/useHapticFeedback';
+import { BTN_CHIP, EASE_OUT } from '@/components/home/shared';
+import { primaryBtn } from '@/components/rooms/Sheet';
+import { Answers, NOBODY, plateOf, Poll, SEASON, Side, SIDES } from '@/lib/predictions';
+import { Flag, PlayerPicker } from './PlayerPicker';
+
+// Опрос по шагам: вопрос на цветной плашке и два ответа, М и Ж. Черновик живёт в браузере,
+// поэтому гость не теряет ответы, когда уходит на вход.
+const DRAFT = `pc_predictions_${SEASON}`;
+
+const readDraft = (): Answers | null => {
+  try { return JSON.parse(localStorage.getItem(DRAFT) || 'null') as Answers | null; } catch { return null; }
+};
+const writeDraft = (a: Answers) => { try { localStorage.setItem(DRAFT, JSON.stringify(a)); } catch { /* приватный режим */ } };
+export const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* приватный режим */ } };
+
+export function Survey({ poll, saving, onSave }: { poll: Poll; saving: boolean; onSave: (a: Answers) => void }) {
+  const { impact, selection } = useHapticFeedback();
+  const { questions, players } = poll;
+  const [answers, setAnswers] = useState<Answers>(() => readDraft() ?? poll.mine?.answers ?? {});
+  const full = (key: string) => SIDES.every((s) => answers[key]?.[s.key]);
+  // Уже отвечал: меняет ответы с начала. Черновик: продолжаем с первого пропуска
+  const [step, setStep] = useState(() => {
+    if (poll.mine) return 0;
+    const i = questions.findIndex((x) => !full(x.key));
+    return i < 0 ? questions.length - 1 : i;
+  });
+  const [picking, setPicking] = useState<Side | null>(null);
+  useEffect(() => writeDraft(answers), [answers]);
+
+  const q = questions[step];
+  const plate = plateOf(step);
+  const last = step === questions.length - 1;
+
+  const pick = (key: string) => {
+    if (!picking) return;
+    selection();
+    setAnswers({ ...answers, [q.key]: { ...answers[q.key], [picking]: key } });
+    // После мужчин сразу женщины, если там ещё пусто
+    setPicking(picking === 'm' && !answers[q.key]?.w ? 'w' : null);
+  };
+  const next = () => {
+    impact(last ? 'medium' : 'light');
+    if (last) onSave(answers); else setStep(step + 1);
+  };
+
+  return (
+    <div className="mx-auto flex max-w-[520px] flex-col gap-5">
+      <div className="flex gap-1.5" role="img" aria-label={`Вопрос ${step + 1} из ${questions.length}`}>
+        {questions.map((x, i) => (
+          <span key={x.key} className={`h-1 flex-1 rounded-full transition-colors duration-200 ${i <= step ? 'bg-pc-lime' : 'bg-pc-chip-hover'}`} />
+        ))}
+      </div>
+
+      <motion.section key={step} initial={step ? { opacity: 0, x: 16 } : false} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: EASE_OUT }}
+        style={{ background: plate.bg, color: plate.fg }} className="flex min-h-[400px] flex-col justify-between gap-8 rounded-[28px] p-5 lg:p-7">
+        <div>
+          <p className="text-[15px] font-semibold leading-[20px] tabular-nums">Вопрос {step + 1} из {questions.length}</p>
+          <h2 className="mt-3 text-balance text-[34px] font-black leading-[38px] tracking-[-0.025em] lg:text-[44px] lg:leading-[48px]">{q.title}</h2>
+        </div>
+        <div className="flex flex-col gap-3">
+          {SIDES.map((s) => {
+            const key = answers[q.key]?.[s.key];
+            const player = players[s.key].find((p) => p.key === key);
+            const name = key === NOBODY ? 'Никто' : player?.short;
+            return (
+              <button key={s.key} type="button" aria-label={`${s.key === 'm' ? 'Мужчины' : 'Женщины'}: ${name ?? 'выбрать игрока'}`} onClick={() => { impact('light'); setPicking(s.key); }}
+                style={name ? { background: plate.fg, color: plate.onFg }
+                  : { boxShadow: `inset 0 0 0 2px ${plate.fg}` }}
+                className="login-press flex h-[72px] items-center gap-3 rounded-[20px] px-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base">
+                <span style={{ background: name ? plate.bg : plate.fg, color: name ? plate.fg : plate.bg }}
+                  className="flex size-10 shrink-0 items-center justify-center rounded-[12px] text-[20px] font-extrabold">{s.label}</span>
+                {player && <Flag country={player.country} className="size-8" />}
+                <span className="min-w-0 flex-1 truncate text-[18px] font-bold leading-[24px] tracking-[-0.01em] lg:text-[20px] lg:leading-[26px]">
+                  {name ?? 'Выбрать'}
+                </span>
+                {!name && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 opacity-70" aria-hidden><path d="M9 6l6 6-6 6" /></svg>}
+              </button>
+            );
+          })}
+        </div>
+      </motion.section>
+
+      <div className="flex gap-3">
+        {step > 0 && (
+          <button type="button" onClick={() => { impact('light'); setStep(step - 1); }}
+            className={`login-press h-12 shrink-0 rounded-full px-6 text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>Назад</button>
+        )}
+        <button type="button" onClick={next} disabled={saving || !full(q.key)} className={primaryBtn}>
+          {!last ? 'Дальше' : saving ? 'Сохраняем…' : 'Получить карточку'}
+        </button>
+      </div>
+
+      {picking && (
+        <PlayerPicker key={picking} title={picking === 'm' ? 'Мужчины' : 'Женщины'} question={q} players={players[picking]}
+          value={answers[q.key]?.[picking]} onPick={pick} onClose={() => setPicking(null)} />
+      )}
+    </div>
+  );
+}

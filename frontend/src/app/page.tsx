@@ -7,6 +7,7 @@ import { isGuest, goLogin } from '@/lib/loginPrompt';
 import { HomeRooms } from '@/components/rooms/HomeRooms';
 import { BracketHero } from '@/components/home/BracketHero';
 import { DailyStrip } from '@/components/home/DailyStrip';
+import { PredictionsBlock } from '@/components/home/PredictionsBlock';
 import { WeekTournaments } from '@/components/home/WeekTournaments';
 import { SeasonProgress } from '@/components/home/SeasonProgress';
 import { SectionHead } from '@/components/home/shared';
@@ -64,7 +65,8 @@ export default function Home() {
               <SectionHead title="Моя сетка" className="hidden lg:flex" />
               <BracketHero tournaments={loaded} />
             </section>
-            <div className="min-w-0 lg:col-span-4"><DailyStrip /></div>
+            {/* До первого матча сезона здесь опрос с предиктами, потом «Матчи дня» */}
+            <div className="min-w-0 lg:col-span-4"><PredictionsBlock fallback={<DailyStrip />} /></div>
             <div className="min-w-0 lg:col-span-12"><WeekTournaments tournaments={loaded} /></div>
             <div className="min-w-0 lg:col-span-12"><SeasonProgress tournaments={loaded} /></div>
           </div>
