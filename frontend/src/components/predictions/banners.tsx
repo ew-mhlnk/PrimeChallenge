@@ -1,0 +1,142 @@
+import type { CSSProperties } from 'react';
+import { Card, CardAnswer, plateOf } from '@/lib/predictions';
+
+// Баннеры «Мои предикты»: вертикальный для сторис и горизонтальный для превью ссылки.
+// Их рисует next/og (app/predictions/[code]/image/route.tsx): только flex и position, у каждого блока с детьми display: flex.
+// Чтобы сменить дизайн, достаточно поправить StoryBanner или LinkBanner, данные приходят готовыми.
+
+export type BannerProps = {
+  card: Card;
+  /** Имя без символов, которых нет в шрифте; может быть пустым */
+  name: string;
+  /** Код страны → картинка флага */
+  flags: Record<string, string>;
+  logo: string;
+};
+
+const BASE = '#0B0E14', TEXT = '#F2F5FA', LIME = '#B8F227', BLUE = '#1677FF', VIOLET = '#7C3AED';
+// Кириллица и латиница с цифрами лежат в разных файлах, поэтому у них разные имена
+export const FONT = 'OnestCyrillic, OnestLatin';
+const SITE = 'tennischallenge.online';
+
+const abs = (s: CSSProperties): CSSProperties => ({ position: 'absolute', display: 'flex', ...s });
+
+/** Год с «эхом»: одна и та же надпись, сдвинутая слоями в цветах приложения */
+const Year = ({ year, size, step, style }: { year: number; size: number; step: number; style: CSSProperties }) => (
+  <div style={{ display: 'flex', position: 'relative', height: size * 0.78 + step * 3, ...style }}>
+    {[VIOLET, BLUE, TEXT, LIME].map((color, i) => (
+      <div key={color} style={abs({
+        left: 0, top: step * (3 - i) - size * 0.13, fontSize: size, lineHeight: 1, fontWeight: 900, letterSpacing: -size * 0.015, color,
+      })}>{year}</div>
+    ))}
+  </div>
+);
+
+/** Длинные имена ужимаем, чтобы строка не переносилась */
+const fit = (text: string, max: number, chars: number) => Math.min(max, Math.floor((max * chars) / Math.max(text.length, chars)));
+
+const Pick = ({ label, answer, flags, fg, bg, size, chars }: {
+  label: string; answer: CardAnswer; flags: Record<string, string>; fg: string; bg: string; size: number; chars: number;
+}) => {
+  const icon = Math.round(size * 0.95);
+  const flag = answer.country ? flags[answer.country] : undefined;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center' }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center', width: icon, height: icon, borderRadius: icon / 4,
+        background: fg, color: bg, fontSize: size * 0.58, fontWeight: 800, marginRight: size * 0.3,
+      }}>{label}</div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {flag && <img src={flag} width={icon} height={icon} alt="" style={{ borderRadius: icon, marginRight: size * 0.3 }} />}
+      <div style={{ display: 'flex', fontSize: fit(answer.name, size, chars), fontWeight: 900, lineHeight: 1.1, letterSpacing: -size * 0.025, whiteSpace: 'nowrap' }}>{answer.name}</div>
+    </div>
+  );
+};
+
+/** Чья карточка: имя в плашке над заголовком */
+const NameTag = ({ name, size }: { name: string; size: number }) => (name ? (
+  <div style={{ display: 'flex' }}>
+    <div style={{
+      display: 'flex', background: LIME, color: BASE, fontSize: size, lineHeight: 1.2, fontWeight: 800,
+      padding: `${size * 0.22}px ${size * 0.6}px`, borderRadius: size, marginBottom: size * 0.5,
+    }}>{name}</div>
+  </div>
+) : null);
+
+export const STORY = { width: 1080, height: 1920 };
+
+export function StoryBanner({ card, name, flags, logo }: BannerProps) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT, position: 'relative' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', padding: '104px 64px 0', height: 684 }}>
+        <NameTag name={name} size={38} />
+        <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.1, fontWeight: 800, letterSpacing: -2 }}>Мои предикты на</div>
+        <Year year={card.season} size={392} step={22} style={{ marginTop: 40 }} />
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {card.rows.map((row, i) => {
+          const { bg, fg } = plateOf(i);
+          return (
+            // Плашки во всю ширину, каждая следующая заходит на предыдущую скруглённым краем
+            <div key={row.key} style={{
+              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: '30px 64px 0', height: 298,
+              borderRadius: '48px 48px 0 0', marginTop: i ? -48 : 0,
+            }}>
+              <div style={{ display: 'flex', fontSize: 34, lineHeight: 1.2, fontWeight: 600, marginBottom: 14 }}>{row.title}</div>
+              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={60} chars={20} />
+              <div style={{ display: 'flex', height: 12 }} />
+              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={60} chars={20} />
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={abs({
+        left: 0, right: 0, bottom: 0, height: 236, background: BASE, borderRadius: '48px 48px 0 0', padding: '40px 64px 0', justifyContent: 'space-between',
+      })}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logo} width={329} height={112} alt="" />
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', paddingTop: 12 }}>
+          <div style={{ display: 'flex', fontSize: 40, fontWeight: 800 }}>Сделай свои предикты</div>
+          <div style={{ display: 'flex', fontSize: 32, fontWeight: 600, color: LIME, marginTop: 8 }}>{SITE}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const LINK = { width: 1200, height: 630 };
+
+export function LinkBanner({ card, name, flags, logo }: BannerProps) {
+  return (
+    <div style={{ display: 'flex', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT }}>
+      <div style={{ display: 'flex', flexDirection: 'column', width: 540, padding: '44px 0 44px 52px' }}>
+        <NameTag name={name} size={24} />
+        <div style={{ display: 'flex', fontSize: 46, lineHeight: 1.1, fontWeight: 800, letterSpacing: -1 }}>Мои предикты на</div>
+        <Year year={card.season} size={186} step={12} style={{ marginTop: 26 }} />
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logo} width={235} height={80} alt="" />
+          <div style={{ display: 'flex', fontSize: 26, fontWeight: 600, color: LIME, marginTop: 18 }}>{SITE}</div>
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+        {card.rows.map((row, i) => {
+          const { bg, fg } = plateOf(i);
+          return (
+            <div key={row.key} style={{
+              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: '13px 36px 0', height: 183,
+              borderRadius: '30px 0 0 0', marginTop: i ? -24 : 0,
+            }}>
+              <div style={{ display: 'flex', fontSize: 22, lineHeight: 1.2, fontWeight: 600, marginBottom: 7 }}>{row.title}</div>
+              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
+              <div style={{ display: 'flex', height: 5 }} />
+              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={40} chars={20} />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

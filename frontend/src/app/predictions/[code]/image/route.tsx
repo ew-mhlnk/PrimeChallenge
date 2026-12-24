@@ -1,0 +1,48 @@
+import { ImageResponse } from 'next/og';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fetchCard } from '@/lib/predictionCard';
+import type { Card } from '@/lib/predictions';
+import { LINK, LinkBanner, STORY, StoryBanner } from '@/components/predictions/banners';
+
+// Картинка с предиктами: ?format=story (1080×1920) или link (1200×630, превью ссылки).
+
+const file = (...path: string[]) => readFile(join(process.cwd(), ...path));
+
+// Шрифт читаем один раз на процесс. Кириллица и латиница лежат в разных файлах
+const fontFiles = ([600, 800, 900] as const).flatMap((weight) =>
+  [['OnestCyrillic', 'cyrillic'], ['OnestLatin', 'latin']].map(([name, subset]) => ({ weight, name, path: `onest-${subset}-${weight}-normal.woff` })));
+let fontsOnce: ReturnType<typeof readFonts> | null = null;
+const readFonts = () => Promise.all(fontFiles.map(async ({ weight, name, path }) => (
+  { name, weight, style: 'normal' as const, data: await file('assets', 'fonts', path) })));
+const loadFonts = () => (fontsOnce ??= readFonts());
+
+const svg = (data: Buffer) => `data:image/svg+xml;base64,${data.toString('base64')}`;
+
+async function loadFlags(card: Card): Promise<Record<string, string>> {
+  const codes = new Set(card.rows.flatMap((r) => [r.m.country, r.w.country]).filter((c): c is string => !!c && /^[A-Z]{2}$/.test(c)));
+  return Object.fromEntries(await Promise.all([...codes].map(async (c) => [c, svg(await file('public', 'flags', `${c}.svg`))])));
+}
+
+/** Эмодзи и редкие символы next/og пытается скачать из интернета, поэтому в имени оставляем только то, что есть в шрифте */
+const cleanName = (raw: string) => {
+  const name = raw.replace(/[^A-Za-zА-Яа-яЁё0-9 ._'-]/g, '').replace(/\s+/g, ' ').trim();
+  return name.length > 18 ? `${name.slice(0, 17).trim()}.` : name;
+};
+
+export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const card = await fetchCard(code);
+  if (!card) return new Response('Карточка не найдена', { status: 404 });
+
+  const link = new URL(request.url).searchParams.get('format') === 'link';
+  const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card), file('public', 'logo.svg').then(svg)]);
+  const props = { card, name: cleanName(card.name), flags, logo };
+
+  return new ImageResponse(link ? <LinkBanner {...props} /> : <StoryBanner {...props} />, {
+    ...(link ? LINK : STORY),
+    fonts,
+    // В адресе есть версия ответов (?v=), но код живёт весь сезон, поэтому кэш не вечный
+    headers: { 'Cache-Control': 'public, max-age=86400' },
+  });
+}

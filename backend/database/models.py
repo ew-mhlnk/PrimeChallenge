@@ -334,3 +334,21 @@ class RoomReport(Base):
     reporter_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False)
     reason = Column(String(200), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SeasonPrediction(Base):
+    """Предикты на сезон: ответы на опрос перед стартом года. В конце сезона их сверяют с итогами.
+
+    answers: {"no1": {"m": "jannik-sinner", "w": "aryna-sabalenka"}, ...}, ключи игроков из services/season_players.py.
+    code попадает в ссылку на карточку, которой игрок делится.
+    """
+    __tablename__ = "season_predictions"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    season = Column(Integer, nullable=False)
+    code = Column(String(16), nullable=False, unique=True)
+    answers = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (UniqueConstraint("user_id", "season", name="uq_season_prediction"),)

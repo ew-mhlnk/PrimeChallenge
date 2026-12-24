@@ -10,6 +10,11 @@ interface TelegramWebApp {
     start_param?: string;
   };
   openTelegramLink?: (url: string) => void;
+  openLink?: (url: string) => void;
+  platform?: string;
+  isVersionAtLeast?: (version: string) => boolean;
+  shareToStory?: (mediaUrl: string, params?: { text?: string }) => void;
+  downloadFile?: (params: { url: string; file_name: string }) => void;
   ready: () => void;
   // --- ДОБАВЛЯЕМ ЭТО ---
   HapticFeedback: {
