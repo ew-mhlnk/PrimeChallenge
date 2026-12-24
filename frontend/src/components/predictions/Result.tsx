@@ -6,16 +6,17 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP } from '@/components/home/shared';
 import { ghostBtn, primaryBtn } from '@/components/rooms/Sheet';
 import { imagePath, Mine, versionOf } from '@/lib/predictions';
+import { plural } from '@/lib/plural';
 import { canShareToStory, saveImage, shareLink, shareToStory } from '@/lib/sharePredictions';
 
 /** Готовая карточка: вертикальный баннер и кнопки «Поделиться», «В сторис», «Скачать». */
-export function Result({ mine, isOpen, onEdit }: { mine: Mine; isOpen: boolean; onEdit: () => void }) {
+export function Result({ mine, isOpen, left, onEdit }: { mine: Mine; isOpen: boolean; left: number; onEdit: () => void }) {
   const { impact } = useHapticFeedback();
   const [stories, setStories] = useState(false);
   const [saving, setSaving] = useState(false);
   useEffect(() => setStories(canShareToStory()), []);
   const version = versionOf(mine);
-  const chip = `login-press flex h-12 flex-1 items-center justify-center rounded-full px-4 text-[17px] font-semibold leading-[22px] disabled:opacity-50 ${BTN_CHIP}`;
+  const chip = `login-press flex min-h-12 flex-1 items-center justify-center rounded-full px-4 text-[17px] font-semibold leading-[22px] disabled:opacity-50 ${BTN_CHIP}`;
 
   const share = async () => {
     impact('medium');
@@ -45,7 +46,9 @@ export function Result({ mine, isOpen, onEdit }: { mine: Mine; isOpen: boolean; 
           {stories && <button type="button" onClick={() => { impact('light'); shareToStory(mine.code, version); }} className={chip}>В сторис</button>}
           <button type="button" onClick={save} disabled={saving} className={chip}>{saving ? 'Готовим…' : 'Скачать'}</button>
         </div>
-        {isOpen && <button type="button" onClick={() => { impact('light'); onEdit(); }} className={ghostBtn}>Изменить ответы</button>}
+        {isOpen && <button type="button" onClick={() => { impact('light'); onEdit(); }} className={left > 0 ? `${chip} w-full` : ghostBtn}>
+          {left > 0 ? `Ответить ещё на ${left} ${plural(left, 'вопрос', 'вопроса', 'вопросов')}` : 'Изменить ответы'}
+        </button>}
       </div>
     </div>
   );

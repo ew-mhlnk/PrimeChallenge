@@ -14,6 +14,7 @@ import { clearDraft, Survey } from '@/components/predictions/Survey';
 import { Result } from '@/components/predictions/Result';
 
 const URL = '/api/predictions';
+const leftIn = (poll: Poll, answers: Answers) => poll.extra.filter((q) => !answers[q.key]).length;
 
 export default function PredictionsPage() {
   // Список игроков меняется раз в год, лишние обновления при возврате на экран не нужны
@@ -30,7 +31,7 @@ export default function PredictionsPage() {
       const mine = await api<Mine>(URL, { method: 'PUT', body: JSON.stringify({ answers }) });
       clearDraft();
       await mutate({ ...poll, mine }, { revalidate: false });
-      void mutateKey<PollStatus>(apiKey(`${URL}/status`), { is_open: true, done: true }, { revalidate: false });
+      void mutateKey<PollStatus>(apiKey(`${URL}/status`), { is_open: true, done: true, left: leftIn(poll, mine.answers) }, { revalidate: false });
       notification('success');
       setEditing(false);
       window.scrollTo({ top: 0 });
@@ -45,7 +46,7 @@ export default function PredictionsPage() {
   return (
     <Screen title={`Предикты на ${SEASON}`} back="/">
       {poll ? (
-        poll.mine && !(editing && poll.is_open) ? <Result mine={poll.mine} isOpen={poll.is_open} onEdit={() => setEditing(true)} />
+        poll.mine && !(editing && poll.is_open) ? <Result mine={poll.mine} isOpen={poll.is_open} left={leftIn(poll, poll.mine.answers)} onEdit={() => { setEditing(true); window.scrollTo({ top: 0 }); }} />
           : poll.is_open ? <Survey poll={poll} saving={saving} onSave={save} />
           : <EmptyState bare text="Сезон начался, предикты уже закрыты" action={{ label: 'На главную', href: '/' }} />
       ) : error ? (

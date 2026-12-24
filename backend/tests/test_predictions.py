@@ -31,7 +31,7 @@ def api(client, monkeypatch):
 def test_save_change_and_card(api):
     c, current = api
     assert c.get("/predictions").json()["mine"] is None
-    assert c.get("/predictions/status").json() == {"is_open": True, "done": False}
+    assert c.get("/predictions/status").json() == {"is_open": True, "done": False, "left": 10}
 
     first = c.put("/predictions", json={"answers": GOOD}).json()
     changed = copy.deepcopy(GOOD)
@@ -56,11 +56,16 @@ def test_save_change_and_card(api):
     ("no1", "m", "nobody"),            # первая ракетка точно кто-то будет
     ("no1", "m", "aryna-sabalenka"),   # не тот тур
     ("finals", "w", ""),               # нет ответа
+    ("russia", "m", "jannik-sinner"),  # не из России
+    ("djokovic", "one", "99"),         # нет такого варианта
+    ("djokovic", "m", "novak-djokovic"),  # у вопроса один ответ, без М и Ж
+    ("drop", "m", "alex-de-minaur"),  # не из топ-10
+    ("outfit", "w", "nobody"),         # «Никто» здесь не предлагаем
 ])
 def test_wrong_answers(api, question, side, value):
     c, _ = api
     bad = copy.deepcopy(GOOD)
-    bad[question][side] = value
+    bad.setdefault(question, {})[side] = value
     assert c.put("/predictions", json={"answers": bad}).status_code == 422
 
 
@@ -72,3 +77,40 @@ def test_closed(api, monkeypatch):
     assert c.put("/predictions", json={"answers": GOOD}).status_code == 403
     assert c.get("/predictions").json()["mine"]["answers"] == GOOD  # ответы остались
     assert c.get(f"/predictions/card/{code}").status_code == 200
+
+
+def test_extra_questions(api):
+    """Кто ответил на первые четыре вопроса, дополняет ответы; допинг не попадает на публичную карточку."""
+    c, current = api
+    first = c.put("/predictions", json={"answers": GOOD}).json()
+    assert c.get("/predictions/status").json() == {"is_open": True, "done": True, "left": 6}
+    assert c.get(f"/predictions/card/{first['code']}").json()["extras"] == []
+
+    more = {**GOOD, "djokovic": {"one": "5"}, "russia": {"m": "daniil-medvedev", "w": "mirra-andreeva"},
+            "drop": {"m": "nobody", "w": "iga-swiatek"}, "all4": {"one": "no"}, "doping": {"m": "nobody", "w": "coco-gauff"}}
+    second = c.put("/predictions", json={"answers": more}).json()
+    assert second["code"] == first["code"] and second["answers"] == more
+    assert c.get("/predictions/status").json()["left"] == 1
+
+    current["u"] = None
+    r = c.get(f"/predictions/card/{first['code']}")
+    assert r.json()["extras"] == [
+        {"key": "drop", "title": "Вылетит из топ-10", "values": ["Никто", "И. Швентек"]},
+        {"key": "russia", "title": "Главный титул у россиян", "values": ["Д. Медведев", "М. Андреева"]},
+        {"key": "djokovic", "title": "Титулы Джоковича", "values": ["5 и больше"]},
+        {"key": "all4", "title": "Все четыре Шлема за год", "values": ["Нет"]},
+    ]
+    assert "Гауфф" not in str(r.json()["extras"]) and "doping" not in r.text and "Допинг" not in r.text
+
+
+def test_nobody_twice_is_written_once(api):
+    c, _ = api
+    code = c.put("/predictions", json={"answers": {**GOOD, "drop": {"m": "nobody", "w": "nobody"}}}).json()["code"]
+    assert c.get(f"/predictions/card/{code}").json()["extras"][0]["values"] == ["Никто"]
+
+
+def test_removed_question_is_dropped(api):
+    """Вопрос убрали, а у игрока открыт старый опрос: остальные ответы сохраняются."""
+    c, _ = api
+    r = c.put("/predictions", json={"answers": {**GOOD, "old": {"one": "x"}}})
+    assert r.status_code == 200 and r.json()["answers"] == GOOD

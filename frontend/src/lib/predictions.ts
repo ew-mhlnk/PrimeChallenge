@@ -17,19 +17,32 @@ export type Player = {
   key: string; en: string; name: string; short: string; country: string;
   order: number; slam: boolean; top10: boolean;
 };
-export type Question = { key: string; title: string; short: string; exclude: 'slam' | 'top10' | null; nobody: boolean };
-export type Answers = Record<string, Partial<Record<Side, string>>>;
+export type Question = {
+  key: string; title: string; short: string; exclude: 'slam' | 'top10' | null; nobody: boolean;
+  /** Только игроки этой страны */
+  country?: string | null;
+  /** Только первые N рейтинга */
+  top?: number | null;
+  /** Готовые варианты вместо выбора игроков: ответ один, лежит под ключом one */
+  options?: { key: string; name: string }[] | null;
+  /** Ответ видит только сам игрок, на карточку он не попадает */
+  private?: boolean;
+};
+export type Slot = Side | 'one';
+export type Answers = Record<string, Partial<Record<Slot, string>>>;
 export type Mine = { code: string; answers: Answers; updated_at: string };
 export type Poll = {
   season: number; closes_at: string; is_open: boolean;
-  questions: Question[]; players: Record<Side, Player[]>; mine: Mine | null;
+  /** questions обязательны, extra можно пропустить */
+  questions: Question[]; extra: Question[]; players: Record<Side, Player[]>; mine: Mine | null;
 };
-export type PollStatus = { is_open: boolean; done: boolean };
+export type PollStatus = { is_open: boolean; done: boolean; left: number };
 
 export type CardAnswer = { name: string; country: string | null };
 export type Card = {
   season: number; name: string; version: number;
   rows: { key: string; title: string; m: CardAnswer; w: CardAnswer }[];
+  extras: { key: string; title: string; values: string[] }[];
 };
 
 export const NOBODY = 'nobody';
@@ -42,6 +55,8 @@ export const PLATES = [
   { bg: '#F2F5FA', fg: '#0B0E14', onFg: '#F2F5FA' },
   { bg: '#7C3AED', fg: '#F2F5FA', onFg: '#0B0E14' },
 ];
+/** Плашка дополнительных ответов на баннере */
+export const EXTRA_PLATE = { bg: '#FD2652', fg: '#0B0E14' };
 export const plateOf = (i: number) => PLATES[i % PLATES.length];
 
 /** Версия в адресе меняется вместе с ответами, поэтому мессенджер не покажет старую картинку */

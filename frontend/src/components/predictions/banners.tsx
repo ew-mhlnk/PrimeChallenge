@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Card, CardAnswer, plateOf } from '@/lib/predictions';
+import { Card, CardAnswer, EXTRA_PLATE, plateOf } from '@/lib/predictions';
 
 // Баннеры «Мои предикты»: вертикальный для сторис и горизонтальный для превью ссылки.
 // Их рисует next/og (app/predictions/[code]/image/route.tsx): только flex и position, у каждого блока с детьми display: flex.
@@ -63,15 +63,35 @@ const NameTag = ({ name, size }: { name: string; size: number }) => (name ? (
   </div>
 ) : null);
 
+/** Дополнительные ответы: по строке на вопрос, слева о чём речь, справа ответ */
+const Extras = ({ extras }: { extras: Card['extras'] }) => (
+  <div style={{
+    display: 'flex', flexDirection: 'column', background: EXTRA_PLATE.bg, color: EXTRA_PLATE.fg,
+    padding: '26px 64px 74px', borderRadius: '48px 48px 0 0', marginTop: -48,
+  }}>
+    {extras.map((e) => {
+      const text = e.values.join(', ');
+      return (
+        <div key={e.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 54 }}>
+          <div style={{ display: 'flex', fontSize: 28, fontWeight: 600 }}>{e.title}</div>
+          <div style={{ display: 'flex', fontSize: fit(text, 34, 27), fontWeight: 900, letterSpacing: -0.6, whiteSpace: 'nowrap' }}>{text}</div>
+        </div>
+      );
+    })}
+  </div>
+);
+
 export const STORY = { width: 1080, height: 1920 };
 
 export function StoryBanner({ card, name, flags, logo }: BannerProps) {
+  // С дополнительными ответами всё плотнее, чтобы поместилась ещё одна плашка
+  const dense = card.extras.length > 0;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', background: BASE, color: TEXT, fontFamily: FONT, position: 'relative' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', padding: '104px 64px 0', height: 684 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', padding: `${dense ? 84 : 104}px 64px 0`, height: dense ? 564 : 684 }}>
         <NameTag name={name} size={38} />
         <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.1, fontWeight: 800, letterSpacing: -2 }}>Мои предикты на</div>
-        <Year year={card.season} size={392} step={22} style={{ marginTop: 40 }} />
+        <Year year={card.season} size={dense ? 300 : 392} step={dense ? 17 : 22} style={{ marginTop: dense ? 30 : 40 }} />
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -80,16 +100,17 @@ export function StoryBanner({ card, name, flags, logo }: BannerProps) {
           return (
             // Плашки во всю ширину, каждая следующая заходит на предыдущую скруглённым краем
             <div key={row.key} style={{
-              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: '30px 64px 0', height: 298,
+              display: 'flex', flexDirection: 'column', background: bg, color: fg, padding: `${dense ? 22 : 30}px 64px 0`, height: dense ? 246 : 298,
               borderRadius: '48px 48px 0 0', marginTop: i ? -48 : 0,
             }}>
-              <div style={{ display: 'flex', fontSize: 34, lineHeight: 1.2, fontWeight: 600, marginBottom: 14 }}>{row.title}</div>
-              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={60} chars={20} />
-              <div style={{ display: 'flex', height: 12 }} />
-              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={60} chars={20} />
+              <div style={{ display: 'flex', fontSize: dense ? 28 : 34, lineHeight: 1.2, fontWeight: 600, marginBottom: dense ? 9 : 14 }}>{row.title}</div>
+              <Pick label="М" answer={row.m} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
+              <div style={{ display: 'flex', height: dense ? 8 : 12 }} />
+              <Pick label="Ж" answer={row.w} flags={flags} fg={fg} bg={bg} size={dense ? 48 : 60} chars={20} />
             </div>
           );
         })}
+        {dense && <Extras extras={card.extras} />}
       </div>
 
       <div style={abs({

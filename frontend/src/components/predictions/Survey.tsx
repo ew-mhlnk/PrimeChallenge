@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BTN_CHIP, EASE_OUT } from '@/components/home/shared';
 import { primaryBtn } from '@/components/rooms/Sheet';
-import { Answers, NOBODY, plateOf, Poll, SEASON, Side, SIDES } from '@/lib/predictions';
+import { Answers, NOBODY, plateOf, Poll, Question, SEASON, Side, SIDES } from '@/lib/predictions';
 import { Flag, PlayerPicker } from './PlayerPicker';
 
 // Опрос по шагам: вопрос на цветной плашке и два ответа, М и Ж. Черновик живёт в браузере,
@@ -20,20 +20,23 @@ export const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch 
 
 export function Survey({ poll, saving, onSave }: { poll: Poll; saving: boolean; onSave: (a: Answers) => void }) {
   const { impact, selection } = useHapticFeedback();
-  const { questions, players } = poll;
+  const { players } = poll;
+  const questions = [...poll.questions, ...poll.extra];
+  const isExtra = (i: number) => i >= poll.questions.length;
   const [answers, setAnswers] = useState<Answers>(() => readDraft() ?? poll.mine?.answers ?? {});
-  const full = (key: string) => SIDES.every((s) => answers[key]?.[s.key]);
-  // Уже отвечал: меняет ответы с начала. Черновик: продолжаем с первого пропуска
+  const full = (q: Question) => (q.options ? !!answers[q.key]?.one : SIDES.every((s) => answers[q.key]?.[s.key]));
+  // Продолжаем с первого пропуска: в черновике или в новых вопросах. Всё отвечено — меняет ответы с начала
   const [step, setStep] = useState(() => {
-    if (poll.mine) return 0;
-    const i = questions.findIndex((x) => !full(x.key));
-    return i < 0 ? questions.length - 1 : i;
+    const i = questions.findIndex((x) => !full(x));
+    return i >= 0 ? i : poll.mine ? 0 : questions.length - 1;
   });
   const [picking, setPicking] = useState<Side | null>(null);
   useEffect(() => writeDraft(answers), [answers]);
 
   const q = questions[step];
   const plate = plateOf(step);
+  // Дополнительный вопрос без ответа можно пропустить
+  const empty = !Object.values(answers[q.key] ?? {}).some(Boolean);
   const last = step === questions.length - 1;
 
   const pick = (key: string) => {
@@ -61,8 +64,23 @@ export function Survey({ poll, saving, onSave }: { poll: Poll; saving: boolean; 
         <div>
           <p className="text-[15px] font-semibold leading-[20px] tabular-nums">Вопрос {step + 1} из {questions.length}</p>
           <h2 className="mt-3 text-balance text-[34px] font-black leading-[38px] tracking-[-0.025em] lg:text-[44px] lg:leading-[48px]">{q.title}</h2>
+          {q.private && <p className="mt-3 text-pretty text-[15px] font-medium leading-[20px]">Этот ответ видишь только ты: на карточку он не попадёт</p>}
         </div>
-        <div className="flex flex-col gap-3">
+        {q.options ? (
+          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={q.title}>
+            {q.options.map((o) => {
+              const on = answers[q.key]?.one === o.key;
+              return (
+                <button key={o.key} type="button" role="radio" aria-checked={on}
+                  onClick={() => { selection(); setAnswers({ ...answers, [q.key]: { one: o.key } }); }}
+                  style={on ? { background: plate.fg, color: plate.onFg } : { boxShadow: `inset 0 0 0 2px ${plate.fg}` }}
+                  className="login-press flex min-h-[64px] items-center justify-center text-balance rounded-[20px] px-3 py-2 text-center text-[18px] font-bold leading-[22px] tracking-[-0.01em] outline-none focus-visible:ring-2 focus-visible:ring-pc-text focus-visible:ring-offset-2 focus-visible:ring-offset-pc-base">
+                  {o.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : <div className="flex flex-col gap-3">
           {SIDES.map((s) => {
             const key = answers[q.key]?.[s.key];
             const player = players[s.key].find((p) => p.key === key);
@@ -82,7 +100,7 @@ export function Survey({ poll, saving, onSave }: { poll: Poll; saving: boolean; 
               </button>
             );
           })}
-        </div>
+        </div>}
       </motion.section>
 
       <div className="flex gap-3">
@@ -90,8 +108,8 @@ export function Survey({ poll, saving, onSave }: { poll: Poll; saving: boolean; 
           <button type="button" onClick={() => { impact('light'); setStep(step - 1); }}
             className={`login-press h-12 shrink-0 rounded-full px-6 text-[17px] font-semibold leading-[22px] ${BTN_CHIP}`}>Назад</button>
         )}
-        <button type="button" onClick={next} disabled={saving || !full(q.key)} className={primaryBtn}>
-          {!last ? 'Дальше' : saving ? 'Сохраняем…' : 'Получить карточку'}
+        <button type="button" onClick={next} disabled={saving || (!isExtra(step) && !full(q))} className={primaryBtn}>
+          {!last ? (isExtra(step) && empty ? 'Пропустить' : 'Дальше') : saving ? 'Сохраняем…' : 'Получить карточку'}
         </button>
       </div>
 

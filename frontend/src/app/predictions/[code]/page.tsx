@@ -36,7 +36,7 @@ export default async function PredictionCardPage({ params }: Props) {
       <div className="mx-auto flex max-w-[400px] flex-col gap-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={imagePath(code, 'story', card.version)} width={1080} height={1920}
-          alt={card.rows.map((r) => `${r.title}: ${r.m.name}, ${r.w.name}`).join('. ')}
+          alt={[...card.rows.map((r) => `${r.title}: ${r.m.name}, ${r.w.name}`), ...card.extras.map((e) => `${e.title}: ${e.values.join(', ')}`)].join('. ')}
           className="h-auto w-full rounded-[24px] bg-pc-surface shadow-[0_0_0_1px_rgba(190,215,255,0.12)]" />
         <div className="sticky bottom-[max(16px,env(safe-area-inset-bottom))]">
           <Link href={open ? '/predictions' : '/'} className={primaryBtn}>
