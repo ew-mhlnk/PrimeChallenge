@@ -27,6 +27,9 @@ class Tournament(Base):
     surface = Column(String, nullable=True)
     defending_champion = Column(String, nullable=True)
     description = Column(String, nullable=True)
+    # Для английского интерфейса; пустое поле — на сайте показывается русский текст
+    name_en = Column(String, nullable=True)
+    description_en = Column(String, nullable=True)
     matches_count = Column(String, nullable=True)
     month = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
@@ -74,6 +77,7 @@ class User(Base):
     last_name = Column(String, nullable=True)
     username = Column(String, nullable=True)
     role = Column(String, nullable=False, server_default="user")  # user | admin
+    lang = Column(String(2), nullable=True)  # ru | en: язык интерфейса при последнем открытии мини-аппа
     # Когда пользователь появился в базе. У старых — дата первого прогноза, если он был (миграция 0009).
     created_at = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
 

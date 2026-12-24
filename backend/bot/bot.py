@@ -152,15 +152,26 @@ async def run_broadcast(chat_id: int, message_id: int):
         try: await bot.send_message(admin, f"✅ Рассылка завершена. Дошло: {count_ok}")
         except: pass
 
+# Те же языки, что и на сайте (frontend/src/lib/lang.ts): им показываем русский, остальным английский
+RU_LANGS = {"ru", "be", "uk", "kk", "ky", "uz", "tg", "hy", "az"}
+
+def speaks_russian(language_code: str | None) -> bool:
+    return not language_code or language_code.lower().split("-")[0] in RU_LANGS
+
 # --- ХАНДЛЕРЫ ---
 
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎾 Играть", web_app=WebAppInfo(url=MINI_APP_URL))]])
+    ru = speaks_russian(message.from_user.language_code)
+    name = escape(message.from_user.first_name)
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎾 Играть" if ru else "🎾 Play", web_app=WebAppInfo(url=MINI_APP_URL))]])
     await message.answer(
-        f"Привет, <b>{message.from_user.first_name}</b>! 👋\n\n"
+        f"Привет, <b>{name}</b>! 👋\n\n"
         "🎾 Tennis Challenge в самом разгаре!\n"
-        "Жми кнопку ниже, чтобы войти 👇",
+        "Жми кнопку ниже, чтобы войти 👇" if ru else
+        f"Hi, <b>{name}</b>! 👋\n\n"
+        "🎾 Tennis Challenge is in full swing!\n"
+        "Tap the button below to start playing 👇",
         reply_markup=kb
     )
 

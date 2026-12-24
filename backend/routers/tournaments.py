@@ -48,6 +48,7 @@ def _card(t: models.Tournament) -> dict:
             "surface": t.surface,
             "defending_champion": t.defending_champion,
             "description": t.description,
+            "description_en": t.description_en,
             "matches_count": t.matches_count,
             "month": t.month,
             "image_url": t.image_url
@@ -105,6 +106,7 @@ def _view(db: Session, tournament: models.Tournament, user_id: int, status_str: 
         surface=tournament.surface,
         defending_champion=tournament.defending_champion,
         description=tournament.description,
+        description_en=tournament.description_en,
         matches_count=tournament.matches_count,
         month=tournament.month,
         image_url=tournament.image_url,

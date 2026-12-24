@@ -4,6 +4,7 @@ import logging
 from database.db import get_db
 from database.models import User
 from schemas import UserBase
+from typing import Literal
 from utils.auth import verify_telegram_data
 from pydantic import BaseModel
 
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 class AuthRequest(BaseModel):
     initData: str
+    lang: Literal["ru", "en"] | None = None  # язык интерфейса: пригодится для сообщений бота
 
 @router.post("/", response_model=UserBase)
 def auth(auth_data: AuthRequest, db: Session = Depends(get_db)):
@@ -42,7 +44,8 @@ def auth(auth_data: AuthRequest, db: Session = Depends(get_db)):
                 user_id=user_id,
                 first_name=first_name,
                 last_name=last_name,
-                username=username
+                username=username,
+                lang=auth_data.lang
             )
             db.add(db_user)
             db.commit()
@@ -52,6 +55,10 @@ def auth(auth_data: AuthRequest, db: Session = Depends(get_db)):
                 existing.first_name = first_name
                 existing.last_name = last_name
                 existing.username = username
+                db.commit()
+                db.refresh(existing)
+            if auth_data.lang and existing.lang != auth_data.lang:
+                existing.lang = auth_data.lang
                 db.commit()
                 db.refresh(existing)
             db_user = existing
