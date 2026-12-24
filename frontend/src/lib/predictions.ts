@@ -23,6 +23,8 @@ export type Question = {
   country?: string | null;
   /** Только первые N рейтинга */
   top?: number | null;
+  /** Только те, кто ниже этого места */
+  below?: number | null;
   /** Готовые варианты вместо выбора игроков: ответ один, лежит под ключом one */
   options?: { key: string; name: string }[] | null;
   /** Ответ видит только сам игрок, на карточку он не попадает */

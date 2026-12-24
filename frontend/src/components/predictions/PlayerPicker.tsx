@@ -5,6 +5,9 @@ import Sheet, { OPTION, OPTION_OFF, OPTION_ON } from '@/components/rooms/Sheet';
 import { SearchInput } from '@/components/Screen';
 import { NOBODY, Player, Question } from '@/lib/predictions';
 
+/** До этого места порядок в списке совпадает с рейтингом, дальше номер не показываем */
+const RANKED = 150;
+
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
 
 export const Flag = ({ country, className = 'size-7' }: { country: string; className?: string }) => (
@@ -18,7 +21,8 @@ export function PlayerPicker({ title, question, players, value, onPick, onClose 
 }) {
   const [q, setQ] = useState('');
   const allowed = useMemo(() => players.filter((p) =>
-    (!question.exclude || !p[question.exclude]) && (!question.country || p.country === question.country) && (!question.top || p.order <= question.top)), [players, question]);
+    (!question.exclude || !p[question.exclude]) && (!question.country || p.country === question.country)
+    && (!question.top || p.order <= question.top) && (!question.below || p.order > question.below)), [players, question]);
   const words = norm(q).split(/\s+/).filter(Boolean);
   const found = allowed.filter((p) => { const s = norm(`${p.name} ${p.en}`); return words.every((w) => s.includes(w)); });
   const row = (key: string) => `flex h-14 w-full items-center gap-3 rounded-[14px] px-3 text-left ${OPTION} ${value === key ? OPTION_ON : OPTION_OFF}`;
@@ -38,7 +42,7 @@ export function PlayerPicker({ title, question, players, value, onPick, onClose 
           <button key={p.key} type="button" aria-pressed={value === p.key} onClick={() => onPick(p.key)} className={`${row(p.key)} shrink-0`}>
             <Flag country={p.country} />
             <span className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-[22px]">{p.name}</span>
-            <span className="text-[13px] leading-[18px] tabular-nums text-pc-muted">{p.order <= 100 ? `№ ${p.order}` : ''}</span>
+            <span className="text-[13px] leading-[18px] tabular-nums text-pc-muted">{p.order <= RANKED ? `№ ${p.order}` : ''}</span>
           </button>
         ))}
         {!found.length && (
