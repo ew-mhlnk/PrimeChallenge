@@ -1,12 +1,14 @@
 import { ImageResponse } from 'next/og';
+import sharp from 'sharp';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fetchCard } from '@/lib/predictionCard';
 import type { Card } from '@/lib/predictions';
-import { toLang } from '@/lib/lang';
+import { Lang, toLang } from '@/lib/lang';
 import { LINK, LinkBanner, STORY, StoryBanner } from '@/components/predictions/banners';
 
-// Картинка с предсказаниями: ?format=story (1080×1920) или link (1200×630, превью ссылки), язык ?lang=en.
+// Картинка с предсказаниями: ?format=story (1080×1920) link (1200×630, превью ссылки)
+// или photo (та же story в JPEG: другой формат в сообщениях бота Telegram не принимает). Язык ?lang=en, &download=1 — сохранить файлом.
 
 const file = (...path: string[]) => readFile(join(process.cwd(), ...path));
 
@@ -33,6 +35,26 @@ const cleanName = (raw: string) => {
   return name.length > 18 ? `${name.slice(0, 17).trim()}.` : name;
 };
 
+// Одну карточку просят по нескольку раз: экран, «Поделиться», превью. Рисуем один раз, храним последние CACHE картинок
+const CACHE = 80;
+const drawn = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+
+function cached(key: string, make: () => Promise<Uint8Array<ArrayBuffer>>) {
+  const hit = drawn.get(key) ?? make();
+  drawn.delete(key);
+  drawn.set(key, hit);
+  hit.catch(() => drawn.delete(key));
+  if (drawn.size > CACHE) drawn.delete(drawn.keys().next().value!);
+  return hit;
+}
+
+async function draw(card: Card, lang: Lang, link: boolean) {
+  const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card), file('public', 'logo.svg').then(svg)]);
+  const props = { card, lang, name: cleanName(card.name), flags, logo };
+  const image = new ImageResponse(link ? <LinkBanner {...props} /> : <StoryBanner {...props} />, { ...(link ? LINK : STORY), fonts });
+  return new Uint8Array(await image.arrayBuffer());
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const query = new URL(request.url).searchParams;
@@ -40,14 +62,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const card = await fetchCard(code, lang);
   if (!card) return new Response('Карточка не найдена', { status: 404 });
 
-  const link = query.get('format') === 'link';
-  const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card), file('public', 'logo.svg').then(svg)]);
-  const props = { card, lang, name: cleanName(card.name), flags, logo };
+  const format = query.get('format');
+  // Ключ — сама карточка: сменились ответы или имя, рисуем заново
+  const key = `${lang}|${code}|${JSON.stringify(card)}`;
+  const png = () => cached(`${format === 'link' ? 'link' : 'story'}|${key}`, () => draw(card, lang, format === 'link'));
+  const jpeg = format === 'photo';
+  const body = jpeg ? await cached(`photo|${key}`, async () => new Uint8Array(await sharp(await png()).jpeg({ quality: 90, chromaSubsampling: '4:4:4' }).toBuffer())) : await png();
 
-  return new ImageResponse(link ? <LinkBanner {...props} /> : <StoryBanner {...props} />, {
-    ...(link ? LINK : STORY),
-    fonts,
+  const headers: Record<string, string> = {
+    'Content-Type': jpeg ? 'image/jpeg' : 'image/png',
     // В адресе есть версия ответов (?v=), но код живёт весь сезон, поэтому кэш не вечный
-    headers: { 'Cache-Control': 'public, max-age=86400' },
-  });
+    'Cache-Control': 'public, max-age=86400',
+  };
+  if (query.get('download')) {
+    // Этих заголовков ждёт окно загрузки Telegram
+    headers['Content-Disposition'] = `attachment; filename="tennis-challenge-${card.season}.${jpeg ? 'jpg' : 'png'}"`;
+    headers['Access-Control-Allow-Origin'] = 'https://web.telegram.org';
+  }
+  return new Response(body, { headers });
 }

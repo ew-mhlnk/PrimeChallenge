@@ -20,9 +20,9 @@ ENV NEXT_PUBLIC_GOOGLE_VERIFICATION=$NEXT_PUBLIC_GOOGLE_VERIFICATION
 COPY package*.json ./
 # npm молча пропускает необязательные пакеты, если они не скачались, и при этом завершается успешно.
 # Без @next/swc-*-musl сборка Next.js падает, а Docker запоминает неполный слой, и Redeploy не помогает.
-# Поэтому проверяем, что модуль загружается, и до трёх раз ставим зависимости заново.
+# sharp так же нужен карточкам предсказаний. Поэтому проверяем, что модули загружаются, и до трёх раз ставим зависимости заново.
 RUN for i in 1 2 3; do \
-      npm ci && node -e "require('@next/swc-linux-' + process.arch + '-musl')" && exit 0; \
+      npm ci && node -e "require('@next/swc-linux-' + process.arch + '-musl');require('sharp')" && exit 0; \
       echo "Зависимости установились не полностью, попытка $i из 3"; sleep 5; \
     done; exit 1
 COPY . .
