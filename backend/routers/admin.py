@@ -98,6 +98,7 @@ def _sync_daily_names(db: Session, p: Player) -> None:
 
 # Весь архив из Google-таблицы — это сезон 2026; у части турниров год в датах не записан.
 from services.admin_stats import ARCHIVE_SEASON, build_stats  # noqa: E402
+from services.prediction_stats import build_prediction_stats  # noqa: E402
 
 
 def _tournament_out(t: Tournament) -> dict:
@@ -1003,6 +1004,12 @@ def set_role(user_id: int, role: str = Query(pattern="^(user|admin)$"), admin_id
 def stats(_: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Статистика для страницы «Статистика»: активность по неделям, турниры, Daily."""
     return build_stats(db)
+
+
+@router.get("/predictions")
+def predictions_stats(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Страница «Предсказания»: кто на сколько вопросов опроса на сезон ответил."""
+    return build_prediction_stats(db)
 
 
 @router.get("/audit")

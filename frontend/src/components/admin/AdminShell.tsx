@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarDays, History, LogOut, Menu, Trophy, Users, BarChart3, DoorOpen } from 'lucide-react';
+import { CalendarDays, History, LogOut, Menu, Trophy, Users, BarChart3, DoorOpen, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -59,6 +59,7 @@ const NAV = [
   { href: '/admin/daily', label: 'Daily', icon: CalendarDays },
   { href: '/admin/players', label: 'Игроки', icon: Users },
   { href: '/admin/stats', label: 'Статистика', icon: BarChart3 },
+  { href: '/admin/predictions', label: 'Предсказания', icon: Sparkles },
   { href: '/admin/rooms', label: 'Комнаты', icon: DoorOpen },
   { href: '/admin/audit', label: 'Журнал правок', icon: History },
 ];

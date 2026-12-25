@@ -262,3 +262,26 @@ def test_removed_question_is_dropped(api):
     c, _ = api
     r = c.put("/predictions", json={"answers": {**GOOD, "old": {"one": "x"}}})
     assert r.status_code == 200 and r.json()["answers"] == GOOD
+
+
+def test_admin_stats(api, client, admin_headers):
+    from database.db import SessionLocal
+    from database.models import SeasonPrediction
+    c, current = api
+    c.put("/predictions", json={"answers": GOOD})
+    current["u"] = {"id": 601, "first_name": "Bob", "last_name": "Lee", "username": None}
+    c.put("/predictions", json={"answers": {**GOOD, "djokovic": {"one": "2"}, "doping": {"m": "nobody"}}})
+    with SessionLocal() as s:  # ответ на вопрос, которого в опросе больше нет
+        row = s.query(SeasonPrediction).filter_by(user_id=601).one()
+        row.answers = {**row.answers, "old": {"m": "nobody"}}
+        s.commit()
+
+    assert client.get("/admin/predictions").status_code == 401
+    out = client.get("/admin/predictions", headers=admin_headers).json()
+    people = {p["user_id"]: p for p in out["people"]}
+    assert people[600]["answered"] == 4 and people[600]["username"] == "ann" and len(people[600]["skipped"]) == 8
+    assert people[601]["answered"] == 6 and people[601]["name"] == "Bob Lee" and "Допинг" not in people[601]["skipped"]
+    assert "answers" not in people[601]
+    counts = {q["key"]: q["answered"] for q in out["questions"]}
+    assert len(counts) == 12 and counts["doping"] == 1 and counts["no1"] == len(out["people"])
+    assert out["users"] >= 2
