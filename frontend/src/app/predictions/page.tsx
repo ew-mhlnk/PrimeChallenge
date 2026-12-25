@@ -33,7 +33,7 @@ export default function PredictionsPage() {
     if (!poll || !requireLogin(t.login, lang)) return;
     setSaving(true);
     try {
-      const mine = await api<Mine>(URL, { method: 'PUT', body: JSON.stringify({ answers }) });
+      const mine = await api<Mine>(URL, { method: 'PUT', body: JSON.stringify({ answers }), resend: () => true });
       clearDraft();
       await mutate({ ...poll, mine }, { revalidate: false });
       void mutateKey<PollStatus>(apiKey(`${URL}/status`), { is_open: true, done: true, left: leftIn(poll, mine.answers) }, { revalidate: false });

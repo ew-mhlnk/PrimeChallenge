@@ -51,10 +51,11 @@ export function useDailyChallenge() {
     const timer = setTimeout(async () => {
       const latest = () => timers.current[matchId] === timer;
       try {
-        await api('/api/daily/pick', { method: 'POST', body: JSON.stringify({ match_id: matchId, winner }) });
+        await api('/api/daily/pick', { method: 'POST', body: JSON.stringify({ match_id: matchId, winner }), resend: latest });
         // Пока сохраняли, обновление могло вернуть список без этого выбора
         if (latest()) show();
       } catch (e) {
+        if (!latest()) return;  // игрок уже выбрал другое, о нём скажет свой запрос
         console.error(e);
         notification('error');
         const text = (e as Error).message;
@@ -67,7 +68,7 @@ export function useDailyChallenge() {
           toast.error(tr('Ошибка сети. Прогноз не сохранен.', 'Network error. Your pick wasn’t saved.'));
         }
         // Выбор не сохранился: возвращаем на экран то, что лежит на сервере
-        if (latest()) mutate(key);
+        mutate(key);
       }
     }, SAVE_DELAY_MS);
     timers.current[matchId] = timer;
