@@ -44,12 +44,17 @@ except ValueError:
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+# Драйвер указываем явно: с SQLAlchemy 2.1 адрес postgresql:// без драйвера ищет psycopg 3, а у нас psycopg2
+for prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL and DATABASE_URL.startswith(prefix):
+        DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len(prefix):]
 
 try:
-    engine = create_engine(DATABASE_URL) if DATABASE_URL else None
-except:
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True) if DATABASE_URL else None
+    if engine is None:
+        logger.error("DATABASE_URL не задан: бот работает без базы")
+except Exception:
+    logger.exception("Не удалось создать подключение к базе")
     engine = None
 
 bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
@@ -113,14 +118,12 @@ async def _try_v2(callback: types.CallbackQuery, state: FSMContext, action) -> b
     return True
 
 def get_all_user_ids():
-    if not engine: return []
-    try:
-        with engine.connect() as conn:
-            result = conn.execute(text("SELECT user_id FROM users"))
-            return [row[0] for row in result]
-    except Exception as e:
-        logger.error(f"DB Error: {e}")
-        return []
+    """Кому слать рассылку. Ошибку базы не прячет: иначе она выглядит как «0 получателей»."""
+    if not engine:
+        raise RuntimeError("нет подключения к базе данных")
+    with engine.connect() as conn:
+        # Отрицательные user_id у вошедших через Яндекс: Telegram у них нет, написать им нельзя
+        return [row[0] for row in conn.execute(text("SELECT user_id FROM users WHERE user_id > 0"))]
 
 def get_google_client():
     try:
@@ -133,7 +136,15 @@ def get_google_client():
         return None
 
 async def run_broadcast(chat_id: int, message_id: int):
-    users = get_all_user_ids()
+    try:
+        users = get_all_user_ids()
+    except Exception as e:
+        logger.exception("Рассылка не запустилась")
+        for admin in ADMIN_IDS:
+            try: await bot.send_message(admin, f"❌ Рассылка не запустилась, никому не отправлено: {escape(str(e)[:500])}")
+            except: pass
+        return
+
     for admin in ADMIN_IDS:
         try: await bot.send_message(admin, f"🚀 Рассылка началась ({len(users)} чел.)...")
         except: pass
@@ -149,7 +160,7 @@ async def run_broadcast(chat_id: int, message_id: int):
             pass
 
     for admin in ADMIN_IDS:
-        try: await bot.send_message(admin, f"✅ Рассылка завершена. Дошло: {count_ok}")
+        try: await bot.send_message(admin, f"✅ Рассылка завершена. Дошло: {count_ok} из {len(users)}")
         except: pass
 
 # Те же языки, что и на сайте (frontend/src/lib/lang.ts): им показываем русский, остальным английский

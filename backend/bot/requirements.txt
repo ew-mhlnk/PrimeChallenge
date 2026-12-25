@@ -1,8 +1,10 @@
-aiogram>=3.15.0
-sqlalchemy>=2.0.37
-psycopg2-binary>=2.9.10
-python-dotenv>=1.0.1
-pytz
-apscheduler
+# Версии закреплены: без этого каждая пересборка ставит самое новое,
+# и SQLAlchemy 2.1 однажды оставила бота без базы.
+aiogram==3.34.0
+sqlalchemy==2.0.29
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+pytz==2026.6
+apscheduler==3.11.4
 gspread==6.1.0
 oauth2client==4.1.3
