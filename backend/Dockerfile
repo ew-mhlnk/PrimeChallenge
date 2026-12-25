@@ -23,6 +23,10 @@ COPY . .
 # Открываем порт
 EXPOSE 8000
 
+# Coolify переводит игроков на новую версию, только когда API начал отвечать, а старую до этого не выключает.
+# Одной строкой: так её читает Coolify. В образе нет curl, поэтому проверяем питоном.
+HEALTHCHECK --interval=3s --timeout=5s --start-period=60s --retries=5 CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ping', timeout=4)"
+
 # Запуск
 # WEB_CONCURRENCY — число процессов API (по умолчанию 2). Каждый держит до 25 соединений с базой.
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2}"]

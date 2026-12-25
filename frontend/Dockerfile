@@ -29,4 +29,8 @@ COPY . .
 RUN npm run build
 
 EXPOSE 3000
-CMD ["npm", "start"]
+# Coolify переводит игроков на новую версию, только когда сайт начал отвечать, а старую до этого не выключает.
+# Одной строкой: так её читает Coolify.
+HEALTHCHECK --interval=3s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/robots.txt
+# Без npm: так сигнал остановки доходит до Next.js, и он сначала отвечает на начатые запросы
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

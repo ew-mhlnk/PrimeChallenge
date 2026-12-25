@@ -199,7 +199,7 @@ export function useActiveTournament(tournament: Tournament) {
           tournament_id: Number(id), round: m.round, match_number: Number(m.match_number), predicted_winner: String(m.predicted_winner),
         }));
         // keepalive: запрос дойдёт, даже если приложение сразу закрыли
-        await api('/api/picks/bulk', { method: 'POST', body: JSON.stringify(picks), keepalive: true });
+        await api('/api/picks/bulk', { method: 'POST', body: JSON.stringify(picks), keepalive: true, resend: () => true });
         savedEdits.current = savingEdits;
         // Пока сохраняли, выбор мог измениться: в кэш кладём только то, что совпадает с экраном
         if (edits.current === savingEdits) setSavedBracket(sent, bracketProgress(sent, Object.keys(sent)));
