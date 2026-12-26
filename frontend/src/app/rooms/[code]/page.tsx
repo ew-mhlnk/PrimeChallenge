@@ -7,7 +7,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { useApi } from '@/hooks/useApi';
 import { useRefreshRooms } from '@/hooks/useRefreshRooms';
 import { isGuest, requireLogin } from '@/lib/loginPrompt';
-import { Room, RoomRow, roomsApi, shareInvite, telegramRoomUrl } from '@/lib/rooms';
+import { Room, RoomRow, roomDescription, roomsApi, shareInvite, telegramRoomUrl } from '@/lib/rooms';
 import Sheet, { LockIcon, OPTION, OPTION_OFF, OPTION_ON, PrivacyPicker, ghostBtn, inputCls, primaryBtn } from '@/components/rooms/Sheet';
 import { Scope, ScopePills } from '@/components/rooms/ScopePills';
 import Screen from '@/components/Screen';
@@ -151,7 +151,8 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
       subtitle={room && (
         <>
           {room.is_private && <span className="mr-1 inline-block align-[-1px]"><LockIcon size={12} /></span>}
-          {t(`${room.members_count} в комнате`, `${room.members_count} ${room.members_count === 1 ? 'member' : 'members'}`)}{t(` · создал ${room.owner_name}`, ` · by ${room.owner_name}`)}
+          {room.by_tasks && t('Вход за задания', 'Entry by tasks')}{room.by_tasks && room.members_count > 0 && ' · '}
+          {(!room.by_tasks || room.members_count > 0) && t(`${room.members_count} в комнате`, `${room.members_count} ${room.members_count === 1 ? 'member' : 'members'}`)}{!room.by_tasks && t(` · создал ${room.owner_name}`, ` · by ${room.owner_name}`)}
         </>
       )}
       right={room?.is_member && (
@@ -161,8 +162,25 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         </button>
       )}>
       <div className="flex flex-col gap-4">
+        {/* Комната за задания: видна всем, но войти пока нельзя. Сюда встанут список заданий и кнопка входа */}
+        {room?.by_tasks && !room.is_member && (
+          <div className={CARD}>
+            <span className="flex size-12 items-center justify-center rounded-full bg-pc-chip text-pc-muted"><LockIcon size={20} /></span>
+            <p className={`mt-4 ${CARD_TITLE}`}>{t('Комната пока закрыта', 'This room is locked for now')}</p>
+            <p className={CARD_TEXT}>{t('Чтобы войти, нужно будет выполнить задания. Они скоро появятся здесь.', 'You’ll need to complete tasks to get in. They’ll appear here soon.')}</p>
+          </div>
+        )}
+
+        {/* О чём комната: пишет админ */}
+        {room?.by_tasks && roomDescription(room) && (
+          <section className={CARD}>
+            <h2 className={CARD_TITLE}>{t('О комнате', 'About the room')}</h2>
+            <p className="mt-2 whitespace-pre-line text-pretty text-[16px] leading-[24px] text-pc-muted [overflow-wrap:anywhere]">{roomDescription(room)}</p>
+          </section>
+        )}
+
         {/* Приглашение: ещё не в комнате */}
-        {room && !room.is_member && !room.is_pending && (
+        {room && !room.by_tasks && !room.is_member && !room.is_pending && (
           <div className={CARD}>
             <p className={CARD_TITLE}>{room.is_private ? t(`Закрытая комната «${room.name}»`, `Private room “${room.name}”`) : t(`Тебя позвали в «${room.name}»`, `You’re invited to “${room.name}”`)}</p>
             <p className={CARD_TEXT}>
@@ -210,7 +228,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
         )}
 
         {/* Позвать друзей: в комнате только создатель */}
-        {room?.is_member && room.members_count === 1 && (
+        {room?.is_member && !room.by_tasks && room.members_count === 1 && (
           <button type="button" onClick={share} className={`${CARD} ${CARD_LINK} flex w-full items-center justify-between gap-4 text-left`}>
             <span className="min-w-0">
               <span className={`block ${CARD_TITLE}`}>{t('Позови друзей', 'Invite friends')}</span>
@@ -220,7 +238,7 @@ export default function RoomPage({ params }: { params: Promise<{ code: string }>
           </button>
         )}
 
-        {board?.hidden ? (
+        {board?.hidden && room?.by_tasks ? null : board?.hidden ? (
           <div className={`${SURFACE} flex flex-col items-center rounded-[24px] px-6 py-10 text-center`}>
             <span className="flex size-12 items-center justify-center rounded-full bg-pc-chip text-pc-muted"><LockIcon size={20} /></span>
             <p className="mt-4 text-[17px] font-semibold leading-[22px]">{t('Таблица видна только участникам', 'Only members can see the table')}</p>

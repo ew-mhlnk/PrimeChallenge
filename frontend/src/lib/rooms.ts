@@ -7,12 +7,17 @@ export type Room = {
   code: string; name: string; owner_id: number; owner_name: string;
   members_count: number; is_member: boolean; is_owner: boolean;
   is_private: boolean; is_pending: boolean;
+  by_tasks: boolean;  // вход за задания: видна всем, но закрыта (is_private тоже true)
+  description: string | null; description_en: string | null;
   requests?: { user_id: number; username: string }[];  // заявки — видит только создатель
 };
 export type RoomRow = {
   user_id: number; username: string; score: number; correct_picks: number;
   rank: number; is_owner: boolean; is_me: boolean;
 };
+
+export const roomDescription = (r: Pick<Room, 'description' | 'description_en'>) =>
+  tr(r.description, r.description_en || r.description);
 
 export const roomsApi = <T,>(path: string, init?: RequestInit) => api<T>(`/api/rooms${path}`, init);
 

@@ -24,6 +24,7 @@ const EN: Record<string, string> = {
   'Слишком много новых комнат подряд, попробуй через час': 'Too many new rooms in a row, try again in an hour',
   'Не получилось создать комнату, попробуй ещё раз': 'Couldn’t create the room, please try again',
   'В комнате уже максимум участников': 'This room is already full',
+  'Вход за задания ещё не открыт': 'Entry by tasks isn’t open yet',
   'Слишком часто, подожди минуту': 'Too many tries, wait a minute',
   'У тебя уже много заявок без ответа, дождись решения по ним': 'You already have many pending requests, wait for a reply first',
   'Создатель не может выйти: сначала передай комнату другому участнику или удали её':

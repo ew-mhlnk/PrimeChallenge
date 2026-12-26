@@ -36,7 +36,8 @@ function RoomCard({ r, onClick }: { r: Room; onClick: () => void }) {
           <span className="truncate">{r.name}</span>
         </span>
         <span className="block truncate text-[13px] leading-[18px] text-pc-muted">
-          {t(`${r.members_count} в комнате`, `${r.members_count} ${r.members_count === 1 ? 'member' : 'members'}`)}{r.is_owner ? t(' · твоя', ' · yours') : mine ? '' : t(` · создал ${r.owner_name}`, ` · by ${r.owner_name}`)}
+          {r.by_tasks && <span className="font-semibold text-pc-text">{t('Вход за задания', 'Entry by tasks')}{r.members_count > 0 && ' · '}</span>}
+          {(!r.by_tasks || r.members_count > 0) && t(`${r.members_count} в комнате`, `${r.members_count} ${r.members_count === 1 ? 'member' : 'members'}`)}{r.is_owner ? t(' · твоя', ' · yours') : mine ? '' : r.by_tasks ? '' : t(` · создал ${r.owner_name}`, ` · by ${r.owner_name}`)}
         </span>
       </span>
       {r.is_owner && !!r.requests?.length && <RoomTag accent>{requestsText(r.requests.length)}</RoomTag>}
@@ -78,7 +79,7 @@ function RoomsInner() {
     return () => clearTimeout(timer);
   }, [q]);
 
-  // Каталог открытых комнат виден и гостям
+  // Каталог виден и гостям: комнаты за задания и открытые
   const catalog = useApi<Room[]>(`/api/rooms/public${search ? `?q=${encodeURIComponent(search)}` : ''}`, { keepPreviousData: true });
   const pub = catalog.data ?? (catalog.error ? [] : null);
 
@@ -149,7 +150,7 @@ function RoomsInner() {
         </section>
 
         <section>
-          <SectionHead title={t('Открытые комнаты', 'Open rooms')} />
+          <SectionHead title={t('Найти комнату', 'Find a room')} />
           <div className="mb-3 lg:max-w-[416px]"><SearchInput value={q} onChange={setQ} maxLength={60} placeholder={t('Найти по названию', 'Search by name')} /></div>
           {!others ? <Bones n={3} /> : others.length === 0 ? (
             <EmptyState className="min-h-[120px]" text={q ? t('Ничего не нашлось', 'Nothing found') : t('Открытых комнат пока нет. Создай первую!', 'No open rooms yet. Create the first one!')} />

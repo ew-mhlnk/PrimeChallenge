@@ -316,6 +316,10 @@ class Room(Base):
     name = Column(String(60), nullable=False)
     owner_id = Column(BigInteger, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
     is_private = Column(Boolean, nullable=False, server_default=sa_false(), default=False)
+    # Вход за задания: видна всем в каталоге, но закрыта (is_private тоже True). Создаёт и ведёт админ
+    by_tasks = Column(Boolean, nullable=False, server_default=sa_false(), default=False)
+    description = Column(String(500), nullable=True)
+    description_en = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
