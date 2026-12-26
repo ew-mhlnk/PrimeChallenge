@@ -4,6 +4,8 @@
 Смотреть комнату можно и без входа (превью для приглашения), вступать и управлять только со входом.
 Открытая комната: вступить может любой, она видна в каталоге. Закрытая: вступление по заявке,
 создатель одобряет, таблицу видят только участники, в каталоге её нет.
+Комната за задания (by_tasks): видна всем в каталоге, но закрыта, войти можно только выполнив задания.
+Её создаёт и ведёт админ в админке. Самих заданий пока нет, поэтому вход закрыт всем (см. join_room).
 """
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -66,6 +68,12 @@ class RoomPatch(BaseModel):
     is_private: Optional[bool] = None
 
 
+class TaskRoomIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    description: Optional[str] = Field(None, max_length=500)
+    description_en: Optional[str] = Field(None, max_length=500)
+
+
 def _clean_name(raw: str) -> str:
     name = " ".join(raw.split())
     if not name:
@@ -121,7 +129,7 @@ def _requests(db: Session, room_id: int) -> list[dict]:
 def _card(db: Session, room: models.Room, user_id: int) -> dict:
     owner = db.get(models.User, room.owner_id)
     status = _status(db, room.id, user_id)
-    is_owner = room.owner_id == user_id
+    is_owner = _is_owner(room, user_id)
     card = {
         "code": room.code,
         "name": room.name,
@@ -129,6 +137,9 @@ def _card(db: Session, room: models.Room, user_id: int) -> dict:
         "owner_name": _name(owner) if owner else "",
         "members_count": _members_count(db, room.id),
         "is_private": bool(room.is_private),
+        "by_tasks": bool(room.by_tasks),
+        "description": room.description,
+        "description_en": room.description_en,
         "is_member": status == MEMBER,
         "is_pending": status == PENDING,
         "is_owner": is_owner,
@@ -138,8 +149,13 @@ def _card(db: Session, room: models.Room, user_id: int) -> dict:
     return card
 
 
+def _is_owner(room: models.Room, user_id: int) -> bool:
+    """Комнатой за задания управляют только из админки, поэтому создателя в приложении у неё нет."""
+    return room.owner_id == user_id and not room.by_tasks
+
+
 def _own(room: models.Room, user: dict, what: str) -> None:
-    if room.owner_id != user["id"]:
+    if not _is_owner(room, user["id"]):
         raise HTTPException(status_code=403, detail=f"{what} может только создатель")
 
 
@@ -158,16 +174,17 @@ def public_rooms(
     db: Session = Depends(get_db),
     user: dict = Depends(get_optional_user),
 ):
-    """Каталог открытых комнат: самые большие сверху, можно искать по названию."""
+    """Каталог: комнаты за задания, потом открытые от больших к маленьким. Можно искать по названию."""
     members = (db.query(models.RoomMember.room_id, func.count(models.RoomMember.id).label("n"))
                .filter(models.RoomMember.status == MEMBER)
                .group_by(models.RoomMember.room_id).subquery())
     query = (db.query(models.Room)
-             .join(members, members.c.room_id == models.Room.id)
-             .filter(models.Room.is_private.is_(False)))
+             .outerjoin(members, members.c.room_id == models.Room.id)
+             .filter(models.Room.by_tasks.is_(True)
+                     | (models.Room.is_private.is_(False) & members.c.n.isnot(None))))
     if q.strip():
         query = query.filter(models.Room.name.ilike(f"%{q.strip()}%"))
-    rooms = query.order_by(members.c.n.desc(), models.Room.created_at.desc()).limit(30).all()
+    rooms = query.order_by(models.Room.by_tasks.desc(), func.coalesce(members.c.n, 0).desc(), models.Room.created_at.desc()).limit(30).all()
     return [_card(db, r, user["id"]) for r in rooms]
 
 
@@ -212,7 +229,7 @@ def rooms_rating(
         if not r:
             continue
         rows.append({"code": r.code, "name": r.name, "is_private": bool(r.is_private),
-                     "members_count": int(counts.get(rid, 0)), "played": played,
+                     "by_tasks": bool(r.by_tasks), "members_count": int(counts.get(rid, 0)), "played": played,
                      "score": score, "correct_picks": correct, "avg": round(score / played, 1),
                      "is_mine": rid in mine})
     rows.sort(key=lambda x: (-x["score"], -x["avg"], x["name"].lower()))
@@ -226,29 +243,32 @@ def rooms_rating(
     return {"season": season, "tournament_id": tournament_id, "rows": top + extra, "total": len(rows)}
 
 
-@router.post("")
-def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
-    name = _clean_name(body.name)
-    owned = db.query(func.count(models.Room.id)).filter_by(owner_id=user["id"]).scalar() or 0
-    if owned >= MAX_ROOMS_PER_OWNER:
-        raise HTTPException(status_code=400, detail=f"Можно создать не больше {MAX_ROOMS_PER_OWNER} комнат")
-    recent = db.query(func.count(models.Room.id)) \
-        .filter(models.Room.owner_id == user["id"], models.Room.created_at > _ago(hours=1)).scalar() or 0
-    if recent >= MAX_CREATE_PER_HOUR:
-        raise HTTPException(status_code=429, detail="Слишком много новых комнат подряд, попробуй через час")
-    _ensure_user(db, user)
+def _add_room(db: Session, user: dict, **fields) -> models.Room:
     for _ in range(5):
-        code = _new_code(db)
-        room = models.Room(code=code, name=name, owner_id=user["id"], is_private=body.is_private)
+        room = models.Room(code=_new_code(db), owner_id=user["id"], **fields)
         db.add(room)
         try:
             db.flush()
-            break
+            return room
         except IntegrityError:
             db.rollback()
             _ensure_user(db, user)
-    else:
-        raise HTTPException(status_code=500, detail="Не получилось создать комнату, попробуй ещё раз")
+    raise HTTPException(status_code=500, detail="Не получилось создать комнату, попробуй ещё раз")
+
+
+@router.post("")
+def create_room(body: RoomIn, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
+    name = _clean_name(body.name)
+    owned = db.query(func.count(models.Room.id)).filter_by(owner_id=user["id"], by_tasks=False).scalar() or 0
+    if owned >= MAX_ROOMS_PER_OWNER:
+        raise HTTPException(status_code=400, detail=f"Можно создать не больше {MAX_ROOMS_PER_OWNER} комнат")
+    recent = db.query(func.count(models.Room.id)) \
+        .filter(models.Room.owner_id == user["id"], models.Room.by_tasks.is_(False),
+                models.Room.created_at > _ago(hours=1)).scalar() or 0
+    if recent >= MAX_CREATE_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Слишком много новых комнат подряд, попробуй через час")
+    _ensure_user(db, user)
+    room = _add_room(db, user, name=name, is_private=body.is_private)
     db.add(models.RoomMember(room_id=room.id, user_id=user["id"], status=MEMBER))
     db.commit()
     return _card(db, room, user["id"])
@@ -261,9 +281,11 @@ def room_info(code: str, db: Session = Depends(get_db), user: dict = Depends(get
 
 @router.post("/{code}/join")
 def join_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
-    """Открытая — сразу в комнате; закрытая — заявка, ждёт создателя."""
+    """Открытая — сразу в комнате; закрытая — заявка, ждёт создателя; за задания — пока закрыта для всех."""
     room = _room(db, code)
     if _status(db, room.id, user["id"]) is None:
+        if room.by_tasks:  # здесь появится проверка заданий: выполнены — статус MEMBER, без заявки
+            raise HTTPException(status_code=403, detail="Вход за задания ещё не открыт")
         if _members_count(db, room.id) >= MAX_MEMBERS:
             raise HTTPException(status_code=400, detail="В комнате уже максимум участников")
         mine = db.query(models.RoomMember).filter(models.RoomMember.user_id == user["id"])
@@ -284,7 +306,7 @@ def join_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get
 @router.post("/{code}/leave")
 def leave_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     room = _room(db, code)
-    if room.owner_id == user["id"]:
+    if _is_owner(room, user["id"]):
         raise HTTPException(status_code=400, detail="Создатель не может выйти: сначала передай комнату другому участнику или удали её")
     db.query(models.RoomMember).filter_by(room_id=room.id, user_id=user["id"]).delete()
     db.commit()
@@ -365,8 +387,7 @@ def decline_request(code: str, member_id: int, db: Session = Depends(get_db), us
 @router.delete("/{code}")
 def delete_room(code: str, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     room = _room(db, code)
-    if room.owner_id != user["id"]:
-        raise HTTPException(status_code=403, detail="Удалить комнату может только создатель")
+    _own(room, user, "Удалить комнату")
     db.query(models.RoomMember).filter_by(room_id=room.id).delete()
     db.delete(room)
     db.commit()
@@ -376,8 +397,7 @@ def delete_room(code: str, db: Session = Depends(get_db), user: dict = Depends(g
 @router.delete("/{code}/members/{member_id}")
 def remove_member(code: str, member_id: int, db: Session = Depends(get_db), user: dict = Depends(get_current_user)):
     room = _room(db, code)
-    if room.owner_id != user["id"]:
-        raise HTTPException(status_code=403, detail="Убирать участников может только создатель")
+    _own(room, user, "Убирать участников")
     if member_id == room.owner_id:
         raise HTTPException(status_code=400, detail="Создателя убрать нельзя")
     db.query(models.RoomMember).filter_by(room_id=room.id, user_id=member_id).delete()
@@ -420,7 +440,7 @@ def room_leaderboard(
 
     rows = [{"user_id": m.user_id, "username": _name(m),
              "score": sums.get(m.user_id, (0, 0))[0], "correct_picks": sums.get(m.user_id, (0, 0))[1],
-             "is_owner": m.user_id == room.owner_id, "is_me": m.user_id == user["id"]}
+             "is_owner": _is_owner(room, m.user_id), "is_me": m.user_id == user["id"]}
             for m in members]
     rows.sort(key=lambda r: (-r["score"], -r["correct_picks"], r["username"].lower()))
     rank, prev = 0, None
@@ -431,7 +451,7 @@ def room_leaderboard(
     return {"room": card, "season": season, "tournament_id": tournament_id, "rows": rows, "hidden": False}
 
 
-# ---------- Админка: комнаты с жалобами, удаление ----------
+# ---------- Админка: комнаты с жалобами, удаление, комнаты за задания ----------
 
 @admin_router.get("")
 def admin_rooms(q: str = Query("", max_length=60), db: Session = Depends(get_db), _: int = Depends(require_admin)):
@@ -451,6 +471,34 @@ def admin_rooms(q: str = Query("", max_length=60), db: Session = Depends(get_db)
         out.append({**card, "reports": int(n), "reasons": reasons,
                     "created_at": room.created_at.isoformat() if room.created_at else None})
     return out
+
+
+def _task_fields(body: TaskRoomIn) -> dict:
+    return {"name": _clean_name(body.name),
+            "description": (body.description or "").strip() or None,
+            "description_en": (body.description_en or "").strip() or None}
+
+
+@admin_router.post("")
+def admin_create_task_room(body: TaskRoomIn, db: Session = Depends(get_db), admin_id: int = Depends(require_admin)):
+    """Комната за задания. Админ в неё не вступает: в розыгрыше и таблице только игроки."""
+    fields = _task_fields(body)
+    user = {"id": admin_id}
+    _ensure_user(db, user)
+    room = _add_room(db, user, is_private=True, by_tasks=True, **fields)
+    db.commit()
+    return _card(db, room, 0)
+
+
+@admin_router.patch("/{code}")
+def admin_update_task_room(code: str, body: TaskRoomIn, db: Session = Depends(get_db), _: int = Depends(require_admin)):
+    room = _room(db, code)
+    if not room.by_tasks:
+        raise HTTPException(status_code=400, detail="Менять здесь можно только комнаты за задания")
+    for k, v in _task_fields(body).items():
+        setattr(room, k, v)
+    db.commit()
+    return _card(db, room, 0)
 
 
 @admin_router.post("/{code}/dismiss")

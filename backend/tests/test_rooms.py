@@ -193,3 +193,48 @@ def test_rooms_rating(rooms):
     # Гость тоже видит
     current["u"] = None
     assert api.get("/rooms/rating", params={"year": 2026}).json()["total"] == 2
+
+
+def test_task_room(rooms, admin_headers):
+    """Комната за задания: видна всем в каталоге, но войти, посмотреть таблицу и управлять ей из приложения нельзя."""
+    from routers import rooms as r
+    api, current = rooms
+    api.app.include_router(r.admin_router, prefix="/admin/rooms")
+    open_code = api.post("/rooms", json={"name": "Открытая"}).json()["code"]
+    # Игрок такую комнату сделать не может: лишнее поле не действует, в админку его не пускают
+    assert not api.post("/rooms", json={"name": "Хитрая", "by_tasks": True}).json()["by_tasks"]
+    body = {"name": "  Розыгрыш  AO ", "description": " Призы ", "description_en": ""}
+    assert api.post("/admin/rooms", json=body).status_code == 401
+    assert api.post("/admin/rooms", json={**body, "name": "пиздец"}, headers=admin_headers).status_code == 422
+
+    room = api.post("/admin/rooms", json=body, headers=admin_headers).json()
+    code = room["code"]
+    assert room["name"] == "Розыгрыш AO" and room["by_tasks"] and room["is_private"] and room["members_count"] == 0
+    assert room["description"] == "Призы" and room["description_en"] is None
+
+    # В каталоге первая, хотя в ней никого; ищется по названию; гость тоже видит
+    for u in (BOB, None):
+        current["u"] = u
+        assert [x["code"] for x in api.get("/rooms/public").json()][0] == code
+        assert [x["code"] for x in api.get("/rooms/public", params={"q": "розыгрыш"}).json()] == [code]
+        assert api.get(f"/rooms/{code}/leaderboard").json()["hidden"]
+
+    # Войти нельзя, следов не остаётся
+    current["u"] = BOB
+    assert api.post(f"/rooms/{code}/join").status_code == 403
+    assert api.get(f"/rooms/{code}").json()["members_count"] == 0 and api.get("/rooms").json() == []
+
+    # Даже админ, создавший комнату, не откроет её кнопками из приложения
+    current["u"] = {"id": 1, "first_name": "Admin"}
+    assert not api.get(f"/rooms/{code}").json()["is_owner"]
+    assert api.patch(f"/rooms/{code}", json={"is_private": False}).status_code == 403
+    assert api.delete(f"/rooms/{code}").status_code == 403
+    assert api.post(f"/rooms/{code}/join").status_code == 403
+
+    # Правит и удаляет админка; обычные комнаты там не правятся
+    new = {"name": "Розыгрыш RG", "description": None, "description_en": "Prizes"}
+    assert api.patch(f"/admin/rooms/{open_code}", json=new, headers=admin_headers).status_code == 400
+    card = api.patch(f"/admin/rooms/{code}", json=new, headers=admin_headers).json()
+    assert (card["name"], card["description"], card["description_en"]) == ("Розыгрыш RG", None, "Prizes")
+    assert api.delete(f"/admin/rooms/{code}", headers=admin_headers).status_code == 200
+    assert api.get(f"/rooms/{code}").status_code == 404
