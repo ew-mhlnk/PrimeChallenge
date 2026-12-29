@@ -24,6 +24,7 @@ from database.models import (
     User,
 )
 from services import admin_picks, bracket_v2, bracket_v2_public
+from services.team_event import TEAM_TOUR, ensure_teams
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -212,11 +213,15 @@ def _season_player_ids(db: Session):
 
 @router.get("/players")
 def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_photo: bool = False,
-                 tour: Optional[str] = Query(None, pattern="^(ATP|WTA|none)$"), country: Optional[str] = None,
+                 tour: Optional[str] = Query(None, pattern="^(ATP|WTA|TEAM|none)$"), country: Optional[str] = None,
                  in_season: bool = False, sort: str = Query("name", pattern="^(name|name_ru|newest)$"),
                  limit: int = Query(50, le=500), offset: int = 0,
                  _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    if tour == TEAM_TOUR:
+        ensure_teams(db)
     query = db.query(Player)
+    if tour != TEAM_TOUR:  # страны United Cup лежат в том же справочнике, но игроками не считаются
+        query = query.filter(Player.tour.is_distinct_from(TEAM_TOUR))
     if q:
         like = f"%{q.strip()}%"
         from database.models import PlayerAlias
@@ -244,15 +249,16 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_phot
 @router.get("/players/facets")
 def player_facets(_: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Цифры для фильтров: сколько игроков по турам и странам, сколько без перевода и без фото."""
-    countries = (db.query(Player.country, func.count()).filter(Player.country.isnot(None), Player.country != "")
+    people = db.query(Player).filter(Player.tour.is_distinct_from(TEAM_TOUR))
+    countries = (db.query(Player.country, func.count()).filter(Player.tour.is_distinct_from(TEAM_TOUR), Player.country.isnot(None), Player.country != "")
                  .group_by(Player.country).order_by(func.count().desc()).all())
     tours = dict(db.query(Player.tour, func.count()).group_by(Player.tour).all())
     return {
-        "total": db.query(Player).count(),
+        "total": people.count(),
         "tours": {"ATP": tours.get("ATP", 0), "WTA": tours.get("WTA", 0), "none": tours.get(None, 0)},
         "countries": [{"country": c, "count": n} for c, n in countries],
-        "missing_ru": db.query(Player).filter(or_(Player.name_ru.is_(None), Player.name_ru == "")).count(),
-        "missing_photo": db.query(Player).filter(or_(Player.photo_url.is_(None), Player.photo_url == "")).count(),
+        "missing_ru": people.filter(or_(Player.name_ru.is_(None), Player.name_ru == "")).count(),
+        "missing_photo": people.filter(or_(Player.photo_url.is_(None), Player.photo_url == "")).count(),
         "in_season": len(_season_player_ids(db)),
     }
 

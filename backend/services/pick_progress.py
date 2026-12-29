@@ -16,9 +16,12 @@ def _v2(db: Session, ids: list[int], user_id: int):
     return db.execute(text("""
         SELECT m.tournament_id, count(p.id), count(*)
         FROM bracket_matches m
+        JOIN tournaments t ON t.id = m.tournament_id
         LEFT JOIN bracket_picks p ON p.tournament_id = m.tournament_id AND p.round_no = m.round_no
              AND p.position = m.position AND p.user_id = :u
         WHERE m.tournament_id = ANY(:ids) AND m.status IS DISTINCT FROM 'bye'
+          -- United Cup: матч начался, а прогноза нет. Заполнить его уже нельзя
+          AND NOT (t.type ILIKE '%united cup%' AND p.id IS NULL AND (m.winner_id IS NOT NULL OR coalesce(m.scheduled_at <= now(), false)))
         GROUP BY m.tournament_id"""), {"ids": ids, "u": user_id}).all()
 
 

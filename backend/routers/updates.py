@@ -40,7 +40,8 @@ def _tournament(db: Session, tid: int):
     else:
         draws = (db.query(models.TrueDraw).filter(models.TrueDraw.tournament_id == tid)
                  .order_by(models.TrueDraw.round, models.TrueDraw.match_number, models.TrueDraw.id).all())
-    rows = [[d.round, d.match_number, d.player1, d.player2, d.winner, d.set1, d.set2, d.set3, d.set4, d.set5]
+    rows = [[d.round, d.match_number, d.player1, d.player2, d.winner, d.set1, d.set2, d.set3, d.set4, d.set5,
+             getattr(d, "closes_at", None)]
             for d in draws]
     # Пересчёт очков переписывает строки лидерборда, только когда очки изменились (utils/score_calculator.py)
     scores = db.query(func.max(models.Leaderboard.id)).filter(models.Leaderboard.tournament_id == tid).scalar()

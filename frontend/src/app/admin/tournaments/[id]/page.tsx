@@ -25,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { isTeamEvent } from '@/lib/teamEvent';
 import { Textarea } from '@/components/ui/textarea';
 
 const TEXT_FIELDS = ['name', 'name_en', 'description_en', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date'] as const;
@@ -90,7 +91,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
+          <Field label="Прогнозы закрываются" hint={isTeamEvent(form) ? 'Закроет всё, что ещё открыто: полуфиналы, финал и оставшиеся четвертьфиналы. Более ранние матчи закрываются сами, их время ставится в матче.' : undefined}><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
         </CardContent>
       </Card>
       )}
@@ -109,7 +110,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
             fallback={{ dates: t.dates, month: t.month }}
           />
           <div className="sm:col-span-2"><Field label="Тег"><TagPicker value={form.tag || ''} onChange={(v) => setForm({ ...form, tag: v })} /></Field></div>
-          <Field label="Категория"><Input value={form.type || ''} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
+          <Field label="Категория" hint="United Cup: в сетке будут страны, а не игроки"><Input value={form.type || ''} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
           <Field label="Покрытие"><Input value={form.surface || ''} onChange={set('surface')} placeholder="Хард" /></Field>
           <div className="sm:col-span-2"><Field label="Действующий чемпион"><Input value={form.defending_champion || ''} onChange={set('defending_champion')} /></Field></div>
           <div className="sm:col-span-2"><Field label="Картинка"><ImageField value={form.image_url || ''} onChange={(v) => setForm({ ...form, image_url: v })} /></Field></div>
@@ -418,6 +419,7 @@ export default function TournamentPage() {
       <MatchSheet
         match={selected?.match || null}
         roundLabel={selected?.label || ''}
+        team={isTeamEvent(t)}
         issues={(draw?.issues || []).filter((i) => i.match_id === selectedId)}
         onClose={() => setSelectedId(null)}
         onDraw={(d) => {

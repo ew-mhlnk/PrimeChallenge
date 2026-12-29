@@ -10,8 +10,8 @@ import { EASE_OUT } from '../home/shared';
 // сжимается в плотный список (то самое «сужение»). Анимируются только transform и opacity.
 
 const CARD_H = 136; // 16 + 48 + 8 + 48 + 16
+export const NOTE_CARD_H = CARD_H + 26; // с подписью над игроками: 18 + 8
 const GAP = 12;
-const PITCH = CARD_H + GAP;
 const COL_GAP = 24;
 const MOVE = { duration: 0.45, ease: EASE_OUT };
 
@@ -25,9 +25,11 @@ type Props<M> = {
   connect: (round: string) => boolean;
   onSwipe: (dir: 1 | -1) => void;
   empty?: React.ReactNode;
+  cardH?: number;
 };
 
-export default function RoundsTrack<M>({ rounds, active, matchesOf, keyOf, renderCard, connect, onSwipe, empty }: Props<M>) {
+export default function RoundsTrack<M>({ rounds, active, matchesOf, keyOf, renderCard, connect, onSwipe, empty, cardH = CARD_H }: Props<M>) {
+  const PITCH = cardH + GAP;
   const boxRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -92,7 +94,7 @@ export default function RoundsTrack<M>({ rounds, active, matchesOf, keyOf, rende
                   ))}
                   {showLines && list.map((m, i) => {
                     if (i % 2 || i + 1 >= list.length) return null;
-                    const top = yOf(c, i) + CARD_H / 2;
+                    const top = yOf(c, i) + cardH / 2;
                     const span = yOf(c, i + 1) - yOf(c, i);
                     return (
                       // Скобки появляются, когда колонка встала на место: их высота не анимируется

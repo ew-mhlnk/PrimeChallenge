@@ -18,6 +18,7 @@ export interface BracketMatch {
   player2: Player;
   predicted_winner?: string | null;
   actual_winner?: string | null;
+  closes_at?: string | null;  // United Cup: когда закрывается прогноз на этот матч
   scores?: string[];
 
   // Поля статусов

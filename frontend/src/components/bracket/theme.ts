@@ -1,19 +1,22 @@
 import { Tournament } from '@/types';
 import { tourOf } from '../home/shared';
 import { tr } from '@/lib/lang';
+import { isTeamEvent } from '@/lib/teamEvent';
 
 // Цвет тура ведёт весь экран сетки (макеты 03a фиолетовый WTA и 03b синий ATP)
 export type Accent = {
   tour: 'ATP' | 'WTA';
-  // Подпись тега тура: ATP, WTA или ТБШ (золотой, как в календаре)
+  // Подпись тега тура: ATP, WTA, ТБШ (золотой, как в календаре) или «Сборные» у United Cup
   label: string;
   labelCls: string;
   fill: string;
   text: string;
   grad: string;
+  team?: boolean; // United Cup: играют страны
 };
 
 export function accentOf(t: Pick<Tournament, 'type' | 'tag' | 'name'>): Accent {
+  if (isTeamEvent(t)) return { ...ATP, label: tr('Сборные', 'Teams'), team: true };
   const slam = /ТБШ|SLAM|GRAND/i.test(`${t.tag || ''} ${t.type || ''}`);
   // У турниров Большого шлема тур в названии: «Australian Open Ж» / «… М»
   const wta = slam ? /\sЖ$|WTA|женск/i.test(`${t.name || ''} ${t.type || ''}`) : tourOf(t) === 'WTA';

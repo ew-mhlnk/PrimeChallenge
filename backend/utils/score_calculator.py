@@ -14,6 +14,7 @@ SCORING_SYSTEM = {
     "LEVEL_1000": { "R128": 1, "R64": 1, "R32": 2, "R16": 4, "QF": 8, "SF": 12, "F": 16, "Champion": 0 },
     "LEVEL_500": { "R64": 1, "R48": 1, "R32": 1, "R16": 2, "QF": 4, "SF": 8, "F": 12, "Champion": 0 },
     "LEVEL_250": { "R64": 1, "R32": 1, "R16": 2, "QF": 3, "SF": 4, "F": 6, "Champion": 0 },
+    "TEAM": { "QF": 4, "SF": 8, "F": 12, "Champion": 0 },  # United Cup: как у турниров 500
     "DEFAULT": { "R128": 1, "R64": 1, "R32": 2, "R16": 4, "QF": 8, "SF": 16, "F": 32, "Champion": 0 }
 }
 
@@ -26,6 +27,7 @@ def get_tournament_weights(tournament: models.Tournament) -> dict:
     if not tournament: return SCORING_SYSTEM["DEFAULT"]
     t_type = (tournament.type or "").upper()
     t_tag = (tournament.tag or "").upper()
+    if "UNITED CUP" in t_type: return SCORING_SYSTEM["TEAM"]
     if "SLAM" in t_type or "ТБШ" in t_tag or "GRAND" in t_type: return SCORING_SYSTEM["GRAND_SLAM"]
     if "1000" in t_type: return SCORING_SYSTEM["LEVEL_1000"]
     if "500" in t_type: return SCORING_SYSTEM["LEVEL_500"]

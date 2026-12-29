@@ -59,8 +59,8 @@ export function useClosedTournament(tournament: Tournament) {
   const hasPicks = !!tournament.has_picks;
   const trueBracket = useMemo(() => buildTrueBracket(tournament), [tournament]);
 
-  // Со своим прогнозом начинаем со второго раунда
-  const [initialRound] = useState(hasPicks && rounds.length > 1 ? rounds[1] : null);
+  // Со своим прогнозом начинаем со второго раунда, а если всего 8 участников, то с первого
+  const [initialRound] = useState(hasPicks && rounds.length > 1 && rounds[0] !== 'QF' ? rounds[1] : null);
   const [chosenRound, setSelectedRound] = useState<string | null>(null);
   const selectedRound = pickRound(rounds, chosenRound ?? initialRound, tournament.starting_round);
 

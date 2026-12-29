@@ -11,6 +11,7 @@ from utils.bracket import generate_bracket
 from utils.bracket_status import enrich_bracket_with_status, reconstruct_fantasy_bracket
 from services import bracket_v2_public as v2
 from services.pick_progress import open_progress
+from services.team_event import is_team_event
 from utils import cache, fastjson
 
 router = APIRouter()
@@ -85,7 +86,7 @@ def _view(db: Session, tournament: models.Tournament, user_id: int, status_str: 
 
     if always_results or status_str in ["CLOSED", "COMPLETED"]:
         try:
-            bracket = reconstruct_fantasy_bracket(bracket, user_picks)
+            bracket = reconstruct_fantasy_bracket(bracket, user_picks, repicks=is_team_event(tournament))
             bracket = enrich_bracket_with_status(bracket, true_draws)
         except Exception as e:
             logger.error(f"Error applying fantasy logic: {e}")

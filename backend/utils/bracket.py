@@ -53,6 +53,7 @@ def generate_bracket(tournament, true_draws, user_picks, rounds) -> Dict[str, Li
                 "predicted_winner": user_pick_winner,
                 "actual_winner": winner_raw,
                 "scores": scores,
+                "closes_at": getattr(true_match, "closes_at", None),  # United Cup: у матча своё закрытие
                 
                 # --- ВАЖНО: Инициализация полей для логики статусов ---
                 "status": "PENDING",

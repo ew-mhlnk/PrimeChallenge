@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, BracketPick, Leaderboard, Player, Tournament, TournamentStatus, UserScore
 from services.bracket_v2 import round_label, rounds_count
+from services.team_event import closes_at, is_team_event, match_closed
 from utils.score_calculator import get_tournament_weights
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,7 @@ def legacy_rows(db: Session, t: Tournament):
     names = display_names(db, matches)
     rows = []
     final_winner = None
+    team = is_team_event(t)
     last_round = rounds_count(t.draw_size) if t.draw_size else 0
     for m in matches:
         sets = (m.score or "").split()
@@ -112,6 +114,7 @@ def legacy_rows(db: Session, t: Tournament):
             id=m.id, tournament_id=t.id, round=label, match_number=m.position,
             player1=_side(m, m.player1_id, names, False), player2=_side(m, m.player2_id, names, True),
             winner=names.get(m.winner_id) if m.winner_id else None,
+            closes_at=closes_at(m, t) if team else None,
             **{f"set{i + 1}": (sets[i] if i < len(sets) else None) for i in range(5)},
         )
         rows.append(row)
@@ -119,7 +122,7 @@ def legacy_rows(db: Session, t: Tournament):
             final_winner = names.get(m.winner_id)
     if final_winner:
         rows.append(SimpleNamespace(id=0, tournament_id=t.id, round="Champion", match_number=1,
-                                    player1=final_winner, player2=None, winner=final_winner,
+                                    player1=final_winner, player2=None, winner=final_winner, closes_at=None,
                                     set1=None, set2=None, set3=None, set4=None, set5=None))
     return rows, names
 
@@ -168,6 +171,13 @@ def save_picks(db: Session, t: Tournament, user_id: int, picks: list) -> list:
         if pid is None:
             raise HTTPException(400, f"Игрока «{p.predicted_winner}» нет в сетке")
         chosen[(rno, p.match_number)] = pid
+
+    if is_team_event(t):
+        # Начавшийся матч: остаётся то, что игрок успел сохранить, присланное сейчас не берём
+        closed = {(m.round_no, m.position) for m in matches if match_closed(m)}
+        chosen = {slot: pid for slot, pid in chosen.items() if slot not in closed}
+        chosen |= {(p.round_no, p.position): p.player_id for p in db.query(BracketPick).filter(
+            BracketPick.tournament_id == t.id, BracketPick.user_id == user_id) if (p.round_no, p.position) in closed}
 
     db.query(BracketPick).filter(BracketPick.tournament_id == t.id, BracketPick.user_id == user_id).delete(
         synchronize_session=False)
