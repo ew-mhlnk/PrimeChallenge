@@ -1,0 +1,202 @@
+"""Расписание с сайтов туров: разбор страниц, сохранение с отметкой о переносах, сверка сетки."""
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from services import site_schedule as ss
+
+
+def uc_match(p1, p2, utc, shown):
+    def side(cls, p):
+        link = f'<a href="/en/players/{p[0].lower().replace(" ", "-")}/{p[1]}"><span>{p[0]}</span></a>' if p else ""
+        return f'<div class="{cls}"><div class="names">{link}</div></div>'
+    return (f'<div class="match-item"><div class="match-info"><div class="round">RR</div>'
+            f'<div class="match-time" data-utc="{utc}" data-displaytime="{shown}">{shown}</div></div>'
+            f'{side("match-player", p1)}{side("match-opponent", p2)}</div>')
+
+
+def uc_page(day="2027-01-02", n=2, court="Ken Rosewall Arena", first_utc="2027-01-01 23:30:00",
+            first="Starts at 10:30 am"):
+    options = "".join(f'<option value="{i}" {"selected" if i == n else ""}>Day {i}</option>' for i in (3, 2, 1))
+    return f'''<div class="atp_uc-scheduled" data-matchdate="{day}"><select id="dailyScheduleDropdown">
+      <option value="">Day</option>{options}</select>
+      <div class="match-group"><div class="match-group-players"><div class="player"><div class="name">FRA</div></div>
+      <div class="status">0 - 0 <span>Sydney - Group D</span></div><div class="opponent"><div class="name">GBR</div></div></div>
+      <div class="schedule"><div class="location">{court}</div>
+      {uc_match(("Diane Parry", "327077"), ("Emma Raducanu", "328366"), first_utc, first)}
+      {uc_match(("Arthur Fils", "f0f1"), ("Arthur Fery", "f0dm"), "", "Followed By")}
+      {uc_match(None, None, "", "Followed By / Doubles Match - FRA vs GBR")}</div></div></div>'''
+
+
+def wta_match(mid, a, b):
+    def side(s, name):
+        return f'<div class="js-team-{s}-players"><span class="match-table__player-fullname">{name}</span></div>'
+    return (f'<div class="tennis-match" data-status="U" data-match-id="{mid}"><div class="js-match-round">Round of 32</div>'
+            f'{side("a", a)}{side("b", b)}</div>')
+
+
+WTA_PAGE = f'''<section class="tournament-oop" data-utcOffset="+1000"><section class="js-oop-day" data-date="2027-01-04"><!--
+  <div class="tournament-oop__court"><header class="court-header"><h3 class="court-header__name">Pat Rafter Arena</h3>
+  <span class="js-start-time" data-start-time="11:00 AM"></span></header>
+  {wta_match("LS031", "A. Sabalenka", "C. Bucsa")}{wta_match("LS030", "E. Rybakina", "S. Zhang")}
+  {wta_match("LD004", "Hsieh", "Hon")}</div> --></section></section>'''
+
+
+def draw_page(first):
+    def match(i, a, b):
+        def side(s, slug):
+            if slug == "BYE":
+                return f'<div class="js-team-{s}-players"><div class="match-table__player-name--bye"><span>BYE</span></div></div>'
+            link = f'<a href="/players/1/{slug}"><span class="match-table__player-fullname">X</span></a>' if slug else ""
+            return f'<div class="js-team-{s}-players">{link}</div>'
+        return f'<div class="tennis-match js-match-0800-2027-LS00{i}">{side("a", a)}{side("b", b)}</div>'
+    rounds = [first, [(None, None)] * 2, [(None, None)]]
+    return '<div class="tournament-draw__tab">' + "".join(
+        '<div class="js-round-container">' + "".join(match(i, *m) for i, m in enumerate(r)) + "</div>" for r in rounds) + "</div>"
+
+
+class Page:
+    def __init__(self, text="", data=None):
+        self.text, self.data = text, data
+
+    def json(self):
+        return self.data
+
+
+def test_sources():
+    assert ss.schedule_source("https://www.unitedcup.com/en/scores/schedule?day=2") == "unitedcup"
+    assert ss.wta_parts("https://www.wtatennis.com/tournaments/800/brisbane/2027/order-of-play") == ("800", "brisbane", "2027")
+    for url in (None, "", "https://www.atptour.com/en/scores/current/perth-sydney/9900/country-schedule",
+                "https://unitedcup.com.evil.io/", "https://evil.io/?www.wtatennis.com/tournaments/1/a/2027"):
+        assert ss.schedule_source(url) is None
+
+
+def test_united_cup_day():
+    day, current, numbers, items = ss.parse_united_cup(uc_page())
+    assert (day, current, numbers) == (date(2027, 1, 2), 2, [1, 2, 3])
+    first, second, pair = items
+    assert (first.player1, first.player2, first.court, first.position) == ("Diane Parry", "Emma Raducanu", "Ken Rosewall Arena", 1)
+    assert first.starts_at == datetime(2027, 1, 1, 23, 30, tzinfo=timezone.utc) and first.time_text == "Starts at 10:30 am"
+    assert second.starts_at is None and second.time_text == "Followed By"
+    assert (pair.player1, pair.kind, pair.time_text) == ("FRA (пара)", "doubles", "Followed By")
+    with pytest.raises(ss.SiteError):
+        ss.parse_united_cup("<html></html>")
+
+
+def test_near_days_only(monkeypatch):
+    asked = []
+
+    def fake(url, params=None):
+        n = (params or {}).get("day", 1)
+        asked.append(n)
+        return Page(uc_page(day=f"2027-01-0{n}", n=n))
+    monkeypatch.setattr(ss, "_get", fake)
+    monkeypatch.setattr(ss, "PAUSE", 0)
+    ss.fetch_united_cup(True, date(2027, 1, 1))
+    assert asked == [1, 2]
+    asked.clear()
+    ss.fetch_united_cup(False, date(2027, 1, 1))
+    assert asked == [1, 2, 3]
+
+
+def test_wta_day():
+    items, days = ss.parse_wta_schedule(WTA_PAGE, [
+        {"MatchID": "LS030", "MatchState": "U", "NotBeforeText": "Not Before", "NotBeforeISOTime": "2027-01-04T13:00:00+10:00"},
+        {"MatchID": "LD004", "MatchState": "P"}])
+    assert days == {date(2027, 1, 4)}
+    assert [(i.key, i.court, i.position, i.status, i.kind) for i in items] == [
+        ("LS031", "Pat Rafter Arena", 1, "planned", "singles"), ("LS030", "Pat Rafter Arena", 2, "planned", "singles"),
+        ("LD004", "Pat Rafter Arena", 3, "live", "doubles")]
+    assert items[0].starts_at.astimezone(timezone.utc) == datetime(2027, 1, 4, 1, 0, tzinfo=timezone.utc)
+    assert items[1].starts_at.astimezone(timezone.utc) == datetime(2027, 1, 4, 3, 0, tzinfo=timezone.utc)
+    assert ss.parse_wta_schedule("<main></main>", []) == ([], set())  # расписание ещё не вышло
+
+
+def test_same_name():
+    assert ss.same_name("Aryna Sabalenka", "A. Sabalenka")
+    assert ss.same_name("Qinwen Zheng", "Zheng Qinwen")
+    assert ss.same_name("Karolina Muchova", "Karolína Muchová")
+    assert not ss.same_name("Mirra Andreeva", "Erika Andreeva")
+
+
+def test_schedule_tab(client, admin_headers, monkeypatch):
+    h = admin_headers
+    pages = {"now": uc_page()}
+    monkeypatch.setattr(ss, "PAUSE", 0)
+    monkeypatch.setattr(ss, "_get", lambda url, params=None: Page(pages["now"]))
+    t = client.post("/admin/tournaments", headers=h, json={"name": "United Cup"}).json()
+    url = f"/admin/tournaments/{t['id']}"
+    assert client.patch(url, headers=h, json={"schedule_url": "unitedcup.com"}).status_code == 400
+    client.patch(url, headers=h, json={"schedule_url": "https://www.unitedcup.com/en/scores/schedule"})
+    assert client.post(f"{url}/site-check", headers=h).json()["schedule_error"] is None
+
+    data = client.get("/admin/schedule", headers=h).json()
+    assert [m["player1"] for m in data["matches"]] == ["Diane Parry", "Arthur Fils", "FRA (пара)"]
+    assert not any(m["changes"] for m in data["matches"])
+
+    # Перенесли на другую арену и позже: матч тот же, старое видно
+    pages["now"] = uc_page(court="RAC Arena", first_utc="2027-01-02 02:00:00", first="Not Before 1:00 pm")
+    client.post(f"{url}/site-check", headers=h)
+    first = client.get("/admin/schedule", headers=h).json()["matches"][0]
+    assert first["court"] == "RAC Arena" and first["changes"]["court"] == "Ken Rosewall Arena"
+    assert first["changes"]["time_text"] == "Starts at 10:30 am" and first["changes"]["starts_at"].startswith("2027-01-01T23:30")
+
+    # Сайт отказал: ошибка видна, прежнее расписание на месте
+    def refused(*a, **k):
+        raise ss.SiteError("Сайт закрыл доступ серверу (код 403)")
+    monkeypatch.setattr(ss, "_get", refused)
+    assert "403" in client.post(f"{url}/site-check", headers=h).json()["schedule_error"]
+    assert len(client.get("/admin/schedule", headers=h).json()["matches"]) == 3
+
+    # Другая ссылка: старое расписание к ней не относится; ATP остаётся просто ссылкой
+    client.patch(url, headers=h, json={"schedule_url": "https://www.atptour.com/en/scores/current/x/1/daily-schedule"})
+    assert client.get("/admin/schedule", headers=h).json()["matches"] == []
+    assert client.post(f"{url}/site-check", headers=h).status_code == 400
+    assert client.delete(url, headers=h).status_code == 200
+
+
+def test_draw_compare_changes_nothing(client, admin_headers, monkeypatch):
+    h = admin_headers
+    t = client.post("/admin/tournaments", headers=h, json={
+        "name": "Brisbane", "draw_size": 8, "draw_url": "https://www.wtatennis.com/tournaments/800/brisbane/2027/draws"}).json()
+    url = f"/admin/tournaments/{t['id']}"
+    ids = {n: client.post("/admin/players", headers=h, json={"name_en": n}).json()["id"]
+           for n in ("Aryna Sabalenka", "Marta Kostyuk", "Madison Keys")}
+    draw = client.get(f"{url}/draw", headers=h).json()
+    m1, m2 = draw["rounds"][0]["matches"][:2]
+    client.patch(f"/admin/matches/{m1['id']}", headers=h, json={"player1_id": ids["Aryna Sabalenka"], "player2_id": None})
+    client.patch(f"/admin/matches/{m2['id']}", headers=h, json={"player1_id": ids["Marta Kostyuk"], "player2_id": ids["Madison Keys"]})
+    before = client.get(f"{url}/draw", headers=h).json()["rounds"]
+
+    first = [("aryna-sabalenka", "BYE"), ("marta-kostyuk", "coco-gauff"), (None, None), ("jessica-pegula", None)]
+    monkeypatch.setattr(ss, "_get", lambda *a, **k: Page(draw_page(first)))
+    out = client.post(f"{url}/site-check", headers=h).json()
+    assert out["draw_error"] is None
+    assert [(d["round"], d["position"], d["side"], d["site"], d["ours"]) for d in out["draw_diff"]] == [
+        ("QF", 2, 2, "Coco Gauff", "Madison Keys"), ("QF", 4, 1, "Jessica Pegula", None)]
+    assert client.get(f"{url}/draw", headers=h).json()["rounds"] == before
+
+
+def test_job_skips_finished_and_backs_off(client, admin_headers, monkeypatch):
+    h = admin_headers
+    today = datetime.now(timezone.utc).date()
+    asked = []
+    monkeypatch.setattr(ss, "check_schedule", lambda db, t, force=False: asked.append(t.name))
+
+    def add(name, start):
+        client.post("/admin/tournaments", headers=h, json={
+            "name": name, "schedule_url": "https://www.unitedcup.com/", "start_date": str(start), "end_date": str(start + timedelta(days=7))})
+    add("идёт", today)
+    add("прошёл", today - timedelta(days=30))
+    add("нескоро", today + timedelta(days=30))
+    ss.run_site_schedule()
+    assert asked == ["идёт"]
+
+    from database.db import SessionLocal
+    from database.models import Tournament
+    with SessionLocal() as db:
+        t = db.query(Tournament).filter_by(name="идёт").one()
+        t.schedule_checked_at, t.schedule_error = datetime.now(timezone.utc) - timedelta(minutes=5), "403"
+        db.commit()
+    ss.run_site_schedule()
+    assert asked == ["идёт"]

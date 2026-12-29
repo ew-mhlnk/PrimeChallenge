@@ -112,3 +112,12 @@ def legacy_sheet_sync() -> None:
     with single("legacy_sheet_sync", 900) as ok:
         if ok:
             _sync_tournaments_logic(engine)
+
+
+@app.task(name="tasks.jobs.site_schedule")
+def site_schedule() -> None:
+    from services.site_schedule import run_site_schedule
+
+    with single("site_schedule", 600) as ok:
+        if ok:
+            run_site_schedule()

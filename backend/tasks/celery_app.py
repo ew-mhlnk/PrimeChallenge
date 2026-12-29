@@ -45,6 +45,8 @@ def beat_schedule() -> dict:
         "finals-sync": {"task": "tasks.jobs.finals_sync", "schedule": 60.0},
         # Страховка: пересчитать идущие турниры, если какое-то событие потерялось
         "recalc-live": {"task": "tasks.jobs.recalc_live", "schedule": 600.0},
+        # Расписание по кортам с unitedcup.com и wtatennis.com для турниров, у которых в админке есть ссылка
+        "site-schedule": {"task": "tasks.jobs.site_schedule", "schedule": 120.0},
     }
     if _flag("DAILY_API_SYNC", default=False):
         s["daily-feed"] = {"task": "tasks.jobs.daily_feed", "schedule": 120.0}

@@ -23,7 +23,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, bracket_v2, bracket_v2_public
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -61,7 +61,7 @@ def _snapshot(obj, fields) -> dict:
 PLAYER_FIELDS = ("external_key", "name_en", "name_ru", "country", "photo_url", "tour")
 TOURNAMENT_FIELDS = ("name", "dates", "status", "type", "tag", "surface", "description", "name_en", "description_en", "month",
                      "image_url", "start", "close", "picks_close_at", "external_key", "defending_champion",
-                     "start_date", "end_date")
+                     "start_date", "end_date", "draw_url", "schedule_url")
 MATCH_FIELDS = ("player1_id", "player2_id", "seed1", "seed2", "winner_id", "score", "status",
                 "scheduled_at", "locked")
 
@@ -406,6 +406,8 @@ class TournamentIn(BaseModel):
     defending_champion: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
+    draw_url: Optional[str] = None
+    schedule_url: Optional[str] = None
     draw_size: Optional[int] = None
 
 
@@ -426,6 +428,8 @@ class TournamentPatch(BaseModel):
     defending_champion: Optional[str] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
+    draw_url: Optional[str] = None
+    schedule_url: Optional[str] = None
 
 
 @router.get("/tournaments")
@@ -500,6 +504,7 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
             raise HTTPException(409, "У архивного турнира нельзя менять категорию так, чтобы изменились очки "
                                      "за круг: результаты участников пересчитались бы")
     before = _tournament_out(t)
+    admin_schedule.links_changed(db, t, data)
     for k, v in data.items():
         setattr(t, k, v)
     _apply_dates(t)
@@ -528,6 +533,27 @@ def delete_tournament(tid: int, admin_id: int = Depends(require_admin), db: Sess
     _audit(db, admin_id, "delete", "tournament", tid, before, {"removed": removed})
     db.commit()
     return {"ok": True, "removed": removed}
+
+
+# ---------- расписание и сверка сетки с сайтом тура ----------
+
+@router.get("/schedule")
+def site_schedule_all(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return admin_schedule.schedule_list(db)
+
+
+@router.get("/tournaments/{tid}/site-check")
+def site_check_state(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return admin_schedule.check_out(_get_tournament(db, tid))
+
+
+@router.post("/tournaments/{tid}/site-check")
+def site_check_now(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Проверить сайт сейчас, не дожидаясь очереди."""
+    t = _get_tournament(db, tid)
+    out = admin_schedule.check_now(db, t)
+    db.commit()
+    return out
 
 
 # ---------- draw ----------

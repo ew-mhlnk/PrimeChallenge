@@ -42,6 +42,8 @@ export type Tournament = {
   pickers?: number; // сколько людей сделали прогноз (только в карточке одного турнира)
   end_date: string | null;
   year: number | null;
+  draw_url: string | null;
+  schedule_url: string | null;
 };
 
 export type LegacyDraw = {
@@ -256,3 +258,37 @@ export type UserPicks = PickResult & {
     picks: { name: string; state: 'hit' | 'miss' | 'pending'; points: number }[];
   }[];
 };
+
+/** Проверка ссылок турнира на сайте тура. *_auto: сервер умеет читать эту ссылку сам. */
+export type SiteCheckState = {
+  id: number;
+  name: string;
+  schedule_url: string | null;
+  draw_url: string | null;
+  schedule_auto: boolean;
+  draw_auto: boolean;
+  schedule_checked_at: string | null;
+  schedule_error: string | null;
+  draw_checked_at: string | null;
+  draw_error: string | null;
+  draw_diff: { round: string; position: number; side: number; site: string; ours: string | null }[] | null;
+};
+
+export type ScheduleMatch = {
+  id: number;
+  tournament_id: number;
+  day: string;
+  court: string;
+  position: number;
+  round: string | null;
+  player1: string;
+  player2: string;
+  kind: 'singles' | 'doubles';
+  starts_at: string | null;
+  time_text: string | null;
+  status: 'planned' | 'live' | 'finished' | 'cancelled';
+  // что поменялось за последние двое суток: поле -> старое значение
+  changes: Partial<Record<'day' | 'court' | 'starts_at' | 'time_text', string>> | null;
+};
+
+export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };
