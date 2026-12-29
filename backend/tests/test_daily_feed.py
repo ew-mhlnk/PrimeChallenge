@@ -158,3 +158,45 @@ def test_delete_tournament(client, admin_headers):
     assert db.get(Tournament, t["id"]) is None
     assert client.delete(f"/admin/tournaments/{t['id']}", headers=h).status_code == 404
     db.close()
+
+
+def test_daily_name_has_flag():
+    from services.daily_admin import display_name
+    assert display_name(Player(name_en="Carlos Alcaraz", name_ru="К. Алькарас", country="🇪🇸")) == "🇪🇸 К. Алькарас"
+    assert display_name(Player(name_en="Jannik Sinner", country="ITA")) == "🇮🇹 Jannik Sinner"
+    assert display_name(Player(name_en="X", name_ru="🇫🇷 Л. Ван Аш", country="FRA")) == "🇫🇷 Л. Ван Аш"
+    assert display_name(Player(name_en="D. Medvedev")) == "D. Medvedev"
+
+
+def test_qualification_label_on_main_draw():
+    it = normalize_match(_api(1, "A. Zverev", "T. Fritz", 1, 2, tournament_name="Lyon (France) - Qualification"))
+    assert it["tournament"] == "ATP Lyon (France)"
+
+
+def test_united_cup_singles_only():
+    base = dict(tournament_name="United Cup", tournament_round="United Cup - Quarter-finals", event_type_type="Teams Mixed")
+    it = normalize_match(_api(1, "A. Zverev", "T. Fritz", 1, 2, **base))
+    assert it["tournament"] == "United Cup" and it["round"] == "QF"
+    assert normalize_match(_api(2, "A. Zverev/ L. Siegemund", "T. Fritz/ C. Gauff", 1, 2, **base)) is None
+
+
+def test_api_refusal_is_visible_and_key_is_not(client, admin_headers, monkeypatch, caplog):
+    import config
+    import services.tennis_service as ts
+    monkeypatch.setattr(config, "TENNIS_API_KEY", "sekret")
+    monkeypatch.setattr(ts, "TENNIS_API_KEY", "sekret")
+
+    class Refused:
+        def json(self):
+            return {"error": "1", "result": [{"param": "APIkey", "msg": "Wrong login credentials", "cod": 1004}]}
+
+    monkeypatch.setattr(ts.requests, "get", lambda *a, **k: Refused())
+    r = client.post("/admin/daily/fetch", json={"day": "2027-01-20"}, headers=admin_headers)
+    assert r.status_code == 502 and "Wrong login credentials" in r.json()["detail"]
+
+    def down(url, params, timeout):
+        raise ts.requests.ConnectionError(f"{url}?APIkey={params['APIkey']}")
+
+    monkeypatch.setattr(ts.requests, "get", down)
+    r = client.post("/admin/daily/fetch", json={}, headers=admin_headers)
+    assert r.status_code == 502 and "sekret" not in r.text and "sekret" not in caplog.text

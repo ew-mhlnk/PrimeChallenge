@@ -71,4 +71,10 @@ def find_player(db: Session, name: str) -> Optional[Player]:
 
 
 def display_name(p: Player) -> str:
-    return p.name_ru or p.name_en
+    """Имя для матча Daily: с флагом впереди, как раньше приходило из таблицы («🇪🇸 К. Алькарас»).
+    По флагу приложение рисует кружок страны."""
+    from services.player_directory import iso_country
+    name = p.name_ru or p.name_en
+    code = "" if iso_country(name) else iso_country(p.country)
+    flag = "".join(chr(0x1F1E6 + ord(c) - 65) for c in code)
+    return f"{flag} {name}" if flag else name

@@ -130,33 +130,40 @@ def build_score(match):
         res += f" ({clean_game})"
     return res
 
+class ApiTennisError(Exception):
+    """API-Tennis не ответил или отказал. В тексте никогда нет ключа: он уходит в логи и в админку."""
+
+
+def _api_get(method, **params):
+    try:
+        resp = requests.get(API_URL, timeout=10, params={
+            "method": method, "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow", **params})
+        data = resp.json()
+    except Exception as e:
+        # Текст ошибки requests содержит адрес запроса вместе с ключом, поэтому берём только её тип
+        raise ApiTennisError(f"API-Tennis не ответил ({type(e).__name__})") from None
+    if isinstance(data, list): return data
+    if not isinstance(data, dict): raise ApiTennisError("API-Tennis прислал непонятный ответ")
+    result = data.get("result") or []
+    # Отказ приходит обычным ответом: {"error": "1", "result": [{"msg": "Wrong login credentials", "cod": 1004}]}
+    if str(data.get("error") or "0") != "0":
+        msgs = [str(r.get("msg")) for r in result if isinstance(r, dict) and r.get("msg")] if isinstance(result, list) else []
+        text = "; ".join(msgs) or "причина не указана"
+        raise ApiTennisError("API-Tennis отказал: " + text.replace(TENNIS_API_KEY or "\0", "***"))
+    return result if isinstance(result, list) else []
+
+
 # 1. Запрос РАСПИСАНИЯ
 def fetch_from_api(date_str):
     if not TENNIS_API_KEY: return []
-    params = {"method": "get_fixtures", "APIkey": TENNIS_API_KEY, "date_start": date_str, "date_stop": date_str, "timezone": "Europe/Moscow"}
-    try:
-        resp = requests.get(API_URL, params=params, timeout=10)
-        data = resp.json()
-        if isinstance(data, dict) and "result" in data: return data["result"]
-        if isinstance(data, list): return data
-        return []
-    except Exception as e:
-        logger.error(f"API Request failed: {e}")
-        return []
+    return _api_get("get_fixtures", date_start=date_str, date_stop=date_str)
+
 
 # 2. Запрос LIVE
 def fetch_live_data():
     if not TENNIS_API_KEY: return []
-    params = {"method": "get_livescore", "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow"}
-    try:
-        resp = requests.get(API_URL, params=params, timeout=10)
-        data = resp.json()
-        if isinstance(data, dict) and "result" in data: return data["result"]
-        if isinstance(data, list): return data
-        return []
-    except Exception as e:
-        logger.error(f"Live API Request failed: {e}")
-        return []
+    return _api_get("get_livescore")
+
 
 def normalize_match(m):
     """Один матч из API -> словарь в нашем виде, или None, если матч нам не нужен
@@ -173,14 +180,18 @@ def normalize_match(m):
 
     etype_title = str(m.get("event_type_type", "")).title()
     if any(b in etype_title for b in INVALID_TYPES): return None
-    is_singles = "Singles" in etype_title or "United Cup" in etype_title
-    is_major = any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
+    # Юнайтед Кап командный, но мужские и женские одиночки там обычные матчи; пары отсекаются ниже по «/»
+    is_united = "United Cup" in etype_title or "united cup" in t_raw_name
+    is_singles = "Singles" in etype_title or is_united
+    is_major = is_united or any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
     if not (is_singles and is_major): return None
 
     p1_raw = m.get("event_first_player") or ""
     if "/" in p1_raw: return None
 
     t_clean = (m.get("tournament_name") or "").replace(" Singles", "").strip()
+    # API иногда подписывает так основную сетку («Lyon (France) - Qualification»); сама квалификация отсеяна выше
+    t_clean = re.sub(r"\s+-\s+Qualification$", "", t_clean, flags=re.I)
     tour = None
     if "Wta" in etype_title:
         tour = "WTA"
@@ -266,7 +277,11 @@ def update_google_sheet_from_api():
     
     # 3. FIXTURES
     for d in dates:
-        raw = fetch_from_api(d)
+        try:
+            raw = fetch_from_api(d)
+        except ApiTennisError as e:
+            logger.error(f"{d}: {e}")
+            continue
         if raw:
             processed = process_matches(raw)
             if processed:
