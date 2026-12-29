@@ -8,7 +8,7 @@ import { bracketProgress, roundProgress, useActiveTournament } from '@/hooks/use
 import { requireLogin } from '@/lib/loginPrompt';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { BracketMatchCard, RowStatus } from './BracketMatchCard';
-import RoundsTrack from './RoundsTrack';
+import RoundsTrack, { NOTE_CARD_H } from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
 import ChampionCard from './ChampionCard';
@@ -18,6 +18,7 @@ import { BTN_CHIP, EASE_OUT, PRESS } from '../home/shared';
 import { accentOf, roundLabel } from './theme';
 import { tr } from '@/lib/lang';
 import { useT } from '@/hooks/useT';
+import { closeNote, matchClosed } from '@/lib/teamEvent';
 
 // Заполнение сетки, макеты 03a (WTA, фиолетовый) и 03b (ATP, синий).
 // Телефон: шапка, вкладки раундов, матчи, «Сохранить» внизу поверх.
@@ -102,6 +103,15 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const confirm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { clearTimeout(next.current); clearTimeout(confirm.current); }, []);
 
+  // United Cup: матч закрывается в своё время, перерисовываем экран ровно тогда
+  const [, tick] = useState(0);
+  const nextClose = Math.min(...Object.values(bracket).flat().filter((m) => m.closes_at && !matchClosed(m)).map((m) => new Date(m.closes_at!).getTime()));
+  useEffect(() => {
+    if (!Number.isFinite(nextClose)) return;
+    const id = setTimeout(() => tick((n) => n + 1), Math.min(nextClose - Date.now() + 50, 86_400_000));
+    return () => clearTimeout(id);
+  });
+
   if (!selectedRound) return null;
 
   const total = bracketProgress(bracket, rounds);
@@ -169,9 +179,14 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const saveButton = <SaveButton press={press} failed={saveStatus === 'error'} picked={total.picked} total={total.total} onClick={save} />;
   const renderCard = (round: string, m: BracketMatch) => {
     const myPick = m.predicted_winner;
+    const closed = matchClosed(m);
+    const won = closed ? clean(m.actual_winner) : 'tbd';
+    const hint = (name?: string) => (status(name) === 'incorrect' ? m.actual_winner : null);
     const status = (name: string | null | undefined): RowStatus => {
       if (!name || name === 'TBD') return 'tbd';
-      return clean(myPick) === clean(name) ? 'selected' : 'default';
+      if (clean(myPick) !== clean(name)) return 'default';
+      if (!closed || !m.actual_winner) return 'selected';
+      return clean(m.actual_winner) === clean(name) ? 'correct' : 'incorrect';
     };
     if (round === 'Champion') {
       return <BracketMatchCard isChampion accent={accent} player1={m.player1} p1Status={status(m.player1?.name)} />;
@@ -184,8 +199,12 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
         scores={m.scores || []}
         p1Status={status(m.player1?.name)}
         p2Status={status(m.player2?.name)}
-        onP1Click={() => pick(round, m.id, m.player1.name)}
-        onP2Click={() => pick(round, m.id, m.player2.name)}
+        p1Hint={hint(m.player1?.name)}
+        p2Hint={hint(m.player2?.name)}
+        loser={won === 'tbd' ? null : won === clean(m.player1?.name) ? 2 : 1}
+        note={accent.team ? closeNote(m) ?? t('Время матча скоро появится', 'Match time to be announced') : null}
+        onP1Click={closed ? undefined : () => pick(round, m.id, m.player1.name)}
+        onP2Click={closed ? undefined : () => pick(round, m.id, m.player2.name)}
       />
     );
   };
@@ -216,6 +235,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
           </div>
 
           <RoundsTrack
+            cardH={accent.team ? NOTE_CARD_H : undefined}
             rounds={rounds}
             active={selectedRound}
             matchesOf={(r) => bracket[r] || []}

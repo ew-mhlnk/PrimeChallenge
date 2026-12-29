@@ -57,6 +57,11 @@ export default function RulesPage() {
               </tbody>
             </table>
           </div>
+          <p className={P}>
+            <span className="font-semibold text-pc-text">United Cup.</span>{' '}
+            {t('Угадываем страны в плей-офф, очки как у турниров 500. Пары известны не сразу, поэтому каждый четвертьфинал закрывается с началом матча. Если твоя страна вылетела, в открытых раундах можно выбрать другую.',
+              'Pick countries in the knockout stage, with the same points as 500 events. The pairs aren’t all known at once, so each quarter-final closes when it starts. If your country is out, you can pick another one in the rounds that are still open.')}
+          </p>
         </section>
 
         <section>

@@ -21,10 +21,12 @@ def normalize_name(name: str) -> str:
     
     return n if n else "tbd"
 
-def reconstruct_fantasy_bracket(bracket: Dict[str, List[Dict]], user_picks: List) -> Dict[str, List[Dict]]:
+def reconstruct_fantasy_bracket(bracket: Dict[str, List[Dict]], user_picks: List, repicks: bool = False) -> Dict[str, List[Dict]]:
     """
     Строит "Фэнтези-сетку".
     Добавлена ЛОГИКА СЛОТОВ для Visual Swap.
+    repicks: после сыгранного матча можно было выбрать настоящего победителя (United Cup), тогда в следующем круге
+    стоит он, а не тот, на кого игрок ставил раньше.
     """
     picks_map = {}
     for p in user_picks:
@@ -52,8 +54,11 @@ def reconstruct_fantasy_bracket(bracket: Dict[str, List[Dict]], user_picks: List
                 fp1 = fantasy_winners.get((prev_round, source_1))
                 fp2 = fantasy_winners.get((prev_round, source_2))
                 
-                if fp1: match['player1']['name'] = fp1
-                if fp2: match['player2']['name'] = fp2
+                picked = picks_map.get((r_name, m_num)) if repicks else None
+                picked = picked.predicted_winner if picked else None
+                for side, fp in (("player1", fp1), ("player2", fp2)):
+                    if fp and not (picked and picked not in (fp1, fp2) and picked == match[side]['name']):
+                        match[side]['name'] = fp
 
             # 2. Обработка Прогноза
             pick_obj = picks_map.get((r_name, m_num))

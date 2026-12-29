@@ -12,7 +12,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { api, Draw, DrawIssue, DrawMatch, ISSUE_LABELS, Player, playerName } from './api';
-import { Field } from './Field';
+import { Field, fromLocalInput, toLocalInput } from './Field';
 import PlayerCombobox from './PlayerCombobox';
 
 const STATUSES: { value: DrawMatch['status']; label: string }[] = [
@@ -26,12 +26,14 @@ export default function MatchSheet({
   match,
   roundLabel,
   issues,
+  team = false,
   onClose,
   onDraw,
 }: {
   match: DrawMatch | null;
   roundLabel: string;
   issues: DrawIssue[];
+  team?: boolean; // United Cup: в матче страны, у матча своё закрытие
   onClose: () => void;
   onDraw: (d: Draw) => void;
 }) {
@@ -40,6 +42,7 @@ export default function MatchSheet({
   const [status, setStatus] = useState<DrawMatch['status']>('finished');
   const [seed1, setSeed1] = useState('');
   const [seed2, setSeed2] = useState('');
+  const [startsAt, setStartsAt] = useState('');
   const [busy, setBusy] = useState(false);
   // замена снявшегося игрока (LL / Q)
   const [repSide, setRepSide] = useState<1 | 2 | 0>(0);
@@ -54,6 +57,7 @@ export default function MatchSheet({
     setStatus(match.status === 'scheduled' ? 'finished' : match.status);
     setSeed1(match.seed1 || '');
     setSeed2(match.seed2 || '');
+    setStartsAt(toLocalInput(match.scheduled_at));
     setRepSide(0);
     setRepPlayer(null);
     setRepSeed('LL');
@@ -113,10 +117,10 @@ export default function MatchSheet({
 
         <div className={cn('grid gap-5', busy && 'pointer-events-none opacity-60')}>
           <div className="grid gap-3">
-            <p className="text-sm font-medium">Игроки</p>
+            <p className="text-sm font-medium">{team ? 'Страны' : 'Игроки'}</p>
             {([1, 2] as const).map((side) => (
-              <div key={side} className="grid grid-cols-[64px_1fr] gap-2">
-                <Field label="Посев">
+              <div key={side} className={team ? '' : 'grid grid-cols-[64px_1fr] gap-2'}>
+                {!team && <Field label="Посев">
                   <Input
                     value={side === 1 ? seed1 : seed2}
                     onChange={(e) => (side === 1 ? setSeed1 : setSeed2)(e.target.value)}
@@ -126,9 +130,11 @@ export default function MatchSheet({
                     }}
                     placeholder="—"
                   />
-                </Field>
-                <Field label={`Игрок ${side}`}>
+                </Field>}
+                <Field label={`${team ? 'Страна' : 'Игрок'} ${side}`}>
                   <PlayerCombobox
+                    teams={team}
+                    placeholder={team ? 'Выбрать страну' : undefined}
                     value={players[side - 1]}
                     onChange={(p) => setPlayer(side, p)}
                     excludeId={players[2 - side]?.id}
@@ -136,10 +142,20 @@ export default function MatchSheet({
                 </Field>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">Посев: номер или WC, Q, LL.</p>
+            {team ? (
+              <Field label="Начало матча" hint="По твоему местному времени. С этой минуты прогноз на матч закрыт, остальные матчи остаются открыты.">
+                <div className="flex gap-2">
+                  <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+                  <Button variant="outline" disabled={startsAt === toLocalInput(match.scheduled_at)}
+                    onClick={() => run(() => api<Draw>(`/matches/${match.id}`, { method: 'PATCH', body: { scheduled_at: fromLocalInput(startsAt) } }), 'Время сохранено')}>
+                    Сохранить
+                  </Button>
+                </div>
+              </Field>
+            ) : <p className="text-xs text-muted-foreground">Посев: номер или WC, Q, LL.</p>}
           </div>
 
-          {(match.player1 || match.player2) && (
+          {!team && (match.player1 || match.player2) && (
             <>
               <Separator />
               <div className="grid gap-3">
@@ -204,7 +220,7 @@ export default function MatchSheet({
               ))}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Счёт"><Input value={score} onChange={(e) => setScore(e.target.value)} placeholder="6-4 3-6 7-6(5)" /></Field>
+              <Field label="Счёт"><Input value={score} onChange={(e) => setScore(e.target.value)} placeholder={team ? '2-1' : '6-4 3-6 7-6(5)'} /></Field>
               <Field label="Как закончился">
                 <Select value={status} onValueChange={(v) => setStatus(v as DrawMatch['status'])}>
                   <SelectTrigger><SelectValue /></SelectTrigger>

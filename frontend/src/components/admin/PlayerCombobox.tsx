@@ -15,11 +15,13 @@ export default function PlayerCombobox({
   onChange,
   placeholder = 'Выбрать игрока',
   excludeId,
+  teams = false,
 }: {
   value: Player | null;
   onChange: (p: Player | null) => void;
   placeholder?: string;
   excludeId?: number;
+  teams?: boolean; // United Cup: вместо игроков страны
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -30,13 +32,13 @@ export default function PlayerCombobox({
     if (!open) return;
     setLoading(true);
     const t = setTimeout(() => {
-      api<{ items: Player[] }>(`/players?limit=20&q=${encodeURIComponent(q)}`)
+      api<{ items: Player[] }>(`/players?limit=${teams ? '50&tour=TEAM' : 20}&q=${encodeURIComponent(q)}`)
         .then((r) => setItems(r.items.filter((p) => p.id !== excludeId)))
         .catch(() => setItems([]))
         .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(t);
-  }, [q, open, excludeId]);
+  }, [q, open, excludeId, teams]);
 
   const create = async () => {
     try {
@@ -60,7 +62,7 @@ export default function PlayerCombobox({
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] min-w-72">
         <Command shouldFilter={false}>
-          <CommandInput placeholder="Имя на английском или русском…" value={q} onValueChange={setQ} />
+          <CommandInput placeholder={teams ? 'Страна…' : 'Имя на английском или русском…'} value={q} onValueChange={setQ} />
           <CommandList>
             {!loading && <CommandEmpty>Никого не нашлось</CommandEmpty>}
             <CommandGroup>
@@ -77,7 +79,7 @@ export default function PlayerCombobox({
                   {p.country && <span className="ml-auto text-xs text-muted-foreground">{p.country}</span>}
                 </CommandItem>
               ))}
-              {q.trim() && (
+              {q.trim() && !teams && (
                 <CommandItem value="__create" onSelect={create} className="text-success">
                   <Plus /> Добавить «{q.trim()}»
                 </CommandItem>

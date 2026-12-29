@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { Tournament, BracketMatch } from '@/types';
 import { pickRound, useSetSavedBracket } from '@/hooks/useTournament';
 import { tr } from '@/lib/lang';
+import { advancing, matchClosed } from '@/lib/teamEvent';
 
 export type BracketRoundMap = { [roundName: string]: BracketMatch[]; };
 type PickPayload = {
@@ -71,6 +72,8 @@ function propagate(bState: BracketRoundMap, rList: string[], cRound: string, mNu
 // Сетка для экрана: первый раунд с сервера, дальше игроки по прогнозам
 function buildUserBracket(data: Tournament): BracketRoundMap {
   const rList = data.rounds || [];
+  // United Cup: в сыгранных матчах дальше идёт настоящий победитель, а выбор вылетевшей страны снимается
+  if (Object.values(data.bracket || {}).flat().some((m) => m.closes_at)) return mergeUnsaved(data, data.bracket!).bracket;
   const userB = ensureStructure(data.bracket || {}, rList, data.id);
   for (let i = 1; i < rList.length; i++) {
       const rName = rList[i];
@@ -119,7 +122,7 @@ function mergeUnsaved(data: Tournament, local: BracketRoundMap): { bracket: Brac
   let lost = false;
   rList.forEach((round, i) => {
     const prev = i > 0 ? merged[rList[i - 1]] : null;
-    const winnerOf = (n: number) => ({ name: prev?.find((x) => x.match_number === n)?.predicted_winner || 'TBD' });
+    const winnerOf = (n: number) => ({ name: advancing(prev?.find((x) => x.match_number === n)) || 'TBD' });
     merged[round].forEach((m) => {
       if (round === 'Champion') {
         m.player1 = winnerOf(1);
@@ -135,7 +138,7 @@ function mergeUnsaved(data: Tournament, local: BracketRoundMap): { bracket: Brac
       if (i === 0 && isBye(p1) !== isBye(p2)) {
         const passed = isBye(p1) ? p2 : p1;
         m.predicted_winner = isPlayer(passed) ? passed : null;
-      } else {
+      } else if (!matchClosed(m)) {  // в закрытом матче остаётся то, что сохранено на сервере
         m.predicted_winner = isPlayer(mine) && (mine === p1 || mine === p2) ? mine : null;
       }
       if (isPlayer(mine) && m.predicted_winner !== mine) lost = true;
@@ -149,7 +152,7 @@ export const isPlayable = (m: BracketMatch) => !isBye(m.player1?.name) && !isBye
 
 /** Сколько матчей круга заполнено. Champion следует из финала и сам не считается. */
 export function roundProgress(bracket: BracketRoundMap, round: string) {
-  const ms = round === 'Champion' ? [] : (bracket[round] || []).filter(isPlayable);
+  const ms = round === 'Champion' ? [] : (bracket[round] || []).filter((m) => isPlayable(m) && (!!m.predicted_winner || !matchClosed(m)));
   return { picked: ms.filter((m) => !!m.predicted_winner).length, total: ms.length };
 }
 
@@ -275,7 +278,7 @@ export function useActiveTournament(tournament: Tournament) {
 
     const next: BracketRoundMap = JSON.parse(JSON.stringify(current.current));
     const m = next[round]?.find((x) => x.id === matchId);
-    if (!m || !isPlayable(m) || m.predicted_winner === player) return null;
+    if (!m || !isPlayable(m) || matchClosed(m) || m.predicted_winner === player) return null;
     m.predicted_winner = player;
     propagate(next, rounds, round, m.match_number, player, false);
 

@@ -178,7 +178,7 @@ def directory(db: Session) -> dict:
         aliases: dict[int, list[str]] = defaultdict(list)
         for pid, alias in db.query(PlayerAlias.player_id, PlayerAlias.alias):
             aliases[pid].append(alias)
-        _cache = (stamp, build(db.query(Player).all(), aliases))
+        _cache = (stamp, build(db.query(Player).filter(Player.tour.is_distinct_from("TEAM")).all(), aliases))
     return _cache[1]
 
 

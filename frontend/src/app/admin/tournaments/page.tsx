@@ -17,6 +17,8 @@ import ImageField from '@/components/admin/ImageField';
 import TagBadge, { normalizeTag, TagPicker } from '@/components/admin/TagBadge';
 import ColumnHead, { Sort } from '@/components/admin/ColumnHead';
 import { STATUS_LABELS } from '@/components/admin/api';
+import { Checkbox } from '@/components/ui/checkbox';
+import { isTeamEvent } from '@/lib/teamEvent';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -74,6 +76,10 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
           <div className="sm:col-span-2">
             <Field label="Название"><Input autoFocus value={form.name} onChange={set('name')} placeholder="Australian Open" /></Field>
           </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <Checkbox checked={isTeamEvent(form)} onCheckedChange={(v) => setForm({ ...form, type: v === true ? 'United Cup' : '', draw_size: v === true ? '8' : '64' })} />
+            United Cup: играют страны, плей-офф на 8 команд
+          </label>
           <div className="sm:col-span-2">
             <Field label="Тег"><TagPicker value={form.tag} onChange={(v) => setForm({ ...form, tag: v })} /></Field>
           </div>

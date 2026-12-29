@@ -89,7 +89,7 @@ const Row = ({ player, status, accent, sets = [], hint, dim, onClick }: RowProps
           <span className={`truncate text-[17px] font-semibold leading-[22px] ${status === 'incorrect' ? 'line-through decoration-1' : ''}`}>{tbd ? t('Ждём соперника', 'To be decided') : cleanName}</span>
           {!tbd && player?.seed ? <span className="shrink-0 text-[12px] font-semibold leading-[16px] tabular-nums opacity-60">{player.seed}</span> : null}
         </span>
-        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">{t('Прошёл', 'Advanced:')} {splitFlag(playerName(hint)).name}</span>}
+        {hint && <span className="truncate text-[12px] font-semibold leading-[16px]">{accent.team ? t('Дальше:', 'Advanced:') : t('Прошёл', 'Advanced:')} {splitFlag(playerName(hint)).name}</span>}
       </span>
       {sets.length > 0 && (
         <span className="flex shrink-0 tabular-nums">
@@ -118,12 +118,13 @@ interface CardProps {
   // Игрок, проигравший реальный матч, приглушён (макет 03c)
   loser?: 1 | 2 | null;
   isChampion?: boolean;
+  note?: string | null;
 }
 
 export const BracketMatchCard = ({
   player1, player2, accent, scores = [],
   p1Status = 'default', p2Status = 'default',
-  onP1Click, onP2Click, p1Hint, p2Hint, loser, isChampion = false,
+  onP1Click, onP2Click, p1Hint, p2Hint, loser, isChampion = false, note,
 }: CardProps) => (
   <div className="flex flex-col gap-2 rounded-[28px] bg-pc-surface p-4">
     {isChampion && (
@@ -133,6 +134,7 @@ export const BracketMatchCard = ({
         {tr('Чемпион турнира', 'Tournament champion')}
       </span>
     )}
+    {note && <span className="px-1 text-[13px] font-medium leading-[18px] tabular-nums text-pc-muted">{note}</span>}
     <Row player={player1} status={p1Status} accent={accent} sets={setsOf(scores, 0)} hint={p1Hint} dim={loser === 1} onClick={onP1Click} />
     {!isChampion && (
       <Row player={player2 ?? null} status={p2Status} accent={accent} sets={setsOf(scores, 1)} hint={p2Hint} dim={loser === 2} onClick={onP2Click} />
