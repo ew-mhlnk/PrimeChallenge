@@ -291,7 +291,10 @@ def fetch_from_api(body: FetchIn, admin_id: int = Depends(require_admin), db: Se
         raise HTTPException(400, "Не задан TENNIS_API_KEY в переменных окружения backend")
     dates = [body.day.isoformat()] if body.day else feed_dates()
     raw_counts: dict[str, int] = {}
-    items, with_data = fetch_feed(dates, live=body.day is None, stats=raw_counts)
+    errors: list[str] = []
+    items, with_data = fetch_feed(dates, live=body.day is None, stats=raw_counts, errors=errors)
+    if errors and not items:
+        raise HTTPException(502, errors[0])
     result = apply_feed(db, items, with_data) if items else {"created": 0, "updated": 0, "skipped_manual": 0,
                                                              "removed": 0, "new_players": []}
     db.add(AdminAuditLog(admin_user_id=admin_id, action="import", entity="daily_match", entity_id=None,

@@ -30,7 +30,8 @@
 - `ADMIN_IDS` — Telegram ID админов через запятую (вход в админку)
 - `ADMIN_JWT_SECRET` — необязательно; секрет токенов админки (по умолчанию выводится из токена бота)
 
-**worker** — те же, что у backend, кроме `CORS_ORIGINS` и `ENABLE_SCHEDULER`.
+**worker** — те же, что у backend, кроме `CORS_ORIGINS` и `ENABLE_SCHEDULER`, и ещё:
+- `DAILY_API_SYNC=true` — матчи Daily каждые 2 минуты идут из API-Tennis прямо в базу. Таблица для Daily и сервис parser тогда не нужны.
 
 **bot**
 - `TELEGRAM_BOT_TOKEN`, `DATABASE_URL`, `GOOGLE_SHEET_ID`, `GOOGLE_CREDENTIALS`
