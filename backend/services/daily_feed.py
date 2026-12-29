@@ -96,15 +96,22 @@ def feed_dates(now: Optional[datetime] = None) -> list[str]:
     return [(now + timedelta(days=d)).strftime("%Y-%m-%d") for d in (-2, -1, 0, 1)]
 
 
-def fetch_feed(dates: list[str], live: bool = True, stats: Optional[dict] = None) -> tuple[list[dict], set[str]]:
+def fetch_feed(dates: list[str], live: bool = True, stats: Optional[dict] = None,
+               errors: Optional[list] = None) -> tuple[list[dict], set[str]]:
     """Матчи из API в нашем виде. dates_with_data: дни, по которым API что-то вернул
-    (только по ним можно чистить исчезнувшие матчи)."""
-    from services.tennis_service import fetch_from_api, fetch_live_data, normalize_match
+    (только по ним можно чистить исчезнувшие матчи). errors: сюда складываем отказы API."""
+    from services.tennis_service import ApiTennisError, fetch_from_api, fetch_live_data, normalize_match
 
     items: dict[str, dict] = {}
     dates_with_data: set[str] = set()
     for d in dates:
-        raws = fetch_from_api(d) or []
+        try:
+            raws = fetch_from_api(d) or []
+        except ApiTennisError as e:
+            logger.error(f"Daily feed {d}: {e}")
+            if errors is not None:
+                errors.append(str(e))
+            continue
         if stats is not None:
             stats[d] = len(raws)
         for raw in raws:
