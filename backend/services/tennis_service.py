@@ -180,10 +180,9 @@ def normalize_match(m):
 
     etype_title = str(m.get("event_type_type", "")).title()
     if any(b in etype_title for b in INVALID_TYPES): return None
-    # Юнайтед Кап командный, но мужские и женские одиночки там обычные матчи; пары отсекаются ниже по «/»
-    is_united = "United Cup" in etype_title or "united cup" in t_raw_name
-    is_singles = "Singles" in etype_title or is_united
-    is_major = is_united or any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
+    # Юнайтед Кап: одиночки приходят как Atp/Wta Singles, а «Teams Mix» — это встречи стран, они не нужны
+    is_singles = "Singles" in etype_title or "United Cup" in etype_title
+    is_major = any(x in etype_title for x in ["Atp", "Wta", "Open", "Slam", "Cup"])
     if not (is_singles and is_major): return None
 
     p1_raw = m.get("event_first_player") or ""
