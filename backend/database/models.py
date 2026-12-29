@@ -47,6 +47,16 @@ class Tournament(Base):
     # Сетку архивного турнира поправили в админке: синк с листа её больше не перезаписывает.
     draw_locked = Column(Boolean, nullable=False, default=False, server_default=sa_false())
 
+    # Страницы турнира на сайте тура: сервер читает unitedcup.com и wtatennis.com (services/site_schedule.py)
+    draw_url = Column(String, nullable=True)
+    schedule_url = Column(String, nullable=True)
+    schedule_checked_at = Column(DateTime(timezone=True), nullable=True)
+    schedule_full_at = Column(DateTime(timezone=True), nullable=True)  # когда прочитали все дни, а не только ближайшие
+    schedule_error = Column(String, nullable=True)
+    draw_checked_at = Column(DateTime(timezone=True), nullable=True)
+    draw_error = Column(String, nullable=True)
+    draw_diff = Column(JSON, nullable=True)  # расхождения с сайтом, [] если всё совпало
+
     true_draws = relationship("TrueDraw", back_populates="tournament")
     user_picks = relationship("UserPick", back_populates="tournament")
     scores = relationship("UserScore", back_populates="tournament")
@@ -360,3 +370,25 @@ class SeasonPrediction(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (UniqueConstraint("user_id", "season", name="uq_season_prediction"),)
+
+
+class ScheduleMatch(Base):
+    """Матч из расписания по кортам с сайта тура. Виден только в админке, в игру не попадает."""
+    __tablename__ = "schedule_matches"
+    __table_args__ = (UniqueConstraint("tournament_id", "key", name="uq_schedule_match"),)
+    id = Column(Integer, primary_key=True)
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), nullable=False, index=True)
+    key = Column(String(120), nullable=False)
+    day = Column(Date, nullable=False)  # день по месту проведения
+    court = Column(String, nullable=False)
+    court_order = Column(Integer, nullable=False)
+    position = Column(Integer, nullable=False)
+    round = Column(String, nullable=True)
+    player1 = Column(String, nullable=False)
+    player2 = Column(String, nullable=False)
+    kind = Column(String(10), nullable=False)  # singles | doubles
+    starts_at = Column(DateTime(timezone=True), nullable=True)
+    time_text = Column(String, nullable=True)  # как на сайте: Not Before 5:00 pm, Followed By
+    status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
+    changes = Column(JSON, nullable=True)  # что поменялось в последний раз: поле -> старое значение
+    changed_at = Column(DateTime(timezone=True), nullable=True)

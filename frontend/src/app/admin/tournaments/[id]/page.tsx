@@ -19,6 +19,7 @@ import MatchSheet from '@/components/admin/MatchSheet';
 import LegacyMatchSheet, { LegacySel } from '@/components/admin/LegacyMatchSheet';
 import PicksTab from '@/components/admin/PicksTab';
 import PageHeader from '@/components/admin/PageHeader';
+import SiteCheck from '@/components/admin/SiteCheck';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,7 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 
-const TEXT_FIELDS = ['name', 'name_en', 'description_en', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date'] as const;
+const TEXT_FIELDS = ['name', 'name_en', 'description_en', 'type', 'tag', 'surface', 'image_url', 'description', 'defending_champion', 'start_date', 'end_date', 'draw_url', 'schedule_url'] as const;
 
 function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) => void }) {
   const [form, setForm] = useState<Record<string, string>>({});
@@ -115,6 +116,19 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
           <div className="sm:col-span-2"><Field label="Картинка"><ImageField value={form.image_url || ''} onChange={(v) => setForm({ ...form, image_url: v })} /></Field></div>
           <div className="sm:col-span-2"><Field label="Описание" hint="Показывается игрокам на странице турнира"><Textarea rows={4} value={form.description || ''} onChange={set('description')} /></Field></div>
           <div className="sm:col-span-2"><Field label="Описание на английском" hint="Для тех, кто выбрал английский. Пока пусто, они видят русское"><Textarea rows={4} value={form.description_en || ''} onChange={set('description_en')} /></Field></div>
+        </CardContent>
+      </Card>
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle className="text-base">Сетка и расписание на сайте тура</CardTitle>
+          <CardDescription>
+            Ссылки unitedcup.com и wtatennis.com сервер читает сам: расписание каждые 2 минуты попадает во вкладку «Расписание», сетка раз в 10 минут сверяется с нашей. Остальные ссылки просто открываются отсюда.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <Field label="Ссылка на расписание"><Input type="url" value={form.schedule_url || ''} onChange={set('schedule_url')} placeholder="https://www.unitedcup.com/en/scores/schedule" /></Field>
+          <Field label="Ссылка на сетку"><Input type="url" value={form.draw_url || ''} onChange={set('draw_url')} placeholder="https://www.wtatennis.com/tournaments/800/brisbane/2027/draws" /></Field>
+          <div className="sm:col-span-2"><SiteCheck t={t} /></div>
         </CardContent>
       </Card>
       <div className="lg:col-span-2 flex justify-end">
