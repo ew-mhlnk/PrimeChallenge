@@ -54,6 +54,8 @@ def beat_schedule() -> dict:
         s["daily-live"] = {"task": "tasks.jobs.daily_live", "schedule": 20.0, "options": {"expires": 15}}
         s["daily-today"] = {"task": "tasks.jobs.daily_today", "schedule": 60.0, "options": {"expires": 50}}
         s["daily-feed"] = {"task": "tasks.jobs.daily_feed", "schedule": 600.0}
+        # Личные встречи впрок, в пределах H2H_DAILY_LIMIT запросов в сутки (services/h2h.py)
+        s["h2h"] = {"task": "tasks.jobs.h2h", "schedule": 60.0, "options": {"expires": 50}}
     elif _flag("DAILY_SHEET_SYNC"):
         s["daily-sheet"] = {"task": "tasks.jobs.daily_sheet_sync", "schedule": 120.0}
     if _flag("LEGACY_SHEET_SYNC"):

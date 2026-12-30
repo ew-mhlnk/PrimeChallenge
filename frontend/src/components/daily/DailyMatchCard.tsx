@@ -2,6 +2,7 @@
 
 import { DailyMatch } from '@/types';
 import { SURFACE, TourTag, tourOf } from '@/components/home/shared';
+import { H2HPill } from '@/components/h2h/H2H';
 import { PickRow, parseScore, pickState } from './PickRow';
 import { tournamentName } from '@/lib/names';
 import { useT } from '@/hooks/useT';
@@ -19,7 +20,9 @@ const Status = ({ status, time }: { status: string; time: string }) => {
   return <span className="text-[12px] font-semibold leading-[16px] tabular-nums text-pc-muted">{time}</span>;
 };
 
-export const DailyMatchCard = ({ match, onPick }: { match: DailyMatch; onPick: (id: string, w: 1 | 2) => void }) => {
+export const DailyMatchCard = ({ match, onPick, onH2H }: {
+  match: DailyMatch; onPick: (id: string, w: 1 | 2) => void; onH2H?: (m: DailyMatch) => void;
+}) => {
   const status = (match.status || 'PLANNED').toUpperCase();
   const pick = Number(match.my_pick);
   const winner = Number(match.winner);
@@ -36,6 +39,7 @@ export const DailyMatchCard = ({ match, onPick }: { match: DailyMatch; onPick: (
       <header className="mb-3 flex h-5 items-center gap-2">
         <TourTag tour={tour} />
         <span className="min-w-0 flex-1 truncate text-[12px] font-semibold leading-[16px] text-pc-muted">{tournamentName(title || '')}</span>
+        {match.h2h && onH2H && <H2HPill wins={match.h2h.wins} onOpen={() => onH2H(match)} />}
         <Status status={status} time={time} />
       </header>
       <div className="flex flex-col gap-1">

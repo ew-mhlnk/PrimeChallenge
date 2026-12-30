@@ -11,7 +11,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from database.db import init_db, engine
 
 # Импорты Роутеров
-from routers import auth, english, tournaments, picks, users, leaderboard, daily, finals, admin, images, predictions, rooms, updates
+from routers import auth, english, tournaments, picks, users, leaderboard, daily, finals, admin, h2h, images, predictions, rooms, updates
 
 # Импорты Сервисов Синхронизации
 # 1. Читают из Гугл Таблицы в БД (Bracket + Daily)
@@ -105,6 +105,7 @@ app.include_router(picks.router, prefix="/picks", tags=["picks"])
 app.include_router(users.router, prefix="/users", tags=["users"])
 app.include_router(leaderboard.router, prefix="/leaderboard", tags=["leaderboard"])
 app.include_router(daily.router, prefix="/daily", tags=["daily"])
+app.include_router(h2h.router, prefix="/h2h", tags=["h2h"])
 app.include_router(finals.router, prefix="/finals", tags=["finals"])
 app.include_router(admin.router, prefix="/admin", tags=["admin"])
 app.include_router(images.router, prefix="/images", tags=["images"])
@@ -149,6 +150,8 @@ def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
                           next_run_time=datetime.now())
         scheduler.add_job(sync_daily_today, "interval", minutes=1, max_instances=1)
         scheduler.add_job(sync_daily_live, "interval", seconds=20, max_instances=1)
+        from services.h2h import run_h2h
+        scheduler.add_job(run_h2h, "interval", minutes=1, max_instances=1)
     elif _flag("DAILY_SHEET_SYNC"):
         scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
     # Bracket Sync (архивные турниры из таблицы) раз в 5 минут. LEGACY_SHEET_SYNC=false выключает:

@@ -10,6 +10,7 @@ from database.db import get_db, releases_db
 from database import models
 from utils.auth import get_current_user, get_optional_user
 from pydantic import BaseModel
+from services.h2h import day_summary
 from utils import cache
 
 router = APIRouter() 
@@ -37,6 +38,7 @@ class DailyMatchResponse(BaseModel):
     score: Optional[str] = None
     winner: Optional[int] = None
     my_pick: Optional[int] = None 
+    h2h: Optional[dict] = None  # {p1, p2, wins}: личные встречи, если они были
 
 class DailyLeaderboardEntry(BaseModel):
     rank: int
@@ -83,6 +85,8 @@ def get_daily_matches(
     
     picks_map = {p.match_id: p.predicted_winner for p in user_picks}
     
+    met = cache.cached("h2h", f"day:{target_date}", CACHE_TTL, lambda: day_summary(db, matches)) if target_date else {}
+
     result = []
     for m in matches:
         time_str = "--:--"
@@ -106,7 +110,8 @@ def get_daily_matches(
             "player2": m.player2,
             "score": m.score,
             "winner": m.winner,
-            "my_pick": picks_map.get(m.id)
+            "my_pick": picks_map.get(m.id),
+            "h2h": met.get(m.id)
         })
         
     return result

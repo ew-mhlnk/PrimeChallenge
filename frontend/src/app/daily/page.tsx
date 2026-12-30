@@ -5,6 +5,7 @@ import { useDailyChallenge } from '@/hooks/useDailyChallenge';
 import { isGuest } from '@/lib/loginPrompt';
 import { DateSelector } from '@/components/daily/DateSelector';
 import { DailyMatchCard } from '@/components/daily/DailyMatchCard';
+import { useH2HSheet } from '@/components/h2h/H2H';
 import { EmptyState } from '@/components/home/shared';
 import Hint from '@/components/onboarding/Hint';
 import { useOnboarding } from '@/hooks/useOnboarding';
@@ -21,6 +22,7 @@ export default function DailyPage() {
   const t = useT();
   const { matches, isLoading, makePick, selectedDate, setSelectedDate } = useDailyChallenge();
 
+  const h2h = useH2HSheet();
   const hint = useOnboarding('daily');
   // Выбрал сам — подсказка больше не нужна, но сейчас её не убираем: список прыгнул бы под пальцем
   const pick: typeof makePick = (id, w) => { if (!isGuest()) markSeen('daily'); makePick(id, w); };
@@ -65,12 +67,14 @@ export default function DailyPage() {
                   </span>
                 </p>
                 <div className="flex flex-col gap-3">
-                  {matches.map((m) => <DailyMatchCard key={m.id} match={m} onPick={pick} />)}
+                  {matches.map((m) => <DailyMatchCard key={m.id} match={m} onPick={pick}
+                    onH2H={(x) => x.h2h && h2h.open(x.h2h, x.player1, x.player2)} />)}
                 </div>
               </>
             )}
           </section>
         </main>
+        {h2h.sheet}
       </div>
     </MotionConfig>
   );

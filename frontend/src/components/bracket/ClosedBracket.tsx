@@ -9,6 +9,8 @@ import { BracketMatchCard, RowStatus } from './BracketMatchCard';
 import RoundsTrack from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
+import { useH2HSheet } from '../h2h/H2H';
+import { useDrawH2H } from '@/hooks/useH2H';
 import { accentOf, roundLabel } from './theme';
 import { plural } from '@/lib/plural';
 import { useT } from '@/hooks/useT';
@@ -33,6 +35,8 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
   const { selection } = useHapticFeedback();
   const [view, setView] = useState<View>('mine');
   const accent = accentOf(tournament);
+  const metOf = useDrawH2H(tournament.id);
+  const h2hSheet = useH2HSheet();
 
   if (!selectedRound) return null;
 
@@ -80,9 +84,11 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
     if (round === 'Champion') {
       return <BracketMatchCard isChampion accent={accent} player1={m.player1} p1Status={s1} p1Hint={hint(s1)} />;
     }
+    const met = metOf(m.player1?.name, m.player2?.name);
     return (
       <BracketMatchCard
         accent={accent}
+        h2h={met && { wins: met.wins, onOpen: () => h2hSheet.open(met, m.player1.name, m.player2.name) }}
         player1={m.player1}
         player2={m.player2}
         scores={trueMatch?.scores || []}
@@ -153,6 +159,7 @@ export default function ClosedBracket({ tournament }: { tournament: Tournament }
           />
         </main>
       </div>
+      {h2hSheet.sheet}
     </div>
   );
 }
