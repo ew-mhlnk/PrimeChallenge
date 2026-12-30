@@ -35,7 +35,7 @@ PAUSE = 0.1
 FRESH = timedelta(days=7)  # пары, которые скоро сыграют
 FRESH_MAYBE = timedelta(days=30)  # пары, которые только могут встретиться
 FAILED_PAUSE = timedelta(minutes=10)  # API отказал: столько его не трогаем
-FAILED_RETRY = timedelta(hours=1)  # а эту же пару пробуем ещё позже, чтобы она не держала очередь
+FAILED_RETRY = timedelta(hours=1)  # а эта же пара столько стоит в конце очереди, чтобы не держать остальных
 
 Pair = tuple[int, int]  # наши ID игроков
 Keys = tuple[str, str]  # ключи API, key1 < key2
@@ -185,6 +185,7 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
     now = now or datetime.now(timezone.utc)
     again = _played_again(db)
     out: dict[Keys, None] = {}
+    later: dict[Keys, None] = {}
     for pairs, fresh in _wanted(db, now):
         keys = player_keys(db, {pid for p in pairs for pid in p})
         have = _rows(db, keys.values())
@@ -195,6 +196,7 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
             row = have.get(k)
             if row is not None:
                 if row.failed_at and row.failed_at > now - FAILED_RETRY:
+                    later[k] = None
                     continue
                 met = again.get(frozenset((a, b)))
                 if row.fetched_at and row.fetched_at > now - fresh and not (met and met > row.fetched_at):
@@ -202,34 +204,10 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
             out[k] = None
             if len(out) >= room:
                 return list(out)
-    return list(out)
+    return [*out, *later][:room]
 
 
 # ---------- загрузка ----------
-
-ERROR_KEY = "pc:h2h:error"
-
-
-def _remember_error(message: Optional[str]) -> None:
-    """Последний отказ API для status(). Воркер и сайт — разные процессы, поэтому через Redis. Ключа API в тексте нет."""
-    from utils.cache import _client
-    r = _client()
-    if r is not None:
-        try:
-            r.set(ERROR_KEY, message, ex=86400) if message else r.delete(ERROR_KEY)
-        except Exception as e:
-            logger.warning(f"H2H: Redis недоступен ({type(e).__name__})")
-
-
-def _last_error() -> Optional[str]:
-    from utils.cache import _client
-    r = _client()
-    try:
-        raw = r.get(ERROR_KEY) if r is not None else None
-    except Exception:
-        return None
-    return raw.decode("utf-8") if isinstance(raw, bytes) else raw
-
 
 def _save(db: Session, keys: Keys, values: dict) -> None:
     row = dict(key1=keys[0], key2=keys[1], **values)
@@ -271,12 +249,9 @@ def run_h2h() -> int:
                     raws = fetch_h2h(*keys)
                 except ApiTennisError as e:
                     logger.error(f"H2H: {e}")
-                    _remember_error(str(e))
-                    _save(db, keys, {"failed_at": datetime.now(timezone.utc)})
+                    _save(db, keys, {"failed_at": datetime.now(timezone.utc), "error": str(e)[:300]})
                     break
-                _save(db, keys, {**parse_h2h(raws, keys), "fetched_at": datetime.now(timezone.utc), "failed_at": None})
-                if not done:
-                    _remember_error(None)
+                _save(db, keys, {**parse_h2h(raws, keys), "fetched_at": datetime.now(timezone.utc), "failed_at": None, "error": None})
                 done += 1
                 time.sleep(PAUSE)
     except Exception as e:
@@ -294,7 +269,7 @@ def status(db: Session) -> dict:
         func.count(H2H.fetched_at), func.count().filter(H2H.wins1 + H2H.wins2 > 0),
         func.max(H2H.fetched_at), func.max(H2H.failed_at)).one()
     return {"loaded": total, "met": met, "last_ok": ok and ok.isoformat(), "last_failed": failed and failed.isoformat(),
-            "last_error": _last_error(),
+            "last_error": db.query(H2H.error).filter(H2H.failed_at.isnot(None)).order_by(H2H.failed_at.desc()).limit(1).scalar(),
             "daily_pairs": len(pairs), "daily_pairs_with_keys": sum(_pair(keys, a, b) is not None for a, b in pairs)}
 
 

@@ -135,12 +135,16 @@ class ApiTennisError(Exception):
 
 
 def _api_get(method, want=list, timeout=10, **params):
+    resp = None
     try:
         resp = requests.get(API_URL, timeout=timeout, params={
             "method": method, "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow", **params})
         data = resp.json()
     except Exception as e:
         # Текст ошибки requests содержит адрес запроса вместе с ключом, поэтому берём только её тип
+        if resp is not None:  # ответ пришёл, но это не JSON: обычно страница с ошибкой сервера
+            body = " ".join(str(getattr(resp, "text", "")).replace(TENNIS_API_KEY or "\0", "***").split())[:120]
+            raise ApiTennisError(f"API-Tennis прислал не JSON (код {getattr(resp, 'status_code', '?')}): {body or 'пусто'}") from None
         raise ApiTennisError(f"API-Tennis не ответил ({type(e).__name__})") from None
     if isinstance(data, list): return data
     if not isinstance(data, dict): raise ApiTennisError("API-Tennis прислал непонятный ответ")
