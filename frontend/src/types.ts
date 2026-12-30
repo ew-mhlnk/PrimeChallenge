@@ -165,4 +165,6 @@ export interface DailyMatch {
   winner?: 1 | 2;         // 1 или 2
   my_pick?: 1 | 2;        // Выбор юзера (если есть)
   h2h?: { p1: number; p2: number; wins: [number, number] } | null; // Личные встречи, если они были
+  // Из расписания с сайта тура; not_before — московское время, раньше которого матч не начнут
+  place?: { court: string; stage: string | null; group: string | null; not_before: string | null } | null;
 }

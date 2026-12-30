@@ -11,7 +11,7 @@ from database.models import ScheduleMatch, Tournament
 from services import bracket_v2, site_schedule
 
 FIELDS = ("id", "tournament_id", "day", "court", "court_order", "position", "round", "player1", "player2", "kind",
-          "starts_at", "time_text", "status")
+          "side1", "side2", "stage", "not_before", "starts_at", "time_text", "status")
 CHANGE_VISIBLE = timedelta(hours=48)
 
 

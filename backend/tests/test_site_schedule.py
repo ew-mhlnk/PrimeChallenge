@@ -8,8 +8,8 @@ from services import site_schedule as ss
 
 def uc_match(p1, p2, utc, shown):
     def side(cls, p):
-        link = f'<a href="/en/players/{p[0].lower().replace(" ", "-")}/{p[1]}"><span>{p[0]}</span></a>' if p else ""
-        return f'<div class="{cls}"><div class="names">{link}</div></div>'
+        link = f'<a href="/en/players/x/{p[1]}"><span>{p[0]}</span></a>' if p else ""
+        return f'<div class="{cls}"><div class="countries"><img src="/flags/fra.svg"></div><div class="names">{link}</div></div>'
     return (f'<div class="match-item"><div class="match-info"><div class="round">RR</div>'
             f'<div class="match-time" data-utc="{utc}" data-displaytime="{shown}">{shown}</div></div>'
             f'{side("match-player", p1)}{side("match-opponent", p2)}</div>')
@@ -200,3 +200,39 @@ def test_job_skips_finished_and_backs_off(client, admin_headers, monkeypatch):
         db.commit()
     ss.run_site_schedule()
     assert asked == ["идёт"]
+
+
+def test_stages():
+    assert [ss.stage_of(x) for x in ("RR", "Round of 32", "Quarterfinals", "Semi-Final", "Final", "Sydney - Group D", "R16",
+                                     "Finals Week", "", None)] == ["RR", "R32", "QF", "SF", "F", "RR", "R16", None, None, None]
+
+
+def test_players_and_daily_place(client, admin_headers, monkeypatch):
+    """Полное имя с сайта находит игрока, которого API завёл как 'A. Fils', а матч Дейли получает корт и группу."""
+    from database.db import SessionLocal
+    from database.models import DailyMatch, Player, ScheduleMatch, Tournament
+    from services.daily_place import places
+
+    day, _, _, items = ss.parse_united_cup(uc_page(first="Not Before 1:00 pm", first_utc="2027-01-02 02:00:00"))
+    assert [i.not_before for i in items] == [True, False, False] and items[0].stage == "RR"
+    assert items[0].side1 == [{"name": "Diane Parry", "country": "FRA"}] and items[2].side1 == []
+    with SessionLocal() as db:
+        db.query(ScheduleMatch).delete()
+        t = Tournament(id=1, name="United Cup")
+        people = [Player(name_en=n) for n in ("Diane Parry", "E. Raducanu", "A. Fils", "Adam Fery")]
+        db.add_all([t, *people])
+        db.flush()
+        parry, raducanu, fils, _ = people
+        assert ss.find_player_id(db, "Arthur Fery") is None  # инициалы те же, человек другой
+        ss.save_schedule(db, t, items, {day})
+        db.flush()
+        saved = {m.position: m for m in db.query(ScheduleMatch)}
+        assert saved[1].side2[0]["player_id"] == raducanu.id
+        assert saved[2].side1[0]["player_id"] == fils.id and saved[2].side2[0]["player_id"] is None
+
+        # Стороны в Дейли в другом порядке; через неделю та же пара уже другой матч
+        near = DailyMatch(id="a", start_time=datetime(2027, 1, 2, 5, 0), player1_id=raducanu.id, player2_id=parry.id)
+        far = DailyMatch(id="b", start_time=datetime(2027, 1, 9, 5, 0), player1_id=parry.id, player2_id=raducanu.id)
+        assert places(db, [near, far]) == {
+            "a": {"court": "Ken Rosewall Arena", "stage": "RR", "group": "D", "not_before": "05:00"}}
+        db.rollback()

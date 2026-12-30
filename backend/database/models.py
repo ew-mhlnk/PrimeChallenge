@@ -390,6 +390,11 @@ class ScheduleMatch(Base):
     player1 = Column(String, nullable=False)
     player2 = Column(String, nullable=False)
     kind = Column(String(10), nullable=False)  # singles | doubles
+    # Игроки стороны: [{"name", "country", "player_id"}]. В паре двое; пока состав не объявлен, список пуст
+    side1 = Column(JSON, nullable=False, default=list, server_default="[]")
+    side2 = Column(JSON, nullable=False, default=list, server_default="[]")
+    stage = Column(String(8), nullable=True)  # R128 | R64 | R32 | R16 | QF | SF | F | RR | Q
+    not_before = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     starts_at = Column(DateTime(timezone=True), nullable=True)
     time_text = Column(String, nullable=True)  # как на сайте: Not Before 5:00 pm, Followed By
     status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
