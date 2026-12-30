@@ -7,6 +7,7 @@ import { ScheduleData, ScheduleMatch } from '@/components/admin/api';
 import { formatDateTime } from '@/components/admin/Field';
 import PageHeader from '@/components/admin/PageHeader';
 import { ScheduleNotifyButton, SchedulePostSheet } from '@/components/admin/SchedulePost';
+import { ScheduleSheetButton } from '@/components/admin/ScheduleSheet';
 import { SiteLink } from '@/components/admin/SiteCheck';
 import { useCached } from '@/components/admin/useCached';
 import { Badge } from '@/components/ui/badge';
@@ -116,6 +117,7 @@ export default function SchedulePage() {
   return (
     <>
       <PageHeader title="Расписание" description="По кортам, с сайтов туров. День по месту проведения, время московское.">
+        <ScheduleSheetButton />
         <ScheduleNotifyButton />
         <Button variant="outline" size="sm" onClick={reload} disabled={refreshing}>
           <RefreshCw className={refreshing ? 'animate-spin' : ''} /> Обновить

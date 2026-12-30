@@ -24,7 +24,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, schedule_notify, schedule_post
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, schedule_notify, schedule_post, schedule_sheet
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -590,6 +590,35 @@ def schedule_notify_set(body: ScheduleNotifyIn, admin_id: int = Depends(require_
         raise HTTPException(409, f"Бот не смог написать тебе. Открой его в Telegram, нажми «Старт» и попробуй ещё раз. ({e})")
     db.commit()
     return {"on": on}
+
+
+@router.get("/schedule/sheet")
+def schedule_sheet_state(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return schedule_sheet.state_out(db)
+
+
+class ScheduleSheetIn(BaseModel):
+    url: str = Field(max_length=500)
+    tab: str = Field(min_length=1, max_length=100)
+    enabled: bool
+
+
+@router.put("/schedule/sheet")
+def schedule_sheet_set(body: ScheduleSheetIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Куда писать расписание. Включили: первая запись сразу, дальше после каждой проверки сайтов."""
+    old = schedule_sheet.state_out(db)
+    schedule_sheet.configure(db, body.url, body.tab, body.enabled)
+    _audit(db, admin_id, "update", "schedule_sheet", 1, {"tab": old["tab"], "enabled": old["enabled"]},
+           {"tab": body.tab, "enabled": body.enabled})
+    db.commit()
+    schedule_sheet.run(db)
+    return schedule_sheet.state_out(db)
+
+
+@router.post("/schedule/sheet/sync")
+def schedule_sheet_sync(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    schedule_sheet.run(db)
+    return schedule_sheet.state_out(db)
 
 
 @router.get("/tournaments/{tid}/site-check")

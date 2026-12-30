@@ -422,6 +422,22 @@ class ScheduleNotice(Base):
     sent_at = Column(DateTime(timezone=True), nullable=False)
 
 
+class ScheduleSheet(Base):
+    """Google-таблица админов, куда сервер пишет расписание (services/schedule_sheet.py). Строка одна, id = 1.
+    Ссылка только здесь, в коде её нет: репозиторий открытый, а таблицу может править любой, у кого есть ссылка."""
+    __tablename__ = "schedule_sheet"
+    id = Column(Integer, primary_key=True)
+    spreadsheet_id = Column(String(120), nullable=False)
+    tab = Column(String(100), nullable=False)
+    enabled = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # Ключ строки -> {"v": что записал сервер по колонкам, "m": цветные пометки}. Ячейка отличается от "v": правил админ
+    written = Column(JSON, nullable=False, default=dict, server_default="{}")
+    players = Column(JSON, nullable=False, default=list, server_default="[]")  # лист Players: [en, short_en, ru, страна]
+    missing = Column(JSON, nullable=False, default=list, server_default="[]")  # кого нет в Players
+    synced_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(String(300), nullable=True)
+
+
 class H2H(Base):
     """Личные встречи пары игроков, загруженные из API-Tennis впрок (services/h2h.py).
     Пара хранится по ключам API, а не по нашим ID: слияние дублей в админке её не ломает. key1 < key2."""

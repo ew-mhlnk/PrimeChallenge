@@ -1,8 +1,9 @@
 """Готовый пост с расписанием дня по кортам для Telegram и ВК.
 
 Данные из schedule_matches: время матчей там уже посчитано (expected_at), здесь только русский текст.
-Русское имя ищем по порядку: написанное в админке (schedule_terms), справочник игроков вместе с рейтинговым
-списком, список парников. Не нашли: пишем как на сайте и показываем в админке, что осталось перевести.
+Русское имя ищем по порядку: лист Players из Google-таблицы админов (если она подключена), написанное в админке
+(schedule_terms), справочник игроков вместе с рейтинговым списком, список парников. Не нашли: пишем как на сайте
+и показываем в админке, что осталось перевести.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from typing import Optional
 import pytz
 from sqlalchemy.orm import Session
 
-from database.models import ScheduleMatch, ScheduleTerm, Tournament
+from database.models import ScheduleMatch, ScheduleSheet, ScheduleTerm, Tournament
 from services import player_directory
 from services.doubles_names import DOUBLES
 from services.english import _CITIES
@@ -53,6 +54,13 @@ def flag(country: Optional[str]) -> str:
     return "".join(chr(0x1F1E6 + ord(c) - 65) for c in player_directory.iso_country(country))
 
 
+def sheet_players(rows: list[list[str]]) -> player_directory._Side:
+    """Лист Players: [en, short_en, ru, страна] в том виде, в каком его умеет искать справочник."""
+    return player_directory._Side([
+        {"key": i, "en": en, "short_en": short, "name": ru, "short": player_directory._short_ru(ru, country), "country": country}
+        for i, (en, short, ru, country) in enumerate(rows)])
+
+
 class Names:
     """Русские имена и корты. missing: что осталось без перевода или с одним инициалом."""
 
@@ -63,6 +71,7 @@ class Names:
         self.sides = {s: player_directory._Side(rows) for s, rows in people["players"].items()}
         self.doubles = {player_directory._letters(en): (ru, country) for en, ru, country in DOUBLES}
         self.missing: dict[str, dict] = {}
+        self.sheet = sheet_players(db.query(ScheduleSheet.players).scalar() or [])
 
     def _miss(self, kind: str, en: str, ru: str = "") -> None:
         self.missing.setdefault(term_key(en), {"kind": kind, "en": en, "ru": ru})
@@ -78,10 +87,20 @@ class Names:
                 return row
         return None
 
+    def from_sheet(self, p: dict, tour: Optional[str] = None) -> Optional[str]:
+        """«🇵🇱 Майя Хвалинска», как на листе Players. Нет на листе или подходят двое: None."""
+        en = re.sub(r"\s*\(\d+\)\s*", " ", p["name"]).strip()
+        row = self._known({**p, "name": en}, tour)
+        found = (self.sheet.exact([en, *([row["en"]] if row else [])], row["name"] if row else "")
+                 or self.sheet.similar(en, "", player_directory.iso_country(p.get("country"))))
+        return f"{flag(found['country'])} {found['name']}" if found else None
+
     def player(self, p: dict, tour: Optional[str] = None) -> str:
         en = re.sub(r"\s*\(\d+\)\s*", " ", p["name"]).strip()
         if en.lower() in _NOBODY:
             return _NOBODY[en.lower()]
+        if found := self.from_sheet(p, tour):
+            return found
         row = self._known({**p, "name": en}, tour)
         ru = row["name"] if row and _CYRILLIC.search(row["name"]) else ""
         extra, country = self.doubles.get(player_directory._letters(en), ("", ""))
@@ -152,9 +171,23 @@ def _title(t: Tournament) -> str:
     return f"{category} {name}".strip()
 
 
+def first_round(t: Tournament, kind: str, stages) -> int:
+    """Сколько игроков или пар в первом круге. Пока видны не все круги, берём обычный размер для категории."""
+    default = ({"ТБШ": 128, "1000": 64}.get(category_of(t), 32) if kind == "singles"
+               else {"ТБШ": 64, "1000": 32}.get(category_of(t), 16))
+    largest = max((int(s[1:]) for s in stages if re.fullmatch(r"R\d+", s)), default=0)
+    return (t.draw_size if kind == "singles" else None) or max(largest, default)
+
+
+def seen_stages(db: Session, t: Tournament) -> dict[str, set[str]]:
+    seen: dict[str, set[str]] = defaultdict(set)
+    for kind, stage in (db.query(ScheduleMatch.kind, ScheduleMatch.stage)
+                        .filter(ScheduleMatch.tournament_id == t.id, ScheduleMatch.stage.isnot(None)).distinct()):
+        seen[kind].add(stage)
+    return seen
+
+
 def header(t: Tournament, today: list[ScheduleMatch], seen: dict[str, set[str]]) -> list[str]:
-    singles_default = {"ТБШ": 128, "1000": 64}.get(category_of(t), 32)
-    doubles_default = {"ТБШ": 64, "1000": 32}.get(category_of(t), 16)
     out = []
     for kind, label in (("singles", ""), ("doubles", " Пары.")):
         if kind == "doubles" and is_team_event(t):
@@ -162,9 +195,7 @@ def header(t: Tournament, today: list[ScheduleMatch], seen: dict[str, set[str]])
         matches = [m for m in today if m.kind == kind]
         if not matches:
             continue
-        largest = max((int(s[1:]) for s in seen.get(kind, ()) if re.fullmatch(r"R\d+", s)), default=0)
-        first = (t.draw_size if kind == "singles" else None) or max(
-            largest, singles_default if kind == "singles" else doubles_default)
+        first = first_round(t, kind, seen.get(kind, ()))
         order = ("Q", "RR", "R128", "R64", "R32", "R16", "QF", "SF", "F")
         rounds = [_round(s, first) for s in order if s in {m.stage for m in matches}]
         out.append(f"🎾 {_title(t)}.{label}{' ' + ', '.join(rounds) + '.' if rounds else ''}")
@@ -193,10 +224,7 @@ def build_post(db: Session, day: date, tournament_id: Optional[int] = None) -> d
     names = Names(db)
     blocks = []
     for t, matches in day_matches(db, day, tournament_id):
-        seen: dict[str, set[str]] = defaultdict(set)
-        for kind, stage in (db.query(ScheduleMatch.kind, ScheduleMatch.stage)
-                            .filter(ScheduleMatch.tournament_id == t.id, ScheduleMatch.stage.isnot(None)).distinct()):
-            seen[kind].add(stage)
+        seen = seen_stages(db, t)
         courts: dict[str, list[ScheduleMatch]] = {}
         for m in matches:
             courts.setdefault(m.court, []).append(m)

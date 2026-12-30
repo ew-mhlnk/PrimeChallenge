@@ -307,4 +307,15 @@ export type ScheduleMatch = {
 /** Готовый пост дня и то, чего не нашлось по-русски (ru: сокращённое имя, если есть только оно). */
 export type SchedulePostData = { day: string; text: string; missing: { kind: 'player' | 'court'; en: string; ru: string }[] };
 
+/** Google-таблица, куда сервер пишет расписание (backend/services/schedule_sheet.py). */
+export type ScheduleSheetState = {
+  url: string | null;
+  tab: string;
+  enabled: boolean;
+  synced_at: string | null;
+  error: string | null;
+  missing: string[]; // игроки, которых нет на листе Players
+  email: string | null; // почта сервера: ей нужен доступ редактора, если таблица закрыта
+};
+
 export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };
