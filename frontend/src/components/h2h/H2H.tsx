@@ -103,6 +103,8 @@ function H2HSheet({ h, onClose }: { h: Opened; onClose: () => void }) {
         <>
           <h3 className="mt-5 text-[13px] font-medium leading-[18px] text-pc-muted">{t('Кто выиграл', 'Winner')}</h3>
           <ul>{data.matches.map((m, i) => <Meeting key={`${m.date}-${i}`} m={m} winner={m.winner === 1 ? h.name1 : h.name2} />)}</ul>
+          {/* В API-Tennis нет встреч до 2020 года, поэтому у опытных игроков счёт неполный */}
+          <p className="mt-3 text-pretty text-[13px] leading-[18px] text-pc-muted">{t('Учтены матчи с 2020 года', 'Matches since 2020')}</p>
         </>
       ) : error ? (
         <div className="mt-5 text-center text-[15px] leading-[20px] text-pc-muted">
