@@ -238,6 +238,40 @@ def test_players_and_daily_place(client, admin_headers, monkeypatch):
         db.rollback()
 
 
+def test_daily_place_when_names_differ(client):
+    """API пишет Alexander, сайт Aleksandr; игрок заведён дважды; матч вписан руками; чужая пара не подходит."""
+    from database.db import SessionLocal
+    from database.models import DailyMatch, Player, ScheduleMatch, Tournament
+    from services.daily_place import places
+
+    def item(n, a, b):
+        return ss.Item(key=str(n), day=date(2027, 1, 1), court=f"C{n}", court_order=0, position=n, round=None, player1=a,
+                       player2=b, kind="singles", starts_at=None, status="planned", side1=[{"name": a, "country": None}],
+                       side2=[{"name": b, "country": None}])
+    with SessionLocal() as db:
+        db.query(ScheduleMatch).delete()
+        t = Tournament(id=1, name="United Cup")
+        people = [Player(name_en=n, name_ru=r) for n, r in (
+            ("Dino Prizmic", "Д. Призмич"), ("Alexander Shevchenko", "А. Шевченко"), ("D. Prizmic", None),
+            ("X. Wang", "С. Ван"), ("Iga Swiatek", "И. Швёнтек"), ("Karolina Pliskova", "К. Плишкова"))]
+        db.add_all([t, *people])
+        db.flush()
+        prizmic, shevchenko, double, wang, swiatek, pliskova = people
+        ss.save_schedule(db, t, [item(1, "Dino Prizmic", "Aleksandr Shevchenko"), item(2, "Wang Xinyu", "Iga Swiatek"),
+                                 item(3, "Marie Bouzkova", "Kristyna Pliskova")], {date(2027, 1, 1)})
+        db.flush()
+        assert db.query(ScheduleMatch).filter_by(key="1").one().side2[0]["player_id"] is None  # так матч и терялся
+
+        def daily(n, a, b, **text):
+            return DailyMatch(id=n, start_time=datetime(2027, 1, 1, 5, 0), player1_id=a and a.id, player2_id=b and b.id, **text)
+        got = places(db, [daily("spelling", prizmic, shevchenko), daily("double", shevchenko, double),
+                          daily("manual", None, None, player1="🇭🇷 Д. Призмич", player2="🇰🇿 А. Шевченко"),
+                          daily("chinese", wang, swiatek), daily("other", swiatek, shevchenko),
+                          daily("one", pliskova, prizmic)])
+        assert {k: v["court"] for k, v in got.items()} == {"spelling": "C1", "double": "C1", "manual": "C1", "chinese": "C2"}
+        db.rollback()
+
+
 def test_expected_time_goes_down_the_court(client):
     """Время указано — берём его, «следом» — плюс 1,5 часа, новый корт считается заново."""
     from database.db import SessionLocal
