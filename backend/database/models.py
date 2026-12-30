@@ -397,6 +397,8 @@ class ScheduleMatch(Base):
     not_before = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     starts_at = Column(DateTime(timezone=True), nullable=True)
     time_text = Column(String, nullable=True)  # как на сайте: Not Before 5:00 pm, Followed By
+    # Время матча для Дейли и постов: starts_at, а у «следом» — предыдущий матч на корте плюс 1,5 часа
+    expected_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
     changes = Column(JSON, nullable=True)  # что поменялось в последний раз: поле -> старое значение
     changed_at = Column(DateTime(timezone=True), nullable=True)

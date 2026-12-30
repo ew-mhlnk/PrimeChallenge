@@ -234,5 +234,32 @@ def test_players_and_daily_place(client, admin_headers, monkeypatch):
         near = DailyMatch(id="a", start_time=datetime(2027, 1, 2, 5, 0), player1_id=raducanu.id, player2_id=parry.id)
         far = DailyMatch(id="b", start_time=datetime(2027, 1, 9, 5, 0), player1_id=parry.id, player2_id=raducanu.id)
         assert places(db, [near, far]) == {
-            "a": {"court": "Ken Rosewall Arena", "stage": "RR", "group": "D", "not_before": "05:00"}}
+            "a": {"court": "Ken Rosewall Arena", "stage": "RR", "group": "D", "time": "05:00", "not_before": True}}
+        db.rollback()
+
+
+def test_expected_time_goes_down_the_court(client):
+    """Время указано — берём его, «следом» — плюс 1,5 часа, новый корт считается заново."""
+    from database.db import SessionLocal
+    from database.models import ScheduleMatch, Tournament
+
+    at = lambda h, m=0: datetime(2027, 1, 2, h, m, tzinfo=timezone.utc)  # noqa: E731
+
+    def item(court, n, starts=None, status="planned"):
+        return ss.Item(key=f"{court}{n}", day=date(2027, 1, 2), court=court, court_order=0, position=n, round=None,
+                       player1="A", player2="B", kind="singles", starts_at=starts, status=status)
+
+    def times(db):
+        return {m.key: m.expected_at for m in db.query(ScheduleMatch)}
+    with SessionLocal() as db:
+        t = Tournament(id=1, name="T")
+        db.add(t)
+        db.flush()
+        rows = [item("X", 1, at(9)), item("X", 2), item("X", 3), item("X", 4, at(14)), item("X", 5), item("Y", 1), item("Y", 2)]
+        ss.save_schedule(db, t, rows, {date(2027, 1, 2)})
+        assert times(db) == {"X1": at(9), "X2": at(10, 30), "X3": at(12), "X4": at(14), "X5": at(15, 30), "Y1": None, "Y2": None}
+        # Первый начался, второму поставили точное время: у начавшегося всё как было, третий сдвинулся
+        rows[0], rows[1] = item("X", 1, status="live"), item("X", 2, at(11))
+        ss.save_schedule(db, t, rows, {date(2027, 1, 2)})
+        assert times(db)["X1"] == at(9) and times(db)["X3"] == at(12, 30) and times(db)["X4"] == at(14)
         db.rollback()

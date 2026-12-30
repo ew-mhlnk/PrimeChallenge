@@ -1,4 +1,4 @@
-"""Корт, стадия и «не раньше» для матчей Дейли: берём из расписания с сайта тура (schedule_matches).
+"""Корт, стадия и время для матчей Дейли: берём из расписания с сайта тура (schedule_matches).
 
 В сам матч Дейли ничего не пишем: его ведёт API-Tennis, а расписание живёт своей жизнью и может поменяться.
 Матчи связываем по паре игроков и дню.
@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta, timezone
+from datetime import timedelta
 from typing import Optional
 
 import pytz
@@ -27,7 +27,7 @@ def _site_pair(m: ScheduleMatch) -> Optional[frozenset]:
 
 
 def places(db: Session, matches: list[DailyMatch]) -> dict[str, dict]:
-    """ID матча Дейли -> {court, stage, group, not_before}. Матчей, которых нет в расписании, здесь нет."""
+    """ID матча Дейли -> {court, stage, group, time, not_before}. time по Москве. Матчей, которых нет в расписании, здесь нет."""
     dated = [m for m in matches if m.start_time and _pair(m.player1_id, m.player2_id)]
     if not dated:
         return {}
@@ -47,9 +47,7 @@ def places(db: Session, matches: list[DailyMatch]) -> dict[str, dict]:
             continue
         s = min(found, key=lambda x: abs(x.day - day))
         group = re.search(r"\bGroup ([A-Z])\b", s.round or "")
-        starts = s.starts_at
-        if starts and not starts.tzinfo:
-            starts = starts.replace(tzinfo=timezone.utc)
         out[m.id] = {"court": s.court, "stage": s.stage, "group": group[1] if group else None,
-                     "not_before": starts.astimezone(MSK).strftime("%H:%M") if s.not_before and starts else None}
+                     "time": s.expected_at.astimezone(MSK).strftime("%H:%M") if s.expected_at else None,
+                     "not_before": s.not_before}
     return out

@@ -34,9 +34,8 @@ export const DailyMatchCard = ({ match, onPick, onH2H }: {
   const tour = tourOf({ name: match.tournament } as Parameters<typeof tourOf>[0]);
   // Тег уже говорит, ATP это или WTA: из названия приставку убираем («ATP Брисбен» → «Брисбен»)
   const title = tour ? (match.tournament || '').replace(/^\s*(ATP|WTA)\s*[-–:·]?\s*/i, '') || match.tournament : match.tournament;
-  const notBefore = match.place?.not_before;
-  const time = notBefore ? t(`не раньше ${notBefore}`, `not before ${notBefore}`)
-    : match.start_time && match.start_time !== '--:--' ? match.start_time : '';
+  const clock = match.place?.time || (match.start_time !== '--:--' ? match.start_time : '') || '';
+  const time = clock && match.place?.not_before ? t(`не ранее ${clock}`, `not before ${clock}`) : clock;
   const where = match.place && [stageName(match.place), courtName(match.place.court)].filter(Boolean).join(' · ');
 
   return (

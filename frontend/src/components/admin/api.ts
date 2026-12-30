@@ -297,6 +297,7 @@ export type ScheduleMatch = {
   player2: string;
   kind: 'singles' | 'doubles';
   starts_at: string | null;
+  expected_at: string | null; // starts_at, а у «следом» предыдущий матч на корте плюс 1,5 часа
   time_text: string | null;
   status: 'planned' | 'live' | 'finished' | 'cancelled';
   // что поменялось за последние двое суток: поле -> старое значение

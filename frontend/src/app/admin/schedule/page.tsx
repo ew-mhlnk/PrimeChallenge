@@ -25,7 +25,7 @@ const moscow = (iso: string, day: string) => {
 
 const TEXTS: [RegExp, string][] = [
   [/^starts? at/i, 'Начало в'],
-  [/^not before/i, 'Не раньше'],
+  [/^not before/i, 'Не ранее'],
   [/^followed by/i, 'Следом'],
 ];
 const siteTime = (s: string) => TEXTS.reduce((a, [from, to]) => a.replace(from, to), s);
@@ -55,7 +55,7 @@ function Row({ m }: { m: ScheduleMatch }) {
       <span className="tabular-nums text-muted-foreground">{m.position}</span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          {m.starts_at && <span className="font-medium tabular-nums">{moscow(m.starts_at, m.day)} МСК</span>}
+          {m.expected_at && <span className="font-medium tabular-nums">{moscow(m.expected_at, m.day)} МСК</span>}
           {m.time_text && <span className="text-muted-foreground">{siteTime(m.time_text)}</span>}
           {status && <Badge variant="outline" className={cn('ml-auto', status.cls)}>{status.label}</Badge>}
         </div>

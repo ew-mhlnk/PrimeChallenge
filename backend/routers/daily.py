@@ -40,7 +40,7 @@ class DailyMatchResponse(BaseModel):
     winner: Optional[int] = None
     my_pick: Optional[int] = None 
     h2h: Optional[dict] = None  # {p1, p2, wins}: личные встречи, если они были
-    place: Optional[dict] = None  # {court, stage, group, not_before}: из расписания с сайта тура
+    place: Optional[dict] = None  # {court, stage, group, time, not_before}: из расписания с сайта тура
 
 class DailyLeaderboardEntry(BaseModel):
     rank: int

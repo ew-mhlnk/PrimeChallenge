@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 TIMEOUT = 20
 PAUSE = 0.5                               # между страницами одного сайта
 FULL_EVERY = timedelta(minutes=30)        # дальние дни United Cup
+MATCH_LENGTH = timedelta(minutes=90)      # «следом» = предыдущий матч на корте плюс полтора часа
 DRAW_EVERY = timedelta(minutes=10)
 RETRY_AFTER_ERROR = timedelta(minutes=15)  # сайт отказал: не стучимся каждые 2 минуты
 
@@ -466,6 +467,21 @@ def save_schedule(db: Session, t: Tournament, items: list[Item], days: set[date]
     for key, m in old.items():
         if key not in seen and m.day in full:
             db.delete(m)
+    set_expected(db, t)
+
+
+def set_expected(db: Session, t: Tournament) -> None:
+    """Идём по корту сверху вниз: где время указано (Starts At, Not Before), берём его, «следом» — плюс 1,5 часа.
+    У начавшегося матча посчитанное раньше время не трогаем, чтобы оно не менялось по ходу дня."""
+    db.flush()
+    court, prev = None, None
+    for m in (db.query(ScheduleMatch).filter_by(tournament_id=t.id)
+              .order_by(ScheduleMatch.day, ScheduleMatch.court, ScheduleMatch.position)):
+        if (m.day, m.court) != court:
+            court, prev = (m.day, m.court), None
+        if m.status == "planned" or m.expected_at is None:
+            m.expected_at = m.starts_at or (prev + MATCH_LENGTH if prev else None)
+        prev = m.expected_at
 
 
 def check_schedule(db: Session, t: Tournament, force: bool = False) -> None:
