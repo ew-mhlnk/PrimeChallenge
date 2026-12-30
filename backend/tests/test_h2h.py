@@ -51,6 +51,19 @@ def test_api_answer_shapes(monkeypatch):
             tennis_service.fetch_h2h("1", "2")
 
 
+def test_not_json_is_explained_without_key(monkeypatch):
+    monkeypatch.setattr(tennis_service, "TENNIS_API_KEY", "secret")
+
+    class Page:
+        status_code, text = 500, "<b>Fatal</b>\n APIkey=secret"
+
+        def json(self): raise ValueError
+    monkeypatch.setattr(tennis_service.requests, "get", lambda *a, **k: Page())
+    with pytest.raises(tennis_service.ApiTennisError) as e:
+        tennis_service.fetch_h2h("1", "2")
+    assert "500" in str(e.value) and "Fatal" in str(e.value) and "secret" not in str(e.value)
+
+
 @pytest.fixture()
 def draw(client):
     """Сетка на 8: игроки 1..8 с ключами API 101..108, у восьмого ключа нет. В Дейли матч 7 против 1."""
@@ -128,18 +141,10 @@ def test_run_respects_limit_and_failure(draw, monkeypatch):
 
 
 def test_last_error_is_visible(draw, monkeypatch):
-    from utils import cache
     db, _ = draw
-    store = {}
-
-    class Redis:
-        def set(self, k, v, ex): store[k] = v.encode()
-        def get(self, k): return store.get(k)
-        def delete(self, k): store.pop(k, None)
 
     def refuse(a, b):
         raise tennis_service.ApiTennisError("API-Tennis не ответил (ReadTimeout)")
-    monkeypatch.setattr(cache, "_client", lambda: Redis())
     monkeypatch.setattr(tennis_service, "TENNIS_API_KEY", "k")
     monkeypatch.setattr(h2h, "PAUSE", 0)
     monkeypatch.setattr(tennis_service, "fetch_h2h", refuse)

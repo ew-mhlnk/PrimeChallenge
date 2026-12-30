@@ -434,3 +434,4 @@ class H2H(Base):
     matches = Column(JSON, nullable=True)
     fetched_at = Column(DateTime(timezone=True), nullable=True, index=True)  # когда API ответил
     failed_at = Column(DateTime(timezone=True), nullable=True, index=True)  # когда последний запрос не удался
+    error = Column(String(300), nullable=True)  # и почему; ключа API в тексте нет
