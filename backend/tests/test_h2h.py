@@ -127,6 +127,30 @@ def test_run_respects_limit_and_failure(draw, monkeypatch):
     assert h2h.run_h2h() == 0 and asked[4] != asked[3]  # сломанная пара не держит очередь
 
 
+def test_last_error_is_visible(draw, monkeypatch):
+    from utils import cache
+    db, _ = draw
+    store = {}
+
+    class Redis:
+        def set(self, k, v, ex): store[k] = v.encode()
+        def get(self, k): return store.get(k)
+        def delete(self, k): store.pop(k, None)
+
+    def refuse(a, b):
+        raise tennis_service.ApiTennisError("API-Tennis не ответил (ReadTimeout)")
+    monkeypatch.setattr(cache, "_client", lambda: Redis())
+    monkeypatch.setattr(tennis_service, "TENNIS_API_KEY", "k")
+    monkeypatch.setattr(h2h, "PAUSE", 0)
+    monkeypatch.setattr(tennis_service, "fetch_h2h", refuse)
+    h2h.run_h2h()
+    assert h2h.status(db)["last_error"] == "API-Tennis не ответил (ReadTimeout)"
+    db.execute(text("UPDATE h2h SET failed_at = now() - interval '2 hours'"))
+    db.commit()
+    monkeypatch.setattr(tennis_service, "fetch_h2h", lambda a, b: [])
+    assert h2h.run_h2h() and h2h.status(db)["last_error"] is None
+
+
 def test_site_answers(draw, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

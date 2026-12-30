@@ -134,9 +134,9 @@ class ApiTennisError(Exception):
     """API-Tennis не ответил или отказал. В тексте никогда нет ключа: он уходит в логи и в админку."""
 
 
-def _api_get(method, want=list, **params):
+def _api_get(method, want=list, timeout=10, **params):
     try:
-        resp = requests.get(API_URL, timeout=10, params={
+        resp = requests.get(API_URL, timeout=timeout, params={
             "method": method, "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow", **params})
         data = resp.json()
     except Exception as e:
@@ -168,7 +168,8 @@ def fetch_live_data():
 # 3. Личные встречи двух игроков (ключи API). В ответе объект: H2H и последние матчи каждого
 def fetch_h2h(key1, key2):
     if not TENNIS_API_KEY: return []
-    data = _api_get("get_H2H", want=dict, first_player_key=key1, second_player_key=key2)
+    # Вместе со встречами API присылает последние матчи обоих игроков, поэтому ответ большой: ждём дольше обычного
+    data = _api_get("get_H2H", want=dict, timeout=30, first_player_key=key1, second_player_key=key2)
     if not isinstance(data, dict): raise ApiTennisError("API-Tennis прислал непонятный ответ")
     return data.get("H2H") or []
 
