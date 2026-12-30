@@ -205,3 +205,60 @@ def test_api_refusal_is_visible_and_key_is_not(client, admin_headers, monkeypatc
     monkeypatch.setattr(ts.requests, "get", down)
     r = client.post("/admin/daily/fetch", json={}, headers=admin_headers)
     assert r.status_code == 502 and "sekret" not in r.text and "sekret" not in caplog.text
+
+
+def test_live_and_schedule_do_not_roll_each_other_back(client, monkeypatch):
+    import services.daily_feed as f
+    import services.tennis_service as ts
+    calls, live, days = [], [], {}
+    monkeypatch.setattr(ts, "fetch_from_api", lambda d: calls.append(d) or days.get(d, []))
+    monkeypatch.setattr(ts, "fetch_live_data", lambda: calls.append("live") or live)
+    now = datetime(2027, 1, 20, 12, 30)
+    match = lambda **k: _api(1, "J. Sinner", "T. Fritz", 11, 22, **k)  # noqa: E731
+    db = SessionLocal()
+    db.add(User(user_id=5, username="u5"))
+    db.commit()
+
+    def row():
+        db.expire_all()
+        m = db.get(DailyMatch, "1")
+        return m.status, m.score, m.winner
+
+    assert f.run_daily_live(now) is None and calls == []  # матчей нет — запроса нет
+    days["2027-01-20"] = [match()]
+    f.run_daily_today(now)
+    assert calls == ["2027-01-20"]
+    db.add(DailyPick(user_id=5, match_id="1", predicted_winner=1))
+    db.commit()
+    assert f.run_daily_live(datetime(2027, 1, 20, 9, 0)) is None and calls[1:] == []  # до матча три часа
+
+    live[:] = [match(status="Set 1", event_live="1", scores=[{"score_first": "3", "score_second": "2"}])]
+    f.run_daily_live(now)
+    assert row() == ("LIVE", "3-2", None)
+    days["2027-01-20"] = [match(status="Set 1", event_live="1", scores=[{"score_first": "2", "score_second": "2"}])]
+    f.run_daily_today(now)
+    assert row() == ("LIVE", "3-2", None)  # счёт из расписания отстал
+    calls.clear()
+    f.run_daily_today(datetime(2027, 1, 21, 0, 30))
+    assert calls == ["2027-01-20", "2027-01-21"]  # матч идёт через полночь
+
+    days["2027-01-20"] = [match(status="Finished", winner="First Player")]
+    f.run_daily_today(now)
+    assert row() == ("COMPLETED", "6-4", 1)
+    assert db.get(DailyLeaderboard, 5).total_points == 1  # очки пришли сразу
+    f.run_daily_live(now)
+    assert row() == ("COMPLETED", "6-4", 1)  # запоздавший live итог не отменил
+    db.close()
+
+
+def test_schedule_cannot_unstart_match_unless_moved(client):
+    db = SessionLocal()
+    db.add(DailyMatch(id="1", tournament="AO", status="LIVE", start_time=datetime(2020, 1, 20, 12), player1="a",
+                      player2="b", source="api", score="1-0"))
+    db.commit()
+    apply_feed(db, [normalize_match(_api(1, "A", "B", 1, 2, date="2020-01-20"))], set())
+    assert db.get(DailyMatch, "1").status == "LIVE"
+    apply_feed(db, [normalize_match(_api(1, "A", "B", 1, 2, date="2099-01-21"))], set())
+    assert db.get(DailyMatch, "1").status == "PLANNED"
+    db.rollback()
+    db.close()

@@ -85,7 +85,7 @@ export function parseScore(score?: string) {
   let p2Point = '';
   const pts = score.match(/\s*\(([^)]+)\)$/);
   if (pts && !/^\d+$/.test(pts[1])) {
-    const parts = pts[1].split('-');
+    const parts = pts[1].split(/[-:]/);  // сервер пишет «6-4, 3-2 (30:15)»
     if (parts.length >= 2) { p1Point = parts[0].trim(); p2Point = parts[1].trim(); }
     main = score.replace(pts[0], '');
   }

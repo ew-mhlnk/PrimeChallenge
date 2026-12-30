@@ -31,7 +31,7 @@
 - `ADMIN_JWT_SECRET` — необязательно; секрет токенов админки (по умолчанию выводится из токена бота)
 
 **worker** — те же, что у backend, кроме `CORS_ORIGINS` и `ENABLE_SCHEDULER`, и ещё:
-- `DAILY_API_SYNC=true` — матчи Daily каждые 2 минуты идут из API-Tennis прямо в базу. Таблица для Daily и сервис parser тогда не нужны.
+- `DAILY_API_SYNC=true` — матчи Daily идут из API-Tennis прямо в базу: счёт раз в 20 секунд, сегодняшние матчи раз в минуту, остальные дни раз в 10 минут. Обычно до ~6200 запросов в сутки, хватает тарифа на 8000. Таблица для Daily и сервис parser тогда не нужны.
 
 **bot**
 - `TELEGRAM_BOT_TOKEN`, `DATABASE_URL`, `GOOGLE_SHEET_ID`, `GOOGLE_CREDENTIALS`

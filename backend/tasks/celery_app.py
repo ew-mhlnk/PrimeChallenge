@@ -49,7 +49,11 @@ def beat_schedule() -> dict:
         "site-schedule": {"task": "tasks.jobs.site_schedule", "schedule": 120.0},
     }
     if _flag("DAILY_API_SYNC", default=False):
-        s["daily-feed"] = {"task": "tasks.jobs.daily_feed", "schedule": 120.0}
+        # Шаг подобран под лимит API-Tennis, расчёт в services/daily_feed.py.
+        # expires: если воркер был занят, просроченные запуски не выполняются пачкой
+        s["daily-live"] = {"task": "tasks.jobs.daily_live", "schedule": 20.0, "options": {"expires": 15}}
+        s["daily-today"] = {"task": "tasks.jobs.daily_today", "schedule": 60.0, "options": {"expires": 50}}
+        s["daily-feed"] = {"task": "tasks.jobs.daily_feed", "schedule": 600.0}
     elif _flag("DAILY_SHEET_SYNC"):
         s["daily-sheet"] = {"task": "tasks.jobs.daily_sheet_sync", "schedule": 120.0}
     if _flag("LEGACY_SHEET_SYNC"):
