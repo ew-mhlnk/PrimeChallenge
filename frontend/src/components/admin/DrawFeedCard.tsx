@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { api, DrawFeedState, Tournament } from './api';
 import { Field, formatDateTime } from './Field';
+import { SiteLink } from './SiteCheck';
 import { useCached } from './useCached';
 
 type ApiTournament = { key: string; label: string };
@@ -48,24 +49,27 @@ function TournamentPicker({ value, label, disabled, onPick }: {
   );
 }
 
-/** Сетка из API-Tennis: какой турнир читать, когда загружали, что не сошлось. */
+/** Откуда берётся сетка, когда её читали, что не сошлось. PDF тура находится сам, API-Tennis запасной. */
 export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded: () => void }) {
   const { data, setData, reload } = useCached<DrawFeedState>(`/tournaments/${t.id}/draw-feed`);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     reload();
-  }, [t.start_date, t.end_date, reload]);
+  }, [t.start_date, t.end_date, t.draw_url, t.schedule_url, t.name, t.tag, reload]);
   if (!data) return null;
 
-  const run = async (method: 'PUT' | 'POST', body?: Record<string, unknown>) => {
+  const run = async (method: 'PUT' | 'POST', body?: Record<string, unknown>, path = '') => {
     setBusy(true);
     try {
-      const s = await api<DrawFeedState>(`/tournaments/${t.id}/draw-feed`, { method, body });
+      const s = await api<DrawFeedState>(`/tournaments/${t.id}/draw-feed${path}`, { method, body });
       setData(s);
-      if (!s.tournament_key) toast.success('Загрузка отключена, сетка осталась как есть');
-      else if (s.error) toast.error(s.error);
+      const error = s.source === 'pdf' ? s.file?.error : s.error || s.file?.error;
+      if (path) toast.success(s.off ? 'Автообновление выключено, сетка осталась как есть' : 'Автообновление включено');
+      else if (body && !s.tournament_key) toast.success('Турнир API-Tennis убран, сетка осталась как есть');
+      else if (error) toast.error(error);
+      else if (!s.source) toast('Сетка ещё не вышла');
       else toast.success('Сетка загружена');
-      onLoaded();
+      if (!path) onLoaded();
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -73,47 +77,63 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
     }
   };
 
+  const { file } = data;
   const linked = !!data.tournament_key;
+  const fallback = linked && data.source !== 'pdf';
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Сетка из API-Tennis</CardTitle>
+        <CardTitle className="text-base">Загрузка сетки</CardTitle>
         <CardDescription>
-          Выбери турнир, и сетка заполнится сама: игроки, посев, bye. Потом сервер обновляет её с 4 дней до старта и до конца турнира: сетку раз в 30–60 минут, результаты каждую минуту из матчей Дейли.
+          Сервер сам берёт сетку из официального PDF тура: игроки, посев, bye, счёт. Проверяет файл раз в 2 минуты с 4 дней до старта и до конца турнира, скачивает только новую версию. Матчи с ручной правкой и прогнозы не меняет.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3 text-sm">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-full sm:w-80">
-            <Field label="Турнир в API-Tennis" hint={t.start_date ? undefined : 'Сначала укажи и сохрани даты турнира'}>
-              <TournamentPicker value={data.tournament_key} label={data.label} disabled={busy || !t.start_date}
-                onPick={(x) => run('PUT', { tournament_key: x.key, label: x.label })} />
-            </Field>
-          </div>
-          {linked && (
-            <>
-              <Button variant="outline" onClick={() => run('POST')} disabled={busy}>
-                <RefreshCw className={busy ? 'animate-spin' : ''} /> Обновить сейчас
-              </Button>
-              <Button variant="ghost" onClick={() => run('PUT', { tournament_key: null })} disabled={busy}>Отключить</Button>
-            </>
+      <CardContent className="grid gap-4 text-sm">
+        <div className="grid gap-1">
+          {file ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{data.loaded_at ? `Сетка загружена ${formatDateTime(data.loaded_at)} из ${data.source === 'pdf' ? 'PDF' : 'API-Tennis'}`
+                : file.waiting ? 'PDF с сеткой ещё не вышел' : 'Сетка ещё не загружалась'}</span>
+              <SiteLink href={file.url}>Открыть PDF</SiteLink>
+            </p>
+          ) : (
+            <p>
+              {data.loaded_at ? `Сетка загружена ${formatDateTime(data.loaded_at)} из API-Tennis. ` : ''}
+              {t.start_date ? 'PDF этого турнира не нашёлся: вставь ссылку на сетку выше или выбери турнир из API-Tennis.' : 'Сначала укажи и сохрани даты турнира.'}
+            </p>
           )}
-        </div>
-        {linked && (
           <p className="text-muted-foreground">
-            {data.loaded_at ? `Сетка прочитана ${formatDateTime(data.loaded_at)}` : 'Сетка ещё не загружалась'}
-            {data.locked > 0 && ` · матчей с ручной правкой: ${data.locked}, загрузка их не меняет`}
+            {data.off ? 'Автообновление выключено' : file?.checked_at ? `Проверено ${formatDateTime(file.checked_at)}` : 'Автообновление включено'}
+            {data.locked > 0 && ` · матчей с ручной правкой: ${data.locked}`}
           </p>
-        )}
-        {linked && data.error && (
-          <p className="text-warning">{data.error}{data.checked_at && <span className="text-muted-foreground"> · проверено {formatDateTime(data.checked_at)}</span>}</p>
-        )}
-        {linked && data.issues.length > 0 && (
+          {file?.error && <p className="text-warning">{file.error}</p>}
+          {fallback && data.error && <p className="text-warning">API-Tennis: {data.error}</p>}
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="outline" onClick={() => run('POST')} disabled={busy || (!file && !linked)}>
+            <RefreshCw className={busy ? 'animate-spin' : ''} /> Обновить сейчас
+          </Button>
+          <Button variant="ghost" onClick={() => run('PUT', { on: data.off }, '/auto')} disabled={busy}>
+            {data.off ? 'Включить автообновление' : 'Выключить автообновление'}
+          </Button>
+        </div>
+        {data.issues.length > 0 && (
           <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-            <p className="mb-2 text-warning">Не сошлось с API, проверь на вкладке «Сетка»:</p>
+            <p className="mb-2 text-warning">Не сошлось с {data.source === 'pdf' ? 'PDF' : 'API'}, проверь на вкладке «Сетка»:</p>
             <ul className="grid max-h-72 gap-1 overflow-y-auto">
               {data.issues.map((x) => <li key={x} className="break-words">{x}</li>)}
             </ul>
+          </div>
+        )}
+        {data.source !== 'pdf' && (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-full sm:w-80">
+              <Field label="Запасной источник: API-Tennis" hint={t.start_date ? 'Работает, пока нет сетки из PDF. Нужен для Шлемов' : 'Сначала укажи и сохрани даты турнира'}>
+                <TournamentPicker value={data.tournament_key} label={data.label} disabled={busy || !t.start_date}
+                  onPick={(x) => run('PUT', { tournament_key: x.key, label: x.label })} />
+              </Field>
+            </div>
+            {linked && <Button variant="ghost" onClick={() => run('PUT', { tournament_key: null })} disabled={busy}>Убрать</Button>}
           </div>
         )}
         {data.replaced.length > 0 && (
