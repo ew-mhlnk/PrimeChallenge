@@ -1,0 +1,209 @@
+"""Готовый пост с расписанием дня по кортам для Telegram и ВК.
+
+Данные из schedule_matches: время матчей там уже посчитано (expected_at), здесь только русский текст.
+Русское имя ищем по порядку: написанное в админке (schedule_terms), справочник игроков вместе с рейтинговым
+списком, список парников. Не нашли: пишем как на сайте и показываем в админке, что осталось перевести.
+"""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from typing import Optional
+
+import pytz
+from sqlalchemy.orm import Session
+
+from database.models import ScheduleMatch, ScheduleTerm, Tournament
+from services import player_directory
+from services.doubles_names import DOUBLES
+from services.english import _CITIES
+from services.players_import import _norm
+from services.profile_cabinet import category_of
+from services.team_event import TEAMS, is_team_event
+
+MSK = pytz.timezone("Europe/Moscow")
+FOOTER = "‼ В течение дня список трансляций может обновляться."
+NO_TIME = "время уточняется"
+
+_COURTS = {
+    "ken rosewall arena": "Кен Роузволл Арена", "rac arena": "RAC Arena", "pat rafter arena": "Пэт Рафтер Арена",
+    "rod laver arena": "Род Лейвер Арена", "margaret court arena": "Маргарет Корт Арена",
+    "john cain arena": "Джон Кейн Арена", "kia arena": "Киа Арена", "memorial drive": "Мемориал Драйв",
+    "court philippe chatrier": "Корт Филипп Шатрие", "court suzanne lenglen": "Корт Сюзанн Ленглен",
+    "court simonne mathieu": "Корт Симон Матьё", "arthur ashe stadium": "Стадион Артура Эша",
+    "louis armstrong stadium": "Стадион Луи Армстронга", "grandstand": "Грандстенд", "stadium": "Стадион",
+}
+_CENTRAL = re.compile(r"(centre|center|central)( court)?|court central", re.I)
+_NUMBERED = re.compile(r"(court|stadium|show court|court no\.?) (\d+)", re.I)
+_NOBODY = {"tbd": "Соперник уточняется", "tba": "Соперник уточняется", "qualifier": "Квалифаер",
+           "lucky loser": "Лаки-лузер", "квалифаер": "Квалифаер"}
+_CITY_RU = {en: ru for ru, en in _CITIES.items()} | {"Sydney": "Сидней", "Perth": "Перт"}
+_TEAM_RU = {code: ru for code, ru, _ in TEAMS}
+_LATE = {"QF": "Четвертьфиналы", "SF": "Полуфиналы", "F": "Финал", "RR": "Групповой этап", "Q": "Квалификация"}
+_CYRILLIC = re.compile("[а-яё]", re.I)
+_SHORT_RU = re.compile(r"(^|\s)[А-ЯЁ]\.")
+
+
+def term_key(en: str) -> str:
+    return _norm(re.sub(r"\(\d+\)", " ", en))[:120]
+
+
+def flag(country: Optional[str]) -> str:
+    return "".join(chr(0x1F1E6 + ord(c) - 65) for c in player_directory.iso_country(country))
+
+
+class Names:
+    """Русские имена и корты. missing: что осталось без перевода или с одним инициалом."""
+
+    def __init__(self, db: Session):
+        self.terms = {t.key: t.ru for t in db.query(ScheduleTerm)}
+        people = player_directory.directory(db)
+        self.by_id = people["by_key"]
+        self.sides = {s: player_directory._Side(rows) for s, rows in people["players"].items()}
+        self.doubles = {player_directory._letters(en): (ru, country) for en, ru, country in DOUBLES}
+        self.missing: dict[str, dict] = {}
+
+    def _miss(self, kind: str, en: str, ru: str = "") -> None:
+        self.missing.setdefault(term_key(en), {"kind": kind, "en": en, "ru": ru})
+
+    def _known(self, p: dict, tour: Optional[str]) -> Optional[dict]:
+        order = sorted(self.sides, key=lambda s: s != player_directory.SIDE.get(tour or ""))
+        if p.get("player_id"):
+            for s in order:
+                if row := self.by_id[s].get(f"p{p['player_id']}"):
+                    return row
+        for s in order:
+            if row := self.sides[s].exact([p["name"]], ""):
+                return row
+        return None
+
+    def player(self, p: dict, tour: Optional[str] = None) -> str:
+        en = re.sub(r"\s*\(\d+\)\s*", " ", p["name"]).strip()
+        if en.lower() in _NOBODY:
+            return _NOBODY[en.lower()]
+        row = self._known({**p, "name": en}, tour)
+        ru = row["name"] if row and _CYRILLIC.search(row["name"]) else ""
+        extra, country = self.doubles.get(player_directory._letters(en), ("", ""))
+        if not ru or _SHORT_RU.search(ru):
+            ru = extra or ru
+        ru = self.terms.get(term_key(en)) or ru
+        if not ru or _SHORT_RU.search(ru):
+            self._miss("player", en, ru)
+        mark = flag(p.get("country")) or flag(row and row["country"]) or flag(country)
+        return f"{mark} {ru or en}".strip()
+
+    def court(self, en: str) -> str:
+        ru = self.terms.get(term_key(en)) or _COURTS.get(term_key(en))
+        if ru or _CYRILLIC.search(en):
+            return ru or en
+        if _CENTRAL.fullmatch(en.strip()):
+            return "Центральный Корт"
+        if m := _NUMBERED.fullmatch(en.strip()):
+            return f"{'Стадион' if m[1].lower() == 'stadium' else 'Корт'} {m[2]}"
+        self._miss("court", en)
+        return en
+
+
+def _side(names: Names, m: ScheduleMatch, n: int, tour: Optional[str]) -> str:
+    people, shown = getattr(m, f"side{n}") or [], getattr(m, f"player{n}")
+    if people:
+        return " ".join(names.player(p, tour) for p in people)
+    team = re.fullmatch(r"([A-Z]{3}) \(пара\)", shown)  # United Cup: состав пары ещё не объявлен
+    if team:
+        code = player_directory.iso_country(team[1])
+        return f"{flag(code)} {_TEAM_RU.get(code, team[1])}".strip()
+    return names.player({"name": shown}, tour)
+
+
+def clock(m: ScheduleMatch) -> Optional[str]:
+    at = m.expected_at
+    if at is None:
+        return None
+    at = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(MSK)
+    return f"{at.hour}:{at.minute:02d}"
+
+
+def match_line(names: Names, m: ScheduleMatch, t: Tournament) -> str:
+    end = " (НЕ РАНЕЕ)" if m.not_before else ""
+    if m.kind == "doubles" and is_team_event(t):
+        end = f" (микст){end}"
+    return f"{clock(m) or NO_TIME} {_side(names, m, 1, t.tag)} - {_side(names, m, 2, t.tag)}{end}"
+
+
+def _round(stage: str, first: int) -> str:
+    """Номер круга зависит от сетки: в сетке на 32 круг R32 первый, а на 64 уже второй."""
+    if stage in _LATE:
+        return _LATE[stage]
+    size, n = int(stage[1:]), 1
+    while size < first:
+        size, n = size * 2, n + 1
+    return f"{n}-й круг"
+
+
+def _title(t: Tournament) -> str:
+    # «🇦🇺 Аделаида Ж»: тур уже виден из категории
+    name = re.sub(r"\s+[ЖМ]$|\b(ATP|WTA)\s+", "", (t.name or "").strip()).strip()
+    category = (t.type or "").strip()
+    if is_team_event(t) or category_of(t) in ("ТБШ", "Итоговые"):
+        return name
+    if not re.search("ATP|WTA", category, re.I):
+        category = f"{t.tag or ''} {category}".strip()
+    return f"{category} {name}".strip()
+
+
+def header(t: Tournament, today: list[ScheduleMatch], seen: dict[str, set[str]]) -> list[str]:
+    singles_default = {"ТБШ": 128, "1000": 64}.get(category_of(t), 32)
+    doubles_default = {"ТБШ": 64, "1000": 32}.get(category_of(t), 16)
+    out = []
+    for kind, label in (("singles", ""), ("doubles", " Пары.")):
+        if kind == "doubles" and is_team_event(t):
+            continue
+        matches = [m for m in today if m.kind == kind]
+        if not matches:
+            continue
+        largest = max((int(s[1:]) for s in seen.get(kind, ()) if re.fullmatch(r"R\d+", s)), default=0)
+        first = (t.draw_size if kind == "singles" else None) or max(
+            largest, singles_default if kind == "singles" else doubles_default)
+        order = ("Q", "RR", "R128", "R64", "R32", "R16", "QF", "SF", "F")
+        rounds = [_round(s, first) for s in order if s in {m.stage for m in matches}]
+        out.append(f"🎾 {_title(t)}.{label}{' ' + ', '.join(rounds) + '.' if rounds else ''}")
+    return out or [f"🎾 {_title(t)}."]
+
+
+def _city(matches: list[ScheduleMatch]) -> str:
+    """United Cup идёт в двух городах, город стоит в названии группы: «Sydney - Group D»."""
+    city = (matches[0].round or "").split(" - ")[0]
+    return f" ({_CITY_RU[city]})" if city in _CITY_RU else ""
+
+
+def day_matches(db: Session, day: date, tournament_id: Optional[int] = None) -> list[tuple[Tournament, list[ScheduleMatch]]]:
+    query = (db.query(ScheduleMatch, Tournament).join(Tournament, Tournament.id == ScheduleMatch.tournament_id)
+             .filter(ScheduleMatch.day == day, ScheduleMatch.status != "cancelled"))
+    if tournament_id is not None:
+        query = query.filter(ScheduleMatch.tournament_id == tournament_id)
+    out: dict[int, tuple[Tournament, list[ScheduleMatch]]] = {}
+    for m, t in query.order_by(Tournament.start_date, Tournament.id, ScheduleMatch.court_order, ScheduleMatch.court,
+                               ScheduleMatch.position):
+        out.setdefault(t.id, (t, []))[1].append(m)
+    return list(out.values())
+
+
+def build_post(db: Session, day: date, tournament_id: Optional[int] = None) -> dict:
+    names = Names(db)
+    blocks = []
+    for t, matches in day_matches(db, day, tournament_id):
+        seen: dict[str, set[str]] = defaultdict(set)
+        for kind, stage in (db.query(ScheduleMatch.kind, ScheduleMatch.stage)
+                            .filter(ScheduleMatch.tournament_id == t.id, ScheduleMatch.stage.isnot(None)).distinct()):
+            seen[kind].add(stage)
+        courts: dict[str, list[ScheduleMatch]] = {}
+        for m in matches:
+            courts.setdefault(m.court, []).append(m)
+        parts = []
+        for court, rows in courts.items():
+            city = _city(rows) if is_team_event(t) else ""
+            parts.append("\n".join([f"🏟 {names.court(court)}{city}:", *(match_line(names, m, t) for m in rows)]))
+        blocks.append("\n".join(header(t, matches, seen)) + "\n" + "\n\n".join(parts))
+    text = "\n\n".join([*blocks, FOOTER]) if blocks else ""
+    return {"day": day.isoformat(), "text": text, "missing": list(names.missing.values())}

@@ -17,13 +17,14 @@ from database.models import (
     BracketMatch,
     BracketPick,
     Player,
+    ScheduleTerm,
     Image,
     Tournament,
     TournamentStatus,
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, schedule_notify, schedule_post
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -540,6 +541,55 @@ def delete_tournament(tid: int, admin_id: int = Depends(require_admin), db: Sess
 @router.get("/schedule")
 def site_schedule_all(_: int = Depends(require_admin), db: Session = Depends(get_db)):
     return admin_schedule.schedule_list(db)
+
+
+@router.get("/schedule/post")
+def schedule_post_text(day: date, tournament_id: Optional[int] = None,
+                       _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Готовый пост дня для Telegram и ВК и список имён, которых нет по-русски."""
+    return schedule_post.build_post(db, day, tournament_id)
+
+
+class ScheduleTermIn(BaseModel):
+    en: str = Field(min_length=1, max_length=120)
+    ru: str = Field(max_length=120)  # пусто: забыть своё написание
+
+
+@router.put("/schedule/terms")
+def save_schedule_term(body: ScheduleTermIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    key, ru = schedule_post.term_key(body.en), " ".join(body.ru.split())
+    if not key:
+        raise HTTPException(400, "Пустое имя")
+    old = db.get(ScheduleTerm, key)
+    _audit(db, admin_id, "update", "schedule_term", key, {"ru": old.ru} if old else None, {"ru": ru or None})
+    if ru:
+        db.merge(ScheduleTerm(key=key, ru=ru))
+    elif old:
+        db.delete(old)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/schedule/notify")
+def schedule_notify_state(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    user = db.get(User, admin_id)
+    return {"on": bool(user and user.notify_schedule)}
+
+
+class ScheduleNotifyIn(BaseModel):
+    on: bool
+
+
+@router.put("/schedule/notify")
+def schedule_notify_set(body: ScheduleNotifyIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Уведомления о расписании в бот, каждый админ включает себе сам."""
+    from services.prediction_share import ShareError
+    try:
+        on = schedule_notify.set_enabled(db, admin_id, body.on)
+    except ShareError as e:
+        raise HTTPException(409, f"Бот не смог написать тебе. Открой его в Telegram, нажми «Старт» и попробуй ещё раз. ({e})")
+    db.commit()
+    return {"on": on}
 
 
 @router.get("/tournaments/{tid}/site-check")

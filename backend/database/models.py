@@ -91,6 +91,8 @@ class User(Base):
     username = Column(String, nullable=True)
     role = Column(String, nullable=False, server_default="user")  # user | admin
     lang = Column(String(2), nullable=True)  # ru | en: язык интерфейса при последнем открытии мини-аппа
+    # Админ попросил бота писать ему, когда расписание вышло или изменилось (services/schedule_notify.py)
+    notify_schedule = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     # Когда пользователь появился в базе. У старых — дата первого прогноза, если он был (миграция 0009).
     created_at = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
 
@@ -402,6 +404,22 @@ class ScheduleMatch(Base):
     status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
     changes = Column(JSON, nullable=True)  # что поменялось в последний раз: поле -> старое значение
     changed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ScheduleTerm(Base):
+    """Русское написание для поста с расписанием, введённое в админке: имя игрока или название корта."""
+    __tablename__ = "schedule_terms"
+    key = Column(String(120), primary_key=True)  # английское написание, services.schedule_post.term_key
+    ru = Column(String(120), nullable=False)
+
+
+class ScheduleNotice(Base):
+    """О каком расписании турнира на день бот уже написал. С ним сравниваем, чтобы найти изменения."""
+    __tablename__ = "schedule_notices"
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), primary_key=True)
+    day = Column(Date, primary_key=True)
+    matches = Column(JSON, nullable=False)  # ключ матча -> {court, time, not_before, players}
+    sent_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class H2H(Base):
