@@ -1,7 +1,7 @@
 """расписание в Google-таблице админов: какая таблица, что в неё записано, имена с листа Players
 
-Revision ID: 0024_schedule_sheet
-Revises: 0023_h2h_error
+Revision ID: 0025_schedule_sheet
+Revises: 0024_schedule_etag
 Create Date: 2026-12-30 22:00:00
 
 """
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 
 
-revision: str = '0024_schedule_sheet'
-down_revision: Union[str, Sequence[str], None] = '0023_h2h_error'
+revision: str = '0025_schedule_sheet'
+down_revision: Union[str, Sequence[str], None] = '0024_schedule_etag'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

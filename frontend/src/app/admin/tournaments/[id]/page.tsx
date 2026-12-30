@@ -124,11 +124,11 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
         <CardHeader>
           <CardTitle className="text-base">Сетка и расписание на сайте тура</CardTitle>
           <CardDescription>
-            Ссылки unitedcup.com и wtatennis.com сервер читает сам: расписание каждые 2 минуты попадает во вкладку «Расписание», сетка раз в 10 минут сверяется с нашей. Остальные ссылки просто открываются отсюда.
+            Расписание сервер проверяет каждые 2 минуты и кладёт во вкладку «Расписание». Ссылку на официальный PDF ATP или WTA он подставит сам за 4 дня до старта, если поле пустое. Сетка с wtatennis.com раз в 10 минут сверяется с нашей. Остальные ссылки просто открываются отсюда.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Ссылка на расписание"><Input type="url" value={form.schedule_url || ''} onChange={set('schedule_url')} placeholder="https://www.unitedcup.com/en/scores/schedule" /></Field>
+          <Field label="Ссылка на расписание"><Input type="url" value={form.schedule_url || ''} onChange={set('schedule_url')} placeholder="https://www.protennislive.com/posting/2027/339/op.pdf" /></Field>
           <Field label="Ссылка на сетку"><Input type="url" value={form.draw_url || ''} onChange={set('draw_url')} placeholder="https://www.wtatennis.com/tournaments/800/brisbane/2027/draws" /></Field>
           <div className="sm:col-span-2"><SiteCheck t={t} /></div>
         </CardContent>

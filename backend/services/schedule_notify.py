@@ -13,7 +13,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from database.models import ScheduleMatch, ScheduleNotice, Tournament, User
-from services import schedule_post
+from services import schedule_post, site_schedule
 from services.prediction_share import SITE, ShareError, _call
 
 logger = logging.getLogger(__name__)
@@ -101,20 +101,23 @@ def _recipients(db: Session) -> list[int]:
     return [i for (i,) in db.query(User.user_id).filter(User.notify_schedule.is_(True), User.user_id > 0)]
 
 
-def notify_day(db: Session, day: date, users: list[int], now: datetime) -> bool:
+def notify_day(db: Session, day: date, users: list[int], now: datetime, files_only: bool = False) -> bool:
     names = schedule_post.Names(db)
     notices = {n.tournament_id: n for n in db.query(ScheduleNotice).filter_by(day=day)}
     fresh, changed, states = [], [], {}
     for t, matches in schedule_post.day_matches(db, day):
         if not any(m.status == "planned" for m in matches):
             continue  # день сыгран
+        from_file = site_schedule.schedule_source(t.schedule_url) == "pdf"
+        if files_only and not from_file:
+            continue
         state = {m.key: _state(names, m, t) for m in matches}
         notice = notices.get(t.id)
         if notice is None:
             fresh.append(t)
         else:
             diff = changes(names, notice.matches, state)
-            if not diff or now - notice.sent_at < QUIET:
+            if not diff or (not from_file and now - notice.sent_at < QUIET):
                 continue
             changed.append((t, diff))
         states[t.id] = state
@@ -155,10 +158,12 @@ def notify_day(db: Session, day: date, users: list[int], now: datetime) -> bool:
 
 
 def run(db: Session, now: Optional[datetime] = None) -> int:
-    """После каждой проверки сайтов: текущий и следующий день. Дальние дни United Cup известны заранее, о них не пишем."""
+    """После каждой проверки: текущий и следующий день. Дальние дни United Cup известны заранее, о них не пишем.
+    PDF туров выходит только на ближайший день, поэтому о нём пишем сразу, не дожидаясь утра."""
     now = now or datetime.now(timezone.utc)
     users = _recipients(db)
     if not users:
         return 0
     today = (now.astimezone(schedule_post.MSK) - OPENS).date()
-    return sum(notify_day(db, day, users, now) for day in (today, today + timedelta(days=1)))
+    return (sum(notify_day(db, day, users, now) for day in (today, today + timedelta(days=1)))
+            + notify_day(db, today + timedelta(days=2), users, now, files_only=True))

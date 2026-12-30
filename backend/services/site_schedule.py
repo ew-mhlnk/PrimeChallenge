@@ -1,8 +1,8 @@
-"""Расписание по кортам и сверка сетки с открытых страниц unitedcup.com и wtatennis.com.
+"""Расписание по кортам и сверка сетки: PDF туров (protennislive.com, wtafiles.wtatennis.com), unitedcup.com, wtatennis.com.
 
-Ссылки пишет админ в настройках турнира. Адрес запроса собираем сами из известных частей ссылки
-(id турнира, год), поэтому сервер ходит только на эти два сайта. Остальные ссылки, в том числе
-atptour.com, который серверу отвечает 403, в админке остаются просто ссылками.
+Ссылку на PDF подставляем сами по городу (tour_files), остальные пишет админ в настройках турнира. Адрес запроса
+собираем из известных частей ссылки (id турнира, год), поэтому сервер ходит только на эти сайты. Остальные ссылки,
+в том числе atptour.com, который серверу отвечает 403, в админке остаются просто ссылками.
 
 Расписание складывается в schedule_matches и в игру не попадает. Сетка только сравнивается с нашей.
 """
@@ -22,6 +22,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, Player, PlayerAlias, ScheduleMatch, Tournament, TournamentStatus
+from services import bracket_v2, schedule_pdf, tour_files
 from services.players_import import alias_key
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ PAUSE = 0.5                               # между страницами од
 FULL_EVERY = timedelta(minutes=30)        # дальние дни United Cup
 MATCH_LENGTH = timedelta(minutes=90)      # «следом» = предыдущий матч на корте плюс полтора часа
 DRAW_EVERY = timedelta(minutes=10)
+NOT_OUT = "Расписание ещё не вышло"
 RETRY_AFTER_ERROR = timedelta(minutes=15)  # сайт отказал: не стучимся каждые 2 минуты
 
 UNITED_CUP_URL = "https://www.unitedcup.com/en/scores/schedule"
@@ -60,6 +62,7 @@ class Item:
     side2: list = field(default_factory=list)
     stage: Optional[str] = None
     not_before: bool = False
+    expected_at: Optional[datetime] = None  # у PDF посчитано сразу, у United Cup считает set_expected
 
 
 def wta_parts(url: Optional[str]) -> Optional[tuple[str, str, str]]:
@@ -70,7 +73,7 @@ def wta_parts(url: Optional[str]) -> Optional[tuple[str, str, str]]:
 def schedule_source(url: Optional[str]) -> Optional[str]:
     if _UNITED_CUP.match((url or "").strip()):
         return "unitedcup"
-    return "wta" if wta_parts(url) else None
+    return "pdf" if tour_files.schedule_file(url) else None
 
 
 def draw_source(url: Optional[str]) -> Optional[str]:
@@ -79,14 +82,15 @@ def draw_source(url: Optional[str]) -> Optional[str]:
 
 # ---------- запросы ----------
 
-def _get(url: str, params: Optional[dict] = None) -> requests.Response:
+def _get(url: str, params: Optional[dict] = None, headers: Optional[dict] = None,
+         accept: tuple[int, ...] = ()) -> requests.Response:
     try:
-        r = requests.get(url, params=params, timeout=TIMEOUT)
+        r = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
     except requests.RequestException as e:
         raise SiteError(f"Сайт не ответил ({type(e).__name__})")
     if r.status_code in (401, 403, 429):
         raise SiteError(f"Сайт закрыл доступ серверу (код {r.status_code})")
-    if r.status_code != 200:
+    if r.status_code != 200 and r.status_code not in accept:
         raise SiteError(f"Сайт ответил кодом {r.status_code}")
     return r
 
@@ -191,33 +195,7 @@ def fetch_united_cup(near_only: bool, today: date) -> tuple[list[Item], set[date
     return items, days
 
 
-# ---------- WTA ----------
-
-_WTA_STATUS = {"F": "finished", "L": "cancelled", **dict.fromkeys("CWPSDMREwp", "live")}  # коды MatchState
-
-
-def _slug_name(link: Optional[Tag]) -> Optional[str]:
-    """В адресе полное имя (aryna-sabalenka), на странице только A. Sabalenka."""
-    slug = link["href"].rstrip("/").rsplit("/", 1)[-1] if link else ""
-    return slug.replace("-", " ").title() if re.search("[a-z]", slug) else None
-
-
-def _wta_side(match: Tag, side: str) -> tuple[str, list[dict]]:
-    """Как на странице (A. Sabalenka) и по игрокам с полным именем и страной."""
-    box = match.select_one(f".js-team-{side}-players")
-    if box is None:
-        return "", []
-    shown, people = [], []
-    for x in box.select(".match-table__player-fullname, .match-table__player-lname"):
-        name = _text(x)
-        if not name:
-            continue
-        shown.append(name)
-        link = x.find_parent("a")
-        flag = re.search(r"player-flag--([A-Z]{3})", str(link)) if link else None
-        people.append({"name": _slug_name(link) or name, "country": flag[1] if flag else None})
-    return " / ".join(shown), people
-
+# ---------- ATP и WTA: официальный PDF ----------
 
 def _clock(value: str) -> Optional[tuple[int, int]]:
     m = re.search(r"(\d{1,2}):(\d{2})\s*([AP]M)?", value or "", re.I)
@@ -229,81 +207,106 @@ def _clock(value: str) -> Optional[tuple[int, int]]:
     return (h, mi) if h < 24 and mi < 60 else None
 
 
-def _offset(value: str) -> Optional[timezone]:
-    m = re.match(r"([+-])(\d\d):?(\d\d)$", (value or "").strip())
-    if not m:
-        return None
-    delta = timedelta(hours=int(m[2]), minutes=int(m[3]))
-    return timezone(delta if m[1] == "+" else -delta)
-
-
-def parse_wta_schedule(page: str, matches: list[dict]) -> tuple[list[Item], set[date]]:
-    """Корты и порядок берутся со страницы Order of Play, время и статус из открытого JSON того же турнира."""
-    # Дни лежат внутри HTML-комментариев, скрипт сайта раскрывает их при выборе дня
-    soup = BeautifulSoup(page.replace("<!--", "").replace("-->", ""), "html.parser")
-    root = soup.select_one(".tournament-oop")
-    if root is None:
-        return [], set()  # расписание ещё не вышло, блока на странице нет
-    zone = _offset(root.get("data-utcoffset") or "")
-    by_id = {m.get("MatchID"): m for m in matches}
-    items, days, seen = [], set(), set()
-    for section in root.select(".js-oop-day"):
-        try:
-            day = date.fromisoformat(section.get("data-date") or "")
-        except ValueError:
+def pdf_items(sheet: schedule_pdf.Sheet, tour: str) -> list[Item]:
+    """Матчи своего тура. Время считаем по всему корту: матч другого тура перед нашим тоже занимает полтора часа."""
+    zone = tour_files.zone_of(sheet.city)
+    items: list[Item] = []
+    court, prev = None, None
+    for c in sheet.cells:
+        if c.court != court:
+            court, prev = c.court, None
+        shown = re.sub(r"^NB\b", "Not before", c.time_text or "", flags=re.I) or None
+        clock = _clock(shown or "")
+        starts = None
+        if clock and zone:
+            starts = zone.localize(datetime(sheet.day.year, sheet.day.month, sheet.day.day, *clock)).astimezone(timezone.utc)
+        prev = expected = starts or (prev + MATCH_LENGTH if prev else None)
+        if c.other or (c.tour or tour) != tour:
             continue
-        days.add(day)
-        for ci, box in enumerate(section.select(".tournament-oop__court")):
-            court = _text(box.select_one(".court-header__name")) or "Корт не указан"
-            opens = box.select_one(".court-header .js-start-time, .court-header [data-start-time]")
-            for pos, el in enumerate(box.select(".tennis-match[data-match-id]"), 1):
-                mid = el["data-match-id"]
-                (p1, side1), (p2, side2) = _wta_side(el, "a"), _wta_side(el, "b")
-                if mid in seen or not (p1 or p2):
-                    continue
-                seen.add(mid)
-                info = by_id.get(mid, {})
-                state = info.get("MatchState") or el.get("data-status") or "U"
-                status = _WTA_STATUS.get(state, "planned")
-                starts, shown = (None, None) if status != "planned" else _wta_time(info, el, opens, pos, day, zone)
-                stage = _text(el.select_one(".js-match-round"))
-                items.append(Item(
-                    key=mid, day=day, court=court, court_order=ci, position=pos,
-                    round=stage or None, side1=side1, side2=side2,
-                    stage="Q" if mid.startswith("R") else stage_of(stage), not_before=_not_before(shown),
-                    player1=p1 or "TBD", player2=p2 or "TBD", kind="doubles" if mid[1:2] == "D" else "singles",
-                    starts_at=starts, time_text=shown, status=status))
-    return items, days
+        names = [" / ".join(" или ".join(p.get("options") or [p["name"]]) for p in side) for side in (c.side1, c.side2)]
+        people = [[{"name": p["name"], "country": p["country"]} for p in side] for side in (c.side1, c.side2)]
+        doubles = "double" in c.label.lower() or max(map(len, people)) > 1
+        items.append(Item(
+            key=f"{'D' if doubles else 'S'}:{'-'.join(sorted(n.lower() for n in names))}"[:120],
+            day=sheet.day, court=c.court, court_order=c.court_order, position=c.position, round=c.label or None,
+            player1=names[0], player2=names[1], kind="doubles" if doubles else "singles", side1=people[0], side2=people[1],
+            stage=stage_of(re.sub(r"\b(singles|doubles)\b", "", c.label, flags=re.I)), starts_at=starts, time_text=shown,
+            not_before=_not_before(shown), expected_at=expected, status="finished" if c.score else "planned"))
+    return items
 
 
-def _wta_time(info: dict, el: Tag, opens: Optional[Tag], pos: int, day: date,
-              zone: Optional[timezone]) -> tuple[Optional[datetime], Optional[str]]:
-    shown = (info.get("FreeText") or info.get("NotBeforeText") or "").strip() or None
-    iso = info.get("NotBeforeISOTime") or (info.get("MatchTimeStamp") if info.get("NotBeforeText") else None)
-    if iso and "follow" not in (shown or "").lower():
+def _keep_keys(db: Session, t: Tournament, items: list[Item]) -> None:
+    """Соперник стал известен или его заменили: это тот же матч, а не новый. Узнаём по второй стороне
+    в тот же день, а матч, перенесённый на завтра, по обеим."""
+    old = {m.key: m for m in db.query(ScheduleMatch).filter_by(tournament_id=t.id)}
+    fresh = {it.key for it in items}
+    free = [m for key, m in old.items() if key not in fresh]
+    for it in items:
+        if it.key in old:
+            continue
+        pair = {it.player1, it.player2}
+        near = [m for m in free if m.kind == it.kind and {m.player1, m.player2} & pair]
+        same = next((m for m in near if {m.player1, m.player2} == pair), None) or next((m for m in near if m.day == it.day), None)
+        if same:
+            it.key = same.key
+            free.remove(same)
+
+
+def _stages_from_draw(db: Session, t: Tournament) -> None:
+    """В файлах ATP круг подписан только у финалов. Остальное берём из нашей сетки по паре игроков."""
+    if not t.draw_size:
+        return
+    rows = db.query(ScheduleMatch).filter_by(tournament_id=t.id, kind="singles", stage=None).all()
+    if not rows:
+        return
+    rounds = {frozenset((m.player1_id, m.player2_id)): m.round_no
+              for m in db.query(BracketMatch).filter_by(tournament_id=t.id) if m.player1_id and m.player2_id}
+    for m in rows:
+        ids = [side[0].get("player_id") if len(side or []) == 1 else None for side in (m.side1, m.side2)]
+        if all(ids) and (no := rounds.get(frozenset(ids))):
+            m.stage = bracket_v2.round_label(t.draw_size, no)
+
+
+def check_pdf(db: Session, t: Tournament, force: bool) -> None:
+    """Файл не менялся (304): ничего не читаем. Новый день заменяет старый, прошлые дни остаются в таблице."""
+    tour, url = tour_files.schedule_file(t.schedule_url)
+    tour = t.tag if t.tag in (tour_files.ATP, tour_files.WTA) else tour  # в файле ATP бывают и матчи WTA, и наоборот
+    seen = t.schedule_etag if not force else None
+    # WTA присылает сжатый файл без ETag, там сравниваем по дате изменения
+    headers = {"If-Modified-Since" if seen.endswith("GMT") else "If-None-Match": seen} if seen else None
+    r = _get(url, headers=headers, accept=(304, 404))
+    if r.status_code == 404:
+        t.schedule_etag, t.schedule_error = None, NOT_OUT
+    elif r.status_code == 200:
         try:
-            dt = datetime.fromisoformat(re.sub(r"\.\d+", "", str(iso)).replace("Z", "+00:00"))
-            return (dt if dt.tzinfo else dt.replace(tzinfo=zone) if zone else None), shown
-        except ValueError:
-            pass
-    own = el.select_one(".js-start-time, [data-start-time]")
-    source = own or (opens if pos == 1 else None)
-    clock = _clock((source.get("data-start-time") or _text(source)) if source else "")
-    if clock and zone:
-        return datetime(day.year, day.month, day.day, *clock, tzinfo=zone), shown
-    return None, shown or ("Followed by" if pos > 1 else None)
+            sheet = schedule_pdf.parse(r.content)
+        except Exception as e:
+            logger.error(f"[T{t.id}] {url}: {type(e).__name__}: {e}")
+            raise SiteError("Файл расписания не открылся")
+        if sheet.empty:
+            t.schedule_error = NOT_OUT
+        elif not sheet.day or not sheet.cells:
+            raise SiteError("Файл расписания устроен непривычно, прочитать его не получилось")
+        elif not tour_files.fits(t, sheet.day):
+            raise SiteError(f"В файле {sheet.day:%d.%m.%Y}, это не дни турнира. Проверь ссылку и даты")
+        else:
+            items = pdf_items(sheet, tour)
+            _keep_keys(db, t, items)
+            save_schedule(db, t, items, {sheet.day})
+            db.flush()
+            db.query(ScheduleMatch).filter(ScheduleMatch.tournament_id == t.id, ScheduleMatch.day < sheet.day,
+                                           ScheduleMatch.status == "planned").update({"status": "finished"})
+            t.schedule_error = None if tour_files.zone_of(sheet.city) else f"Не знаю часовой пояс: {sheet.city or 'город не указан'}"
+        t.schedule_etag = r.headers.get("ETag") or r.headers.get("Last-Modified")
+    _stages_from_draw(db, t)
 
 
-def fetch_wta_schedule(url: str) -> tuple[list[Item], set[date]]:
-    tid, slug, year = wta_parts(url)
-    page = _get(f"https://www.wtatennis.com/tournaments/{tid}/{slug}/{year}/order-of-play").text
-    time_mod.sleep(PAUSE)
-    try:
-        data = _get(f"https://api.wtatennis.com/tennis/tournaments/{tid}/{year}/matches").json()
-    except (SiteError, ValueError) as e:  # без JSON остаются корты и порядок
-        logger.warning(f"WTA matches {tid}/{year}: {e}")
-        data = {}
-    return parse_wta_schedule(page, data.get("matches") or [])
+# ---------- сетка WTA ----------
+
+def _slug_name(link: Optional[Tag]) -> Optional[str]:
+    """В адресе полное имя (aryna-sabalenka), на странице только A. Sabalenka."""
+    slug = link["href"].rstrip("/").rsplit("/", 1)[-1] if link else ""
+    return slug.replace("-", " ").title() if re.search("[a-z]", slug) else None
 
 
 def parse_wta_draw(page: str) -> list[list[dict]]:
@@ -447,6 +450,8 @@ def save_schedule(db: Session, t: Tournament, items: list[Item], days: set[date]
             continue
         seen.add(it.key)
         data = asdict(it)
+        if it.expected_at is None:
+            data.pop("expected_at")
         m = old.get(it.key)
         if m is None:
             db.add(ScheduleMatch(tournament_id=t.id, **data))
@@ -467,7 +472,8 @@ def save_schedule(db: Session, t: Tournament, items: list[Item], days: set[date]
     for key, m in old.items():
         if key not in seen and m.day in full:
             db.delete(m)
-    set_expected(db, t)
+    if not any(it.expected_at for it in items):
+        set_expected(db, t)
 
 
 def set_expected(db: Session, t: Tournament) -> None:
@@ -489,12 +495,11 @@ def check_schedule(db: Session, t: Tournament, force: bool = False) -> None:
     full = force or t.schedule_full_at is None or now - t.schedule_full_at >= FULL_EVERY
     t.schedule_checked_at = now
     try:
-        if schedule_source(t.schedule_url) == "unitedcup":
-            items, days = fetch_united_cup(near_only=not full, today=now.date())
-        else:
-            items, days = fetch_wta_schedule(t.schedule_url)
+        if schedule_source(t.schedule_url) == "pdf":
+            return check_pdf(db, t, force)
+        items, days = fetch_united_cup(near_only=not full, today=now.date())
         save_schedule(db, t, items, days)
-        t.schedule_error = None if items or days else "Расписание на сайте ещё не вышло"
+        t.schedule_error = None if items or days else NOT_OUT
         if full:
             t.schedule_full_at = now
     except SiteError as e:
@@ -503,14 +508,14 @@ def check_schedule(db: Session, t: Tournament, force: bool = False) -> None:
 
 def _due(t: Tournament, now: datetime) -> tuple[bool, bool]:
     def ready(checked: Optional[datetime], error: Optional[str], every: timedelta) -> bool:
-        wait = RETRY_AFTER_ERROR if error else every
+        wait = RETRY_AFTER_ERROR if error and error != NOT_OUT else every  # ещё не вышло: ждём, не отходя
         return checked is None or now - checked >= wait
     return (bool(schedule_source(t.schedule_url)) and ready(t.schedule_checked_at, t.schedule_error, timedelta(0)),
             bool(draw_source(t.draw_url)) and ready(t.draw_checked_at, t.draw_error, DRAW_EVERY))
 
 
 def run_site_schedule() -> None:
-    """Раз в 2 минуты: турниры со ссылками, которые идут или начнутся в ближайшие 4 дня."""
+    """Раз в 2 минуты: турниры, которые идут или начнутся в ближайшие 4 дня. Ссылку на PDF подставляем сами."""
     from database.db import SessionLocal
     from services import schedule_notify, schedule_sheet
 
@@ -518,13 +523,14 @@ def run_site_schedule() -> None:
     today = now.date()
     with SessionLocal() as db:
         ids = [i for (i,) in db.query(Tournament.id).filter(
-            or_(Tournament.schedule_url.isnot(None), Tournament.draw_url.isnot(None)),
+            or_(Tournament.schedule_url.isnot(None), Tournament.draw_url.isnot(None), Tournament.start_date.isnot(None)),
             Tournament.status != TournamentStatus.COMPLETED,
             or_(Tournament.start_date.is_(None), Tournament.start_date <= today + timedelta(days=4)),
             or_(Tournament.end_date.is_(None), Tournament.end_date >= today - timedelta(days=1)))]
         for tid in ids:
             try:
                 t = db.get(Tournament, tid)
+                t.schedule_url = t.schedule_url or tour_files.guess(t)
                 schedule, draw = _due(t, now)
                 if schedule:
                     check_schedule(db, t)
