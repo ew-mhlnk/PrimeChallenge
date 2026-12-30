@@ -22,6 +22,7 @@ from utils.fastjson import dumps
 router = APIRouter()
 
 TTL = 10  # одна и та же тема для всех игроков считается не чаще раза в 10 секунд
+DAY_TTL = 3  # день Дейли: пока идёт матч, открытый экран спрашивает раз в 5 секунд
 MAX_TOPICS = 10
 _TOPIC = re.compile(r"tournaments|scores|t\d{1,9}|d\d{4}-\d{2}-\d{2}", re.ASCII)
 
@@ -92,6 +93,6 @@ def _known(topic: str) -> bool:
 def get_versions(topics: str = "", db: Session = Depends(get_db)):
     """?topics=tournaments,scores,t12,d2026-12-22 -> {"tournaments": "9f…", …}. Незнакомые темы пропускаем."""
     wanted = [t for t in dict.fromkeys(topics.split(",")) if _known(t)][:MAX_TOPICS]
-    return {t: cache.cached("updates", t, TTL,
+    return {t: cache.cached("updates", t, DAY_TTL if t[0] == "d" else TTL,
                             lambda t=t: hashlib.md5(dumps(_content(db, t)).encode("utf-8")).hexdigest())
             for t in wanted}

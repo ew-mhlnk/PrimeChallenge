@@ -262,3 +262,48 @@ def test_schedule_cannot_unstart_match_unless_moved(client):
     assert db.get(DailyMatch, "1").status == "PLANNED"
     db.rollback()
     db.close()
+
+
+def test_socket_updates_score_and_poll_steps_aside(client, monkeypatch):
+    import json
+
+    import pytest
+
+    import services.daily_feed as f
+    import services.live_socket as ls
+    import services.tennis_service as ts
+    monkeypatch.setattr(ls, "_fresh", {})
+    now = datetime(2027, 1, 20, 12, 30)
+    db = SessionLocal()
+    apply_feed(db, [normalize_match(_api(1, "J. Sinner", "T. Fritz", 11, 22))], set())
+    db.commit()
+
+    def raw(key, games, **k):
+        return _api(key, "J. Sinner", "T. Fritz", 11, 22, status="Set 1", event_live="1", time="09:00",
+                    scores=[{"score_first": games, "score_second": "0"}], event_game_result="30 - 15", **k)
+
+    def row():
+        db.expire_all()
+        m = db.get(DailyMatch, "1")
+        return m.status, m.score, m.start_time.hour
+
+    # один матч или список; незнакомый матч и пары не заводим; время начала сокет не меняет
+    ls.save(ls.parse(json.dumps([raw(1, "3"), raw(99, "1"), raw(2, "1", event_type_type="Atp Doubles")])))
+    assert row() == ("LIVE", "3-0 (30:15)", 12) and db.get(DailyMatch, "99") is None
+    ls.save(ls.parse(json.dumps(raw(1, "4"))))
+    assert row()[1] == "4-0 (30:15)"
+
+    monkeypatch.setattr(ts, "fetch_live_data", lambda: [raw(1, "2")])
+    f.run_daily_live(now)
+    assert row()[1] == "4-0 (30:15)"  # отставший опрос не откатил счёт
+    ls._fresh.clear()  # сокет замолчал
+    monkeypatch.setattr(ts, "fetch_live_data", lambda: [raw(1, "5")])
+    f.run_daily_live(now)
+    assert row()[1] == "5-0 (30:15)"
+
+    # настоящий ответ API, когда WebSocket нет в тарифе
+    with pytest.raises(ls.SocketRefused):
+        ls.parse("Your plan is expired or you don't have access to websocket!")
+    with pytest.raises(ls.SocketRefused):
+        ls.parse(json.dumps("Your plan is expired or you don't have access to websocket!"))
+    db.close()

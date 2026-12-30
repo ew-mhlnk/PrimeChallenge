@@ -154,6 +154,8 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str], recalc
     for it in items:
         seen.add(it["id"])
         m = db.get(DailyMatch, it["id"])
+        if m is None and it.get("known_only"):
+            continue
         if m is not None and m.source == "admin":
             skipped += 1
             continue
@@ -174,6 +176,10 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str], recalc
         else:
             if not it.get("from_live") and m.status == it["status"] == "LIVE":
                 fields.pop("score")  # счёт идущего матча ведёт live, он свежее
+            if it.get("known_only"):
+                fields.pop("start_time")  # время, турнир и раунд ведёт расписание
+                fields.pop("tournament")
+                fields.pop("round")
             if (m.status, m.winner) != (it["status"], it["winner"]):
                 recalc = True
             for k, v in fields.items():
@@ -212,7 +218,7 @@ def _clean_missing(db: Session, seen: set[str], dates_with_data: set[str]) -> in
     return len(to_delete)
 
 
-def _save(items: list[dict], dates_with_data: set[str], recalc: bool) -> Optional[dict]:
+def _save(items: list[dict], dates_with_data: set[str], recalc: bool, quiet: bool = False) -> Optional[dict]:
     from database.db import SessionLocal
 
     if not items:
@@ -223,7 +229,8 @@ def _save(items: list[dict], dates_with_data: set[str], recalc: bool) -> Optiona
         db.commit()
         if result["new_players"]:
             logger.info(f"Daily feed: новые игроки {result['new_players']}")
-        logger.info(f"Daily feed: {result}")
+        if not quiet:
+            logger.info(f"Daily feed: {result}")
         return result
     except Exception as e:
         db.rollback()
@@ -263,7 +270,16 @@ def run_daily_live(now: Optional[datetime] = None) -> Optional[dict]:
                          DailyMatch.start_time >= now - timedelta(hours=30),
                          DailyMatch.start_time <= now + timedelta(minutes=10)):
         return None
-    return _save(*fetch_feed([], live=True), recalc=False)
+    from services.live_socket import fresh_ids
+
+    items, _ = fetch_feed([], live=True)
+    by_socket = fresh_ids([it["id"] for it in items])  # эти матчи сокет ведёт быстрее опроса
+    return _save([it for it in items if it["id"] not in by_socket], set(), recalc=False)
+
+
+def save_live(items: list[dict]) -> Optional[dict]:
+    """Обновления из сокета (services/live_socket.py): только матчи, которые уже есть в Дейли, новых не заводим."""
+    return _save([{**it, "known_only": True} for it in items], set(), recalc=False, quiet=True)
 
 
 async def _in_thread(job) -> None:

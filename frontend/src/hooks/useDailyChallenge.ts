@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import toast from 'react-hot-toast';
 import { api, ApiError } from '@/lib/api';
@@ -9,6 +9,7 @@ import { apiKey, useApi } from '@/hooks/useApi';
 import { useHapticFeedback } from '@/hooks/useHapticFeedback';
 import { DailyMatch } from '@/types';
 import { tr } from '@/lib/lang';
+import { watchLive } from '@/lib/liveUpdates';
 
 const SAVE_DELAY_MS = 500;  // ждём, не передумает ли игрок
 const NONE: DailyMatch[] = [];
@@ -35,6 +36,9 @@ export function useDailyChallenge() {
   const { data, error } = useApi<DailyMatch[]>(url, {
     onError: (e) => { if (isAuthError(e)) reloadOnce(); },
   });
+
+  const hasLive = !!data?.some((m) => m.status === 'LIVE');
+  useEffect(() => (hasLive ? watchLive(url) : undefined), [hasLive, url]);
 
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
