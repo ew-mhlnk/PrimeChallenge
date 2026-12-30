@@ -38,7 +38,7 @@ class Tournament(Base):
     bracket_mode = Column(String, nullable=False, server_default="legacy")
     draw_size = Column(Integer, nullable=True)  # 16/32/64/128
     picks_close_at = Column(DateTime(timezone=True), nullable=True)
-    external_key = Column(String, nullable=True)  # ID турнира у источника данных (если будет)
+    external_key = Column(String, nullable=True)  # турнир в API-Tennis: 'apitennis:<ключ>'
     start_date = Column(Date, nullable=True)  # из них автоматически считаются dates и month
     end_date = Column(Date, nullable=True)
     # Карточку архивного турнира поправили в админке: синк из таблицы её больше не перезаписывает
@@ -56,6 +56,9 @@ class Tournament(Base):
     draw_checked_at = Column(DateTime(timezone=True), nullable=True)
     draw_error = Column(String, nullable=True)
     draw_diff = Column(JSON, nullable=True)  # расхождения с сайтом, [] если всё совпало
+    # Сетка из API-Tennis (services/draw_feed.py). Какой турнир читать, записано в external_key: 'apitennis:<ключ>'
+    draw_feed_at = Column(DateTime(timezone=True), nullable=True)
+    draw_feed = Column(JSON, nullable=True)  # итог последней загрузки: ошибка, расхождения, замены игроков
 
     true_draws = relationship("TrueDraw", back_populates="tournament")
     user_picks = relationship("UserPick", back_populates="tournament")

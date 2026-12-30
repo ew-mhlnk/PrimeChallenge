@@ -61,7 +61,7 @@ function MatchBox({ m, warn, onClick }: { m: DrawMatch; warn: boolean; onClick?:
     return (
       <div className={cn('flex h-7 items-center gap-1.5 px-2 text-[13px]', won && 'font-semibold', lost && 'text-muted-foreground')}>
         <span className="w-6 shrink-0 text-[11px] text-muted-foreground">{seed}</span>
-        <span className={cn('flex-1 truncate', !p && 'italic text-muted-foreground/60')}>{p ? shortName(p) : m.status === 'bye' && side === 1 ? 'bye' : '—'}</span>
+        <span className={cn('flex-1 truncate', !p && 'italic text-muted-foreground/60')}>{p ? shortName(p) : m.status === 'bye' && (side === 1 || m.player2) ? 'bye' : '—'}</span>
         {sets && (
           <span className="flex gap-1.5 tabular-nums">
             {sets.map((s, i) => (

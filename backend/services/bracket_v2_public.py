@@ -94,7 +94,8 @@ def display_names(db: Session, matches: list[BracketMatch]) -> dict[int, str]:
 def _side(m: BracketMatch, pid: Optional[int], names: dict[int, str], is_second: bool) -> str:
     if pid:
         return names.get(pid, "TBD")
-    if m.status == "bye" and is_second:
+    other = m.player1_id if is_second else m.player2_id
+    if m.status == "bye" and (is_second or other):  # в нижней половине сетки сеяный часто стоит вторым
         return "Bye"
     return "TBD"
 

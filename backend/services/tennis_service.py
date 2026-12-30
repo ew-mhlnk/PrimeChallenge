@@ -173,6 +173,19 @@ def fetch_h2h(key1, key2):
     return data.get("H2H") or []
 
 
+# 4. Сетка турнира и список турниров (services/draw_feed.py)
+def fetch_draw(tournament_key, season):
+    return _api_get("get_draw", want=dict, tournament_key=tournament_key, tournament_season=season)
+
+
+def fetch_tournaments():
+    return _api_get("get_tournaments")
+
+
+def fetch_tournament_fixtures(tournament_key, date_start, date_stop):
+    return _api_get("get_fixtures", tournament_key=tournament_key, date_start=date_start, date_stop=date_stop)
+
+
 def normalize_match(m):
     """Один матч из API -> словарь в нашем виде, или None, если матч нам не нужен
     (квалификация, пары, челленджеры, командные турниры)."""
