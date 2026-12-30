@@ -139,3 +139,12 @@ def site_schedule() -> None:
     with single("site_schedule", 600) as ok:
         if ok:
             run_site_schedule()
+
+
+@app.task(name="tasks.jobs.draw_feed")
+def draw_feed() -> None:
+    from services.draw_feed import run_draw_feed
+
+    with single("draw_feed", 600) as ok:
+        if ok:
+            run_draw_feed()

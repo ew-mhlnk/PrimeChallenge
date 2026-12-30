@@ -134,7 +134,7 @@ class ApiTennisError(Exception):
     """API-Tennis не ответил или отказал. В тексте никогда нет ключа: он уходит в логи и в админку."""
 
 
-def _api_get(method, **params):
+def _api_get(method, want=list, **params):
     try:
         resp = requests.get(API_URL, timeout=10, params={
             "method": method, "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow", **params})
@@ -150,7 +150,7 @@ def _api_get(method, **params):
         msgs = [str(r.get("msg")) for r in result if isinstance(r, dict) and r.get("msg")] if isinstance(result, list) else []
         text = "; ".join(msgs) or "причина не указана"
         raise ApiTennisError("API-Tennis отказал: " + text.replace(TENNIS_API_KEY or "\0", "***"))
-    return result if isinstance(result, list) else []
+    return result if isinstance(result, want) else want()
 
 
 # 1. Запрос РАСПИСАНИЯ
@@ -163,6 +163,19 @@ def fetch_from_api(date_str):
 def fetch_live_data():
     if not TENNIS_API_KEY: return []
     return _api_get("get_livescore")
+
+
+# 3. Сетка турнира и список турниров (services/draw_feed.py)
+def fetch_draw(tournament_key, season):
+    return _api_get("get_draw", want=dict, tournament_key=tournament_key, tournament_season=season)
+
+
+def fetch_tournaments():
+    return _api_get("get_tournaments")
+
+
+def fetch_tournament_fixtures(tournament_key, date_start, date_stop):
+    return _api_get("get_fixtures", tournament_key=tournament_key, date_start=date_start, date_stop=date_stop)
 
 
 def normalize_match(m):

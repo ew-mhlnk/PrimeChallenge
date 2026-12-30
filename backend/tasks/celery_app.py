@@ -47,6 +47,8 @@ def beat_schedule() -> dict:
         "recalc-live": {"task": "tasks.jobs.recalc_live", "schedule": 600.0},
         # Расписание по кортам с unitedcup.com и wtatennis.com для турниров, у которых в админке есть ссылка
         "site-schedule": {"task": "tasks.jobs.site_schedule", "schedule": 120.0},
+        # Сетки из API-Tennis: результаты из матчей Daily каждую минуту (без запросов к API), сама сетка раз в 30-60 минут
+        "draw-feed": {"task": "tasks.jobs.draw_feed", "schedule": 60.0, "options": {"expires": 50}},
     }
     if _flag("DAILY_API_SYNC", default=False):
         # Шаг подобран под лимит API-Tennis, расчёт в services/daily_feed.py.

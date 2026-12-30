@@ -140,6 +140,7 @@ def _flag(name: str, default: bool = True) -> bool:
 
 
 def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
+    from services.draw_feed import run_draw_feed
     from services.site_schedule import run_site_schedule
     # Daily: DAILY_API_SYNC=true берёт матчи из API прямо в базу (таблица не нужна, отдельный parser_service тоже).
     # Тогда синк из таблицы выключается сам. Иначе по-старому: таблица -> база, пока DAILY_SHEET_SYNC не false.
@@ -161,6 +162,8 @@ def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
     scheduler.add_job(sync_finals, "interval", minutes=1, max_instances=1)
     # Расписание по кортам с сайтов туров для вкладки «Расписание» в админке
     scheduler.add_job(run_site_schedule, "interval", minutes=2, max_instances=1)
+    # Сетки и результаты турниров из API-Tennis
+    scheduler.add_job(run_draw_feed, "interval", minutes=1, max_instances=1)
     # Старый парсер (API -> Google Sheet) работает отдельным сервисом parser_service; с DAILY_API_SYNC он не нужен.
 
 

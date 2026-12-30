@@ -23,7 +23,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -556,6 +556,45 @@ def site_check_now(tid: int, _: int = Depends(require_admin), db: Session = Depe
     return out
 
 
+# ---------- сетка из API-Tennis ----------
+
+class DrawFeedLink(BaseModel):
+    tournament_key: Optional[str] = Field(default=None, pattern=r"^\d+$")  # null = отвязать
+    label: Optional[str] = None
+
+
+@router.get("/draw-feed/tournaments")
+def draw_feed_tournaments(_: int = Depends(require_admin)):
+    """Одиночные турниры ATP и WTA из API-Tennis: из них админ выбирает, чью сетку загружать."""
+    return draw_feed.api_tournaments()
+
+
+@router.get("/tournaments/{tid}/draw-feed")
+def draw_feed_state(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return draw_feed.state_out(db, _get_tournament(db, tid))
+
+
+@router.put("/tournaments/{tid}/draw-feed")
+def draw_feed_link(tid: int, body: DrawFeedLink, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Выбрать турнир в API-Tennis и сразу загрузить сетку. Дальше её обновляет воркер."""
+    t = _get_tournament(db, tid)
+    before = {"external_key": t.external_key}
+    draw_feed.link(t, body.tournament_key, body.label)
+    _audit(db, admin_id, "update", "tournament", tid, before, {"external_key": t.external_key})
+    db.commit()
+    if body.tournament_key:
+        draw_feed.sync(db, t)
+    return draw_feed.state_out(db, t)
+
+
+@router.post("/tournaments/{tid}/draw-feed")
+def draw_feed_now(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _get_tournament(db, tid)
+    draw_feed.ensure_linked(t)
+    draw_feed.sync(db, t)
+    return draw_feed.state_out(db, t)
+
+
 # ---------- draw ----------
 
 class DrawCreate(BaseModel):
@@ -682,14 +721,7 @@ def replace_player(mid: int, body: ReplaceIn, admin_id: int = Depends(require_ad
         or_(BracketMatch.player1_id == body.new_player_id, BracketMatch.player2_id == body.new_player_id)).first()
     if in_draw:
         raise HTTPException(409, "Новый игрок уже есть в сетке этого турнира")
-    slots = 0
-    for col in (BracketMatch.player1_id, BracketMatch.player2_id, BracketMatch.winner_id):
-        slots += db.query(BracketMatch).filter(BracketMatch.tournament_id == tid, col == old_id).update(
-            {col: body.new_player_id}, synchronize_session=False)
-    picks = 0
-    if body.transfer_picks:
-        picks = db.query(BracketPick).filter(BracketPick.tournament_id == tid, BracketPick.player_id == old_id).update(
-            {BracketPick.player_id: body.new_player_id}, synchronize_session=False)
+    slots, picks = bracket_v2.replace_player(db, tid, old_id, body.new_player_id, body.transfer_picks)
     db.refresh(m)
     if body.seed is not None:
         setattr(m, f"seed{body.side}", body.seed.strip() or None)

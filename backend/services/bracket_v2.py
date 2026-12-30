@@ -10,7 +10,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from database.models import BracketMatch, Player, Tournament
+from database.models import BracketMatch, BracketPick, Player, Tournament
 
 VALID_DRAW_SIZES = (8, 16, 32, 64, 128)
 FINISHED_STATUSES = {"finished", "walkover", "retired", "bye"}
@@ -116,6 +116,19 @@ def set_result(
         if current == old_winner or current is None:
             setattr(nxt, side, winner_id)
             _clear_downstream(db, nxt, old_winner)
+
+
+def replace_player(db: Session, tournament_id: int, old_id: int, new_id: int, transfer_picks: bool) -> tuple[int, int]:
+    """Заменить игрока во всей сетке турнира (снялся, вместо него LL/Q). Возвращает, сколько мест и прогнозов изменено.
+    Коммит и пересчёт очков делает вызывающий."""
+    slots = picks = 0
+    for col in (BracketMatch.player1_id, BracketMatch.player2_id, BracketMatch.winner_id):
+        slots += db.query(BracketMatch).filter(BracketMatch.tournament_id == tournament_id, col == old_id).update(
+            {col: new_id}, synchronize_session="fetch")
+    if transfer_picks:
+        picks = db.query(BracketPick).filter(BracketPick.tournament_id == tournament_id, BracketPick.player_id == old_id).update(
+            {BracketPick.player_id: new_id}, synchronize_session=False)
+    return slots, picks
 
 
 def champion_id(db: Session, tournament: Tournament) -> Optional[int]:

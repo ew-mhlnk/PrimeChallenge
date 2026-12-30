@@ -274,6 +274,18 @@ export type SiteCheckState = {
   draw_diff: { round: string; position: number; side: number; site: string; ours: string | null }[] | null;
 };
 
+/** Загрузка сетки из API-Tennis (backend/services/draw_feed.py) */
+export type DrawFeedState = {
+  tournament_key: string | null;
+  label: string | null;
+  checked_at: string | null;
+  loaded_at: string | null;
+  error: string | null;
+  issues: string[];
+  replaced: { old: string; new: string; picks: number; at: string }[];
+  locked: number;
+};
+
 export type ScheduleMatch = {
   id: number;
   tournament_id: number;

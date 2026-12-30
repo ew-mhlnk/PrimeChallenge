@@ -32,6 +32,7 @@
 
 **worker** — те же, что у backend, кроме `CORS_ORIGINS` и `ENABLE_SCHEDULER`, и ещё:
 - `DAILY_API_SYNC=true` — матчи Daily идут из API-Tennis прямо в базу: счёт раз в 20 секунд, сегодняшние матчи раз в минуту, остальные дни раз в 10 минут. Обычно до ~6300 запросов в сутки, хватает тарифа на 8000. Таблица для Daily и сервис parser тогда не нужны.
+- `TENNIS_API_KEY` у backend и worker нужен и для сеток: турнир API выбирается в админке, «Настройки» → «Сетка из API-Tennis». До 48 запросов в сутки на турнир (до 96, если счёт сыгранных матчей не попал в Daily), результаты берутся из матчей Daily без запросов.
 
 **bot**
 - `TELEGRAM_BOT_TOKEN`, `DATABASE_URL`, `GOOGLE_SHEET_ID`, `GOOGLE_CREDENTIALS`
