@@ -5,6 +5,7 @@ import { SURFACE, TourTag, tourOf } from '@/components/home/shared';
 import { H2HPill } from '@/components/h2h/H2H';
 import { PickRow, parseScore, pickState } from './PickRow';
 import { tournamentName } from '@/lib/names';
+import { courtName, stageName } from '@/lib/court';
 import { useT } from '@/hooks/useT';
 
 // Карточка матча дня по макету «Дейли карточка» (Figma: Clean → Дейли карточка / Выбор, Live, Завершён).
@@ -23,6 +24,7 @@ const Status = ({ status, time }: { status: string; time: string }) => {
 export const DailyMatchCard = ({ match, onPick, onH2H }: {
   match: DailyMatch; onPick: (id: string, w: 1 | 2) => void; onH2H?: (m: DailyMatch) => void;
 }) => {
+  const t = useT();
   const status = (match.status || 'PLANNED').toUpperCase();
   const pick = Number(match.my_pick);
   const winner = Number(match.winner);
@@ -32,7 +34,9 @@ export const DailyMatchCard = ({ match, onPick, onH2H }: {
   const tour = tourOf({ name: match.tournament } as Parameters<typeof tourOf>[0]);
   // Тег уже говорит, ATP это или WTA: из названия приставку убираем («ATP Брисбен» → «Брисбен»)
   const title = tour ? (match.tournament || '').replace(/^\s*(ATP|WTA)\s*[-–:·]?\s*/i, '') || match.tournament : match.tournament;
-  const time = match.start_time && match.start_time !== '--:--' ? match.start_time : '';
+  const clock = match.place?.time || (match.start_time !== '--:--' ? match.start_time : '') || '';
+  const time = clock && match.place?.not_before ? t(`не ранее ${clock}`, `not before ${clock}`) : clock;
+  const where = match.place && [stageName(match.place), courtName(match.place.court)].filter(Boolean).join(' · ');
 
   return (
     <article className={`${SURFACE} flex flex-col rounded-[25px] px-4 pb-[22px] pt-4`}>
@@ -42,6 +46,7 @@ export const DailyMatchCard = ({ match, onPick, onH2H }: {
         {match.h2h && onH2H && <H2HPill wins={match.h2h.wins} onOpen={() => onH2H(match)} />}
         <Status status={status} time={time} />
       </header>
+      {where && <p className="-mt-2 mb-3 truncate text-[12px] font-medium leading-[16px] text-pc-muted/70">{where}</p>}
       <div className="flex flex-col gap-1">
         <PickRow name={match.player1} state={pickState(status, pick, winner, 1)} layoutId={`daily-${match.id}`}
           disabled={locked} onClick={() => onPick(match.id, 1)} sets={p1} point={status === 'LIVE' ? p1Point : ''}

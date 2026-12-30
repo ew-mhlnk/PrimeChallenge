@@ -10,6 +10,7 @@ from database.db import get_db, releases_db
 from database import models
 from utils.auth import get_current_user, get_optional_user
 from pydantic import BaseModel
+from services.daily_place import places
 from services.h2h import day_summary
 from utils import cache
 
@@ -39,6 +40,7 @@ class DailyMatchResponse(BaseModel):
     winner: Optional[int] = None
     my_pick: Optional[int] = None 
     h2h: Optional[dict] = None  # {p1, p2, wins}: личные встречи, если они были
+    place: Optional[dict] = None  # {court, stage, group, time, not_before}: из расписания с сайта тура
 
 class DailyLeaderboardEntry(BaseModel):
     rank: int
@@ -86,6 +88,7 @@ def get_daily_matches(
     picks_map = {p.match_id: p.predicted_winner for p in user_picks}
     
     met = cache.cached("h2h", f"day:{target_date}", CACHE_TTL, lambda: day_summary(db, matches)) if target_date else {}
+    where = cache.cached("daily", f"place:{target_date}", CACHE_TTL, lambda: places(db, matches)) if target_date else {}
 
     result = []
     for m in matches:
@@ -111,7 +114,8 @@ def get_daily_matches(
             "score": m.score,
             "winner": m.winner,
             "my_pick": picks_map.get(m.id),
-            "h2h": met.get(m.id)
+            "h2h": met.get(m.id),
+            "place": where.get(m.id)
         })
         
     return result

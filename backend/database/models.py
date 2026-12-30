@@ -390,8 +390,15 @@ class ScheduleMatch(Base):
     player1 = Column(String, nullable=False)
     player2 = Column(String, nullable=False)
     kind = Column(String(10), nullable=False)  # singles | doubles
+    # Игроки стороны: [{"name", "country", "player_id"}]. В паре двое; пока состав не объявлен, список пуст
+    side1 = Column(JSON, nullable=False, default=list, server_default="[]")
+    side2 = Column(JSON, nullable=False, default=list, server_default="[]")
+    stage = Column(String(8), nullable=True)  # R128 | R64 | R32 | R16 | QF | SF | F | RR | Q
+    not_before = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     starts_at = Column(DateTime(timezone=True), nullable=True)
     time_text = Column(String, nullable=True)  # как на сайте: Not Before 5:00 pm, Followed By
+    # Время матча для Дейли и постов: starts_at, а у «следом» — предыдущий матч на корте плюс 1,5 часа
+    expected_at = Column(DateTime(timezone=True), nullable=True)
     status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
     changes = Column(JSON, nullable=True)  # что поменялось в последний раз: поле -> старое значение
     changed_at = Column(DateTime(timezone=True), nullable=True)
