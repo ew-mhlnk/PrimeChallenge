@@ -101,7 +101,8 @@ def test_queue_order_and_freshness(draw):
                 H2H(key1="103", key2="104", failed_at=NOW), H2H(key1="102", key2="103", fetched_at=old)])
     db.commit()
     q = h2h.pick_queue(db, 100)
-    assert q[:2] == [("101", "107"), ("105", "106")]  # старое у ближайших матчей обновляем, свежее и отказ ждут
+    assert q[:2] == [("101", "107"), ("105", "106")]  # старое у ближайших матчей обновляем, свежее ждёт
+    assert q[-1] == ("103", "104")  # недавний отказ пробуем последним
     assert ("102", "103") not in q  # возможной паре хватает и такого
 
     db.query(H2H).filter_by(key1="101", key2="107").update({"fetched_at": NOW - timedelta(days=2)})

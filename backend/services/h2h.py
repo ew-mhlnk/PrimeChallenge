@@ -35,7 +35,7 @@ PAUSE = 0.1
 FRESH = timedelta(days=7)  # пары, которые скоро сыграют
 FRESH_MAYBE = timedelta(days=30)  # пары, которые только могут встретиться
 FAILED_PAUSE = timedelta(minutes=10)  # API отказал: столько его не трогаем
-FAILED_RETRY = timedelta(hours=1)  # а эту же пару пробуем ещё позже, чтобы она не держала очередь
+FAILED_RETRY = timedelta(hours=1)  # а эта же пара столько стоит в конце очереди, чтобы не держать остальных
 
 Pair = tuple[int, int]  # наши ID игроков
 Keys = tuple[str, str]  # ключи API, key1 < key2
@@ -185,6 +185,7 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
     now = now or datetime.now(timezone.utc)
     again = _played_again(db)
     out: dict[Keys, None] = {}
+    later: dict[Keys, None] = {}
     for pairs, fresh in _wanted(db, now):
         keys = player_keys(db, {pid for p in pairs for pid in p})
         have = _rows(db, keys.values())
@@ -195,6 +196,7 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
             row = have.get(k)
             if row is not None:
                 if row.failed_at and row.failed_at > now - FAILED_RETRY:
+                    later[k] = None
                     continue
                 met = again.get(frozenset((a, b)))
                 if row.fetched_at and row.fetched_at > now - fresh and not (met and met > row.fetched_at):
@@ -202,7 +204,7 @@ def pick_queue(db: Session, room: int, now: Optional[datetime] = None) -> list[K
             out[k] = None
             if len(out) >= room:
                 return list(out)
-    return list(out)
+    return [*out, *later][:room]
 
 
 # ---------- загрузка ----------
