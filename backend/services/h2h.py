@@ -220,19 +220,24 @@ def run_h2h() -> int:
 
     limit = daily_limit()
     if not limit or not TENNIS_API_KEY:
+        logger.warning("H2H: загрузка выключена, " + ("нет TENNIS_API_KEY" if limit else "H2H_DAILY_LIMIT=0"))
         return 0
     now = datetime.now(timezone.utc)
     done = 0
     try:
         with SessionLocal() as db:
             if db.query(H2H.key1).filter(H2H.failed_at > now - FAILED_PAUSE).first():
+                logger.info("H2H: недавно был отказ API, жду")
                 return 0
             day = now - timedelta(days=1)
             spent = db.query(func.count()).select_from(H2H).filter(
                 or_(H2H.fetched_at > day, H2H.failed_at > day)).scalar()
             if spent >= limit:
+                logger.info(f"H2H: суточный запас потрачен, {spent} из {limit}")
                 return 0
             queue = pick_queue(db, limit - spent, now)
+            if not queue:
+                logger.info(f"H2H: новых пар нет, {status(db)}")
             db.commit()  # пока ждём ответы API, соединение не держит транзакцию
             started = time.monotonic()
             for keys in queue:
@@ -252,6 +257,17 @@ def run_h2h() -> int:
     if done:
         logger.info(f"H2H: загружено пар {done}, за сутки {spent + done} из {limit}")
     return done
+
+
+def status(db: Session) -> dict:
+    """Работает ли загрузка: видно без логов воркера, адрес GET /h2h/status. Личных данных здесь нет."""
+    pairs = _daily_pairs(db, datetime.now(timezone.utc))
+    keys = player_keys(db, {pid for p in pairs for pid in p}) if pairs else {}
+    total, met, ok, failed = db.query(
+        func.count(H2H.fetched_at), func.count().filter(H2H.wins1 + H2H.wins2 > 0),
+        func.max(H2H.fetched_at), func.max(H2H.failed_at)).one()
+    return {"loaded": total, "met": met, "last_ok": ok and ok.isoformat(), "last_failed": failed and failed.isoformat(),
+            "daily_pairs": len(pairs), "daily_pairs_with_keys": sum(_pair(keys, a, b) is not None for a, b in pairs)}
 
 
 # ---------- для сайта ----------

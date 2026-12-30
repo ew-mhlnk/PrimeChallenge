@@ -21,6 +21,12 @@ def get_pair(request: Request, p1: int = Query(ge=1, le=MAX_ID), p2: int = Query
     return cache.cached_json("h2h", f"{p1}:{p2}", TTL, lambda: h2h.details(db, p1, p2), request=request)
 
 
+@router.get("/status")
+@releases_db
+def get_status(db: Session = Depends(get_db)):
+    return cache.cached("h2h", "status", 10, lambda: h2h.status(db))
+
+
 @router.get("/tournament/{id}")
 @releases_db
 def get_tournament(request: Request, id: int, db: Session = Depends(get_db)):
