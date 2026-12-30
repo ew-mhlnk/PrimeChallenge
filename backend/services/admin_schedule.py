@@ -28,7 +28,7 @@ def links_changed(db: Session, t: Tournament, data: dict) -> None:
                 raise HTTPException(400, "Ссылка должна начинаться с https://")
     if "schedule_url" in data and data["schedule_url"] != t.schedule_url:
         db.query(ScheduleMatch).filter_by(tournament_id=t.id).delete()
-        t.schedule_checked_at = t.schedule_full_at = t.schedule_error = None
+        t.schedule_checked_at = t.schedule_full_at = t.schedule_error = t.schedule_etag = None
     if "draw_url" in data and data["draw_url"] != t.draw_url:
         t.draw_checked_at = t.draw_error = t.draw_diff = None
 
@@ -47,7 +47,7 @@ def check_out(t: Tournament) -> dict:
 def check_now(db: Session, t: Tournament) -> dict:
     out = check_out(t)
     if not out["schedule_auto"] and not out["draw_auto"]:
-        raise HTTPException(400, "Сервер умеет читать только ссылки unitedcup.com и wtatennis.com")
+        raise HTTPException(400, "Сервер умеет читать PDF с protennislive.com и wtafiles.wtatennis.com, страницы unitedcup.com и wtatennis.com")
     if out["schedule_auto"]:
         site_schedule.check_schedule(db, t, force=True)
     if out["draw_auto"]:

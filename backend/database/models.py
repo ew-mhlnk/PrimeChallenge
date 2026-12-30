@@ -47,12 +47,13 @@ class Tournament(Base):
     # Сетку архивного турнира поправили в админке: синк с листа её больше не перезаписывает.
     draw_locked = Column(Boolean, nullable=False, default=False, server_default=sa_false())
 
-    # Страницы турнира на сайте тура: сервер читает unitedcup.com и wtatennis.com (services/site_schedule.py)
+    # Страницы турнира на сайте тура: сервер читает PDF туров, unitedcup.com и wtatennis.com (services/site_schedule.py)
     draw_url = Column(String, nullable=True)
     schedule_url = Column(String, nullable=True)
     schedule_checked_at = Column(DateTime(timezone=True), nullable=True)
     schedule_full_at = Column(DateTime(timezone=True), nullable=True)  # когда прочитали все дни, а не только ближайшие
     schedule_error = Column(String, nullable=True)
+    schedule_etag = Column(String, nullable=True)  # ETag или дата прочитанного PDF: пока они те же, файл не изменился
     draw_checked_at = Column(DateTime(timezone=True), nullable=True)
     draw_error = Column(String, nullable=True)
     draw_diff = Column(JSON, nullable=True)  # расхождения с сайтом, [] если всё совпало
