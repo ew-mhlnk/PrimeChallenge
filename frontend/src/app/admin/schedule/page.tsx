@@ -125,7 +125,7 @@ export default function SchedulePage() {
       {data && tournaments.length === 0 && (
         <Card>
           <CardContent className="p-6 text-sm text-muted-foreground">
-            Пока нет турниров со ссылкой на расписание. Открой <Link href="/admin/tournaments" className="underline underline-offset-2 hover:text-foreground">турнир</Link>, вкладка «Настройки», и вставь ссылку с unitedcup.com или wtatennis.com.
+            Пока нет расписаний. У турниров ATP и WTA ссылка на файл появится сама за 4 дня до старта. Другую можно вставить руками: открой <Link href="/admin/tournaments" className="underline underline-offset-2 hover:text-foreground">турнир</Link>, вкладка «Настройки».
           </CardContent>
         </Card>
       )}

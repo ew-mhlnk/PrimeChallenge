@@ -28,20 +28,6 @@ def uc_page(day="2027-01-02", n=2, court="Ken Rosewall Arena", first_utc="2027-0
       {uc_match(None, None, "", "Followed By / Doubles Match - FRA vs GBR")}</div></div></div>'''
 
 
-def wta_match(mid, a, b):
-    def side(s, name):
-        return f'<div class="js-team-{s}-players"><span class="match-table__player-fullname">{name}</span></div>'
-    return (f'<div class="tennis-match" data-status="U" data-match-id="{mid}"><div class="js-match-round">Round of 32</div>'
-            f'{side("a", a)}{side("b", b)}</div>')
-
-
-WTA_PAGE = f'''<section class="tournament-oop" data-utcOffset="+1000"><section class="js-oop-day" data-date="2027-01-04"><!--
-  <div class="tournament-oop__court"><header class="court-header"><h3 class="court-header__name">Pat Rafter Arena</h3>
-  <span class="js-start-time" data-start-time="11:00 AM"></span></header>
-  {wta_match("LS031", "A. Sabalenka", "C. Bucsa")}{wta_match("LS030", "E. Rybakina", "S. Zhang")}
-  {wta_match("LD004", "Hsieh", "Hon")}</div> --></section></section>'''
-
-
 def draw_page(first):
     def match(i, a, b):
         def side(s, slug):
@@ -97,19 +83,6 @@ def test_near_days_only(monkeypatch):
     asked.clear()
     ss.fetch_united_cup(False, date(2027, 1, 1))
     assert asked == [1, 2, 3]
-
-
-def test_wta_day():
-    items, days = ss.parse_wta_schedule(WTA_PAGE, [
-        {"MatchID": "LS030", "MatchState": "U", "NotBeforeText": "Not Before", "NotBeforeISOTime": "2027-01-04T13:00:00+10:00"},
-        {"MatchID": "LD004", "MatchState": "P"}])
-    assert days == {date(2027, 1, 4)}
-    assert [(i.key, i.court, i.position, i.status, i.kind) for i in items] == [
-        ("LS031", "Pat Rafter Arena", 1, "planned", "singles"), ("LS030", "Pat Rafter Arena", 2, "planned", "singles"),
-        ("LD004", "Pat Rafter Arena", 3, "live", "doubles")]
-    assert items[0].starts_at.astimezone(timezone.utc) == datetime(2027, 1, 4, 1, 0, tzinfo=timezone.utc)
-    assert items[1].starts_at.astimezone(timezone.utc) == datetime(2027, 1, 4, 3, 0, tzinfo=timezone.utc)
-    assert ss.parse_wta_schedule("<main></main>", []) == ([], set())  # расписание ещё не вышло
 
 
 def test_same_name():
