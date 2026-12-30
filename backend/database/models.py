@@ -392,3 +392,17 @@ class ScheduleMatch(Base):
     status = Column(String(10), nullable=False)  # planned | live | finished | cancelled
     changes = Column(JSON, nullable=True)  # что поменялось в последний раз: поле -> старое значение
     changed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class H2H(Base):
+    """Личные встречи пары игроков, загруженные из API-Tennis впрок (services/h2h.py).
+    Пара хранится по ключам API, а не по нашим ID: слияние дублей в админке её не ломает. key1 < key2."""
+    __tablename__ = "h2h"
+    key1 = Column(String(20), primary_key=True)
+    key2 = Column(String(20), primary_key=True)
+    wins1 = Column(Integer, nullable=False, default=0, server_default="0")
+    wins2 = Column(Integer, nullable=False, default=0, server_default="0")
+    # Свежие сверху: {date, tournament, round, winner: 1|2, sets: [["6", "4"], …] или null, result: [2, 0] или null}
+    matches = Column(JSON, nullable=True)
+    fetched_at = Column(DateTime(timezone=True), nullable=True, index=True)  # когда API ответил
+    failed_at = Column(DateTime(timezone=True), nullable=True, index=True)  # когда последний запрос не удался

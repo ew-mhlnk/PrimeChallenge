@@ -134,7 +134,7 @@ class ApiTennisError(Exception):
     """API-Tennis не ответил или отказал. В тексте никогда нет ключа: он уходит в логи и в админку."""
 
 
-def _api_get(method, **params):
+def _api_get(method, want=list, **params):
     try:
         resp = requests.get(API_URL, timeout=10, params={
             "method": method, "APIkey": TENNIS_API_KEY, "timezone": "Europe/Moscow", **params})
@@ -150,7 +150,7 @@ def _api_get(method, **params):
         msgs = [str(r.get("msg")) for r in result if isinstance(r, dict) and r.get("msg")] if isinstance(result, list) else []
         text = "; ".join(msgs) or "причина не указана"
         raise ApiTennisError("API-Tennis отказал: " + text.replace(TENNIS_API_KEY or "\0", "***"))
-    return result if isinstance(result, list) else []
+    return result if isinstance(result, want) else want()
 
 
 # 1. Запрос РАСПИСАНИЯ
@@ -163,6 +163,14 @@ def fetch_from_api(date_str):
 def fetch_live_data():
     if not TENNIS_API_KEY: return []
     return _api_get("get_livescore")
+
+
+# 3. Личные встречи двух игроков (ключи API). В ответе объект: H2H и последние матчи каждого
+def fetch_h2h(key1, key2):
+    if not TENNIS_API_KEY: return []
+    data = _api_get("get_H2H", want=dict, first_player_key=key1, second_player_key=key2)
+    if not isinstance(data, dict): raise ApiTennisError("API-Tennis прислал непонятный ответ")
+    return data.get("H2H") or []
 
 
 def normalize_match(m):
