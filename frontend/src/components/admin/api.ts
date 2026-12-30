@@ -304,4 +304,7 @@ export type ScheduleMatch = {
   changes: Partial<Record<'day' | 'court' | 'starts_at' | 'time_text', string>> | null;
 };
 
+/** Готовый пост дня и то, чего не нашлось по-русски (ru: сокращённое имя, если есть только оно). */
+export type SchedulePostData = { day: string; text: string; missing: { kind: 'player' | 'court'; en: string; ru: string }[] };
+
 export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };

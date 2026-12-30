@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, FileText, RefreshCw } from 'lucide-react';
 import { ScheduleData, ScheduleMatch } from '@/components/admin/api';
 import { formatDateTime } from '@/components/admin/Field';
 import PageHeader from '@/components/admin/PageHeader';
+import { ScheduleNotifyButton, SchedulePostSheet } from '@/components/admin/SchedulePost';
 import { SiteLink } from '@/components/admin/SiteCheck';
 import { useCached } from '@/components/admin/useCached';
 import { Badge } from '@/components/ui/badge';
@@ -72,6 +73,16 @@ export default function SchedulePage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [tid, setTid] = useState('all');
   const [kind, setKind] = useState('all');
+  const [postDay, setPostDay] = useState<string | null>(null);
+
+  // Ссылка из сообщения бота открывает сразу пост нужного дня
+  useEffect(() => {
+    const day = new URLSearchParams(window.location.search).get('post');
+    if (day && /^\d{4}-\d\d-\d\d$/.test(day)) {
+      setPicked(day);
+      setPostDay(day);
+    }
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(reload, 60_000);
@@ -105,6 +116,7 @@ export default function SchedulePage() {
   return (
     <>
       <PageHeader title="Расписание" description="По кортам, с сайтов туров. День по месту проведения, время московское.">
+        <ScheduleNotifyButton />
         <Button variant="outline" size="sm" onClick={reload} disabled={refreshing}>
           <RefreshCw className={refreshing ? 'animate-spin' : ''} /> Обновить
         </Button>
@@ -154,6 +166,11 @@ export default function SchedulePage() {
           ))}
         </div>
       )}
+
+      {day && (
+        <Button className="mb-6" onClick={() => setPostDay(day)}><FileText /> Пост для Telegram</Button>
+      )}
+      <SchedulePostSheet day={postDay} title={postDay ? dayLabel(postDay) : ''} tournamentId={tid} onClose={() => setPostDay(null)} />
 
       <div className="grid gap-8">
         {blocks.map((b) => {

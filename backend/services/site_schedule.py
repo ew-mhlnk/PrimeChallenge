@@ -512,6 +512,7 @@ def _due(t: Tournament, now: datetime) -> tuple[bool, bool]:
 def run_site_schedule() -> None:
     """Раз в 2 минуты: турниры со ссылками, которые идут или начнутся в ближайшие 4 дня."""
     from database.db import SessionLocal
+    from services import schedule_notify
 
     now = datetime.now(timezone.utc)
     today = now.date()
@@ -533,3 +534,8 @@ def run_site_schedule() -> None:
             except Exception as e:  # один турнир не должен останавливать остальные
                 db.rollback()
                 logger.error(f"[T{tid}] site schedule: {type(e).__name__}: {e}")
+        try:
+            schedule_notify.run(db)
+        except Exception as e:  # бот не ответил: расписание уже сохранено, напишем в следующий раз
+            db.rollback()
+            logger.error(f"schedule notify: {type(e).__name__}: {e}")
