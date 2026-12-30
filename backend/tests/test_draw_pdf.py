@@ -110,7 +110,7 @@ def clock(monkeypatch):
     now = [NOW]
     monkeypatch.setattr(df, "_now", lambda: now[0])
 
-    def tick(minutes=2):
+    def tick(minutes=5):
         now[0] += timedelta(minutes=minutes)
         df.run_draw_feed()
     return tick
@@ -186,8 +186,8 @@ def test_loads_by_itself_and_downloads_only_changes(client, admin_headers, site,
     assert [m.seed1 for m in db.query(BracketMatch).filter_by(tournament_id=tid, round_no=1).order_by(BracketMatch.position)] == ["1", "WC", None, None]
 
     n, players = len(site.asked), db.query(Player).count()
-    clock(1)
-    assert len(site.asked) == n  # раз в две минуты
+    clock(4)
+    assert len(site.asked) == n  # раз в пять минут
     db.get(Tournament, tid)
     clock(1)
     assert site.asked[-1][1] == {"If-None-Match": site.etag} and state(client, admin_headers, tid)["loaded_at"] == s["loaded_at"]

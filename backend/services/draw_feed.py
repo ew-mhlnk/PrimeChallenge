@@ -1,7 +1,7 @@
 """Сетки турниров в bracket_matches: из официальных PDF туров, а где их нет, из API-Tennis (метод get_draw).
 
 Воркер раз в минуту зовёт run_draw_feed. От START_BEFORE до старта и до следующего дня после финала:
-- PDF (draw_file) проверяем раз в 2 минуты условным запросом. Файл не менялся: ничего не скачиваем и не пишем.
+- PDF (draw_file) проверяем раз в 5 минут условным запросом. Файл не менялся: ничего не скачиваем и не пишем.
   Ссылку подставляем сами, админу делать ничего не нужно;
 - API-Tennis запасной: только если админ выбрал турнир API (external_key = 'apitennis:<ключ>') и сетка из PDF ещё ни
   разу не загрузилась. Так бывает у Шлемов, у них файлы другие. До старта и пока в первом круге есть пустые места,
@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 START_BEFORE = timedelta(days=4)
 WAITING_EVERY = timedelta(minutes=30)
 PLAYING_EVERY = timedelta(minutes=60)
-FILE_EVERY = timedelta(seconds=110)       # раз в две минуты: задача запускается раз в минуту
+FILE_EVERY = timedelta(seconds=290)       # раз в 5 минут: задача запускается раз в минуту, запас на её разброс
 FILE_AFTER_ERROR = timedelta(minutes=15)
 FILE_REREAD = timedelta(hours=1)          # есть расхождения: вдруг админ их уже исправил
 TOURS = {"atp singles": "ATP", "wta singles": "WTA"}

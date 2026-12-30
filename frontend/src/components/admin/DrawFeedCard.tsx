@@ -85,7 +85,7 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
       <CardHeader>
         <CardTitle className="text-base">Загрузка сетки</CardTitle>
         <CardDescription>
-          Сервер сам берёт сетку из официального PDF тура: игроки, посев, bye, счёт. Проверяет файл раз в 2 минуты с 4 дней до старта и до конца турнира, скачивает только новую версию. Матчи с ручной правкой и прогнозы не меняет.
+          Сервер сам берёт сетку из официального PDF тура: игроки, посев, bye, счёт. Проверяет файл раз в 5 минут с 4 дней до старта и до конца турнира, скачивает только новую версию. Матчи с ручной правкой и прогнозы не меняет.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
