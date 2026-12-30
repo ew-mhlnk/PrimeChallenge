@@ -159,3 +159,6 @@ def test_site_answers(draw, monkeypatch):
     assert one["matches"][0]["result"] == [0, 2]
     assert c.get("/h2h?p1=7&p2=8").json() == {"wins": [0, 0], "matches": []}
     assert c.get("/h2h/tournament/99999").status_code == 404
+    s = c.get("/h2h/status").json()
+    assert (s["loaded"], s["met"], s["daily_pairs"], s["daily_pairs_with_keys"]) == (2, 1, 1, 1)
+    assert s["last_ok"] and s["last_failed"] is None
