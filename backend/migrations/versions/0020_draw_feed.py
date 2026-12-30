@@ -1,7 +1,7 @@
 """tournaments: сетка из API-Tennis
 
 Revision ID: 0020_draw_feed
-Revises: 0018_site_schedule
+Revises: 0019_h2h
 Create Date: 2026-12-30 12:00:00
 
 """
@@ -12,7 +12,7 @@ from alembic import op
 
 
 revision: str = '0020_draw_feed'
-down_revision: Union[str, Sequence[str], None] = '0018_site_schedule'
+down_revision: Union[str, Sequence[str], None] = '0019_h2h'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

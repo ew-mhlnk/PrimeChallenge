@@ -112,6 +112,15 @@ def daily_live() -> None:
             run_daily_live()
 
 
+@app.task(name="tasks.jobs.h2h")
+def h2h() -> None:
+    from services.h2h import run_h2h
+
+    with single("h2h", 120) as ok:
+        if ok:
+            run_h2h()
+
+
 @app.task(name="tasks.jobs.daily_sheet_sync")
 def daily_sheet_sync() -> None:
     from database.db import engine

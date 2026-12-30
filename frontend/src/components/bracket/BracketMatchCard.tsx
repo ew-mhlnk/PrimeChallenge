@@ -6,6 +6,7 @@ import { Accent, splitFlag } from './theme';
 import { tr } from '@/lib/lang';
 import { playerName } from '@/lib/names';
 import { useT } from '@/hooks/useT';
+import { H2HPill } from '@/components/h2h/H2H';
 
 // Карточка матча по макетам 03a/03b/03c: поверхность с двумя строками игроков.
 // Отступы по сетке 4/8 и концентрические радиусы: строка 12 + отступ 16 = карточка 28.
@@ -119,12 +120,14 @@ interface CardProps {
   loser?: 1 | 2 | null;
   isChampion?: boolean;
   note?: string | null;
+  // Личные встречи: плашка на стыке строк, высоту карточки не меняет
+  h2h?: { wins: [number, number]; onOpen: () => void } | null;
 }
 
 export const BracketMatchCard = ({
   player1, player2, accent, scores = [],
   p1Status = 'default', p2Status = 'default',
-  onP1Click, onP2Click, p1Hint, p2Hint, loser, isChampion = false, note,
+  onP1Click, onP2Click, p1Hint, p2Hint, loser, isChampion = false, note, h2h,
 }: CardProps) => (
   <div className="flex flex-col gap-2 rounded-[28px] bg-pc-surface p-4">
     {isChampion && (
@@ -136,6 +139,11 @@ export const BracketMatchCard = ({
     )}
     {note && <span className="px-1 text-[13px] font-medium leading-[18px] tabular-nums text-pc-muted">{note}</span>}
     <Row player={player1} status={p1Status} accent={accent} sets={setsOf(scores, 0)} hint={p1Hint} dim={loser === 1} onClick={onP1Click} />
+    {!isChampion && h2h && (
+      <div className="relative z-10 -mt-2 h-0">
+        <H2HPill {...h2h} className="!absolute right-3 top-1 -translate-y-1/2 shadow-[0_0_0_3px_#141923]" />
+      </div>
+    )}
     {!isChampion && (
       <Row player={player2 ?? null} status={p2Status} accent={accent} sets={setsOf(scores, 1)} hint={p2Hint} dim={loser === 2} onClick={onP2Click} />
     )}

@@ -164,4 +164,5 @@ export interface DailyMatch {
   score?: string;         // "6-4, 2-1"
   winner?: 1 | 2;         // 1 или 2
   my_pick?: 1 | 2;        // Выбор юзера (если есть)
+  h2h?: { p1: number; p2: number; wins: [number, number] } | null; // Личные встречи, если они были
 }

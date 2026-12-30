@@ -11,6 +11,8 @@ import { BracketMatchCard, RowStatus } from './BracketMatchCard';
 import RoundsTrack, { NOTE_CARD_H } from './RoundsTrack';
 import BracketHeader from './BracketHeader';
 import RoundTabs from './RoundTabs';
+import { useH2HSheet } from '../h2h/H2H';
+import { useDrawH2H } from '@/hooks/useH2H';
 import ChampionCard from './ChampionCard';
 import Hint from '../onboarding/Hint';
 import { useOnboarding } from '@/hooks/useOnboarding';
@@ -97,6 +99,8 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
   const { show: hinting, close: closeHint } = useOnboarding('bracket');
   const closeCard = useCallback(() => setCelebrate(false), []);
   const accent = accentOf(tournament);
+  const metOf = useDrawH2H(tournament.id);
+  const h2hSheet = useH2HSheet();
 
   const next = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [press, setPress] = useState<Press>('idle');
@@ -191,9 +195,11 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
     if (round === 'Champion') {
       return <BracketMatchCard isChampion accent={accent} player1={m.player1} p1Status={status(m.player1?.name)} />;
     }
+    const met = metOf(m.player1?.name, m.player2?.name);
     return (
       <BracketMatchCard
         accent={accent}
+        h2h={met && { wins: met.wins, onOpen: () => h2hSheet.open(met, m.player1.name, m.player2.name) }}
         player1={m.player1}
         player2={m.player2}
         scores={m.scores || []}
@@ -260,6 +266,7 @@ export default function ActiveBracket({ tournament }: { tournament: Tournament }
         <ChampionCard open={celebrate} onClose={closeCard} champion={champion} tournament={tournament} accent={accent}
           status={saveStatus} total={total.total} />
       )}
+      {h2hSheet.sheet}
     </div>
   );
 }

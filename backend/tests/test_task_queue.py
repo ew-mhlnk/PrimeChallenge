@@ -53,5 +53,5 @@ def test_beat_schedule_follows_flags(monkeypatch):
     monkeypatch.setenv("DAILY_API_SYNC", "true")
     monkeypatch.setenv("LEGACY_SHEET_SYNC", "false")
     s = celery_app.beat_schedule()
-    assert {"daily-live", "daily-today", "daily-feed", "finals-sync", "recalc-live"} <= set(s) and "legacy-sheet" not in s
+    assert {"daily-live", "daily-today", "daily-feed", "h2h", "finals-sync", "recalc-live"} <= set(s) and "legacy-sheet" not in s
     assert all(v["task"] in celery_app.app.tasks for v in s.values())

@@ -165,7 +165,15 @@ def fetch_live_data():
     return _api_get("get_livescore")
 
 
-# 3. Сетка турнира и список турниров (services/draw_feed.py)
+# 3. Личные встречи двух игроков (ключи API). В ответе объект: H2H и последние матчи каждого
+def fetch_h2h(key1, key2):
+    if not TENNIS_API_KEY: return []
+    data = _api_get("get_H2H", want=dict, first_player_key=key1, second_player_key=key2)
+    if not isinstance(data, dict): raise ApiTennisError("API-Tennis прислал непонятный ответ")
+    return data.get("H2H") or []
+
+
+# 4. Сетка турнира и список турниров (services/draw_feed.py)
 def fetch_draw(tournament_key, season):
     return _api_get("get_draw", want=dict, tournament_key=tournament_key, tournament_season=season)
 
