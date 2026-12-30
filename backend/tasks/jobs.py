@@ -94,6 +94,24 @@ def daily_feed() -> None:
             run_daily_feed()
 
 
+@app.task(name="tasks.jobs.daily_today")
+def daily_today() -> None:
+    from services.daily_feed import run_daily_today
+
+    with single("daily_today", 120) as ok:
+        if ok:
+            run_daily_today()
+
+
+@app.task(name="tasks.jobs.daily_live")
+def daily_live() -> None:
+    from services.daily_feed import run_daily_live
+
+    with single("daily_live", 60) as ok:
+        if ok:
+            run_daily_live()
+
+
 @app.task(name="tasks.jobs.daily_sheet_sync")
 def daily_sheet_sync() -> None:
     from database.db import engine

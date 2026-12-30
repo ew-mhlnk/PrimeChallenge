@@ -144,9 +144,11 @@ def add_sync_jobs(scheduler: AsyncIOScheduler) -> None:
     # Daily: DAILY_API_SYNC=true берёт матчи из API прямо в базу (таблица не нужна, отдельный parser_service тоже).
     # Тогда синк из таблицы выключается сам. Иначе по-старому: таблица -> база, пока DAILY_SHEET_SYNC не false.
     if _flag("DAILY_API_SYNC", default=False):
-        from services.daily_feed import sync_daily_feed
-        scheduler.add_job(sync_daily_feed, "interval", minutes=2, max_instances=1,
+        from services.daily_feed import sync_daily_feed, sync_daily_live, sync_daily_today
+        scheduler.add_job(sync_daily_feed, "interval", minutes=10, max_instances=1,
                           next_run_time=datetime.now())
+        scheduler.add_job(sync_daily_today, "interval", minutes=1, max_instances=1)
+        scheduler.add_job(sync_daily_live, "interval", seconds=20, max_instances=1)
     elif _flag("DAILY_SHEET_SYNC"):
         scheduler.add_job(sync_daily_challenge, "interval", minutes=2, args=[engine])
     # Bracket Sync (архивные турниры из таблицы) раз в 5 минут. LEGACY_SHEET_SYNC=false выключает:

@@ -1,6 +1,13 @@
 """Daily Challenge напрямую из API в базу, без Google-таблицы.
 
-Каждые 2 минуты берём матчи за позавчера..завтра и live, раскладываем по daily_matches:
+Три загрузки с разным шагом (расписание в tasks/celery_app.py и main.py):
+- live       раз в 20 секунд: счёт идущих матчей, один запрос. Когда играть некому, запроса нет;
+- сегодня    раз в минуту: начало, итог и перенос матчей (и вчера, если вчерашний матч ещё идёт);
+- всё окно   раз в 10 минут: позавчера..завтра.
+Это не больше ~6300 запросов в сутки (до ~7800, если вчерашний матч висит в LIVE весь день).
+Лимит самого дешёвого тарифа API-Tennis — 8000.
+
+Матчи раскладываем по daily_matches:
 - source='api'   ведёт парсер (сюда же переходят старые строки source='sheet');
 - source='admin' матч поправлен вручную (в админке или /manual в боте), парсер его не трогает;
 - hidden         матч скрыт (/block или удаление в админке), данные обновляются, но в игре его нет.
@@ -123,14 +130,25 @@ def fetch_feed(dates: list[str], live: bool = True, stats: Optional[dict] = None
         for raw in (fetch_live_data() or []) if live else []:
             it = normalize_match(raw)
             if it:
-                items[it["id"]] = it
+                items[it["id"]] = {**it, "from_live": True}
     except Exception as e:  # live необязателен
         logger.error(f"Live fetch error: {e}")
     return list(items.values()), dates_with_data
 
 
-def apply_feed(db: Session, items: list[dict], dates_with_data: set[str]) -> dict:
+def _stale(m: DailyMatch, it: dict, now: datetime) -> bool:
+    """Расписание и live — два разных ответа API, один может отстать. Отставший не должен откатить матч назад."""
+    if it.get("from_live"):
+        return m.status == "COMPLETED"  # итог уже записан; исправить его может только расписание
+    # Идущий матч снова «не начался»: верим, только если его перенесли на будущее
+    return m.status == "LIVE" and it["status"] == "PLANNED" and not (it["start_time"] and it["start_time"] > now)
+
+
+def apply_feed(db: Session, items: list[dict], dates_with_data: set[str], recalc: bool = True) -> dict:
+    """recalc=False: очки пересчитываем, только если у какого-то матча изменился статус или победитель."""
+    db.execute(text("SELECT pg_advisory_xact_lock(724602)"))  # загрузки с разным шагом пишут по очереди
     resolver = PlayerResolver(db)
+    now = datetime.now(MSK).replace(tzinfo=None)
     created = updated = skipped = 0
     seen = set()
     for it in items:
@@ -138,6 +156,8 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str]) -> dic
         m = db.get(DailyMatch, it["id"])
         if m is not None and m.source == "admin":
             skipped += 1
+            continue
+        if m is not None and _stale(m, it, now):
             continue
         p1 = resolver.resolve(it["p1"], it.get("p1_key"), it.get("tour"))
         p2 = resolver.resolve(it["p2"], it.get("p2_key"), it.get("tour"))
@@ -152,13 +172,18 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str]) -> dic
             db.add(DailyMatch(id=it["id"], **fields))
             created += 1
         else:
+            if not it.get("from_live") and m.status == it["status"] == "LIVE":
+                fields.pop("score")  # счёт идущего матча ведёт live, он свежее
+            if (m.status, m.winner) != (it["status"], it["winner"]):
+                recalc = True
             for k, v in fields.items():
                 setattr(m, k, v)
             updated += 1
     db.flush()
 
     removed = _clean_missing(db, seen, dates_with_data)
-    recalc_daily(db)
+    if recalc:
+        recalc_daily(db)
     return {"created": created, "updated": updated, "skipped_manual": skipped, "removed": removed,
             "new_players": resolver.created}
 
@@ -187,15 +212,14 @@ def _clean_missing(db: Session, seen: set[str], dates_with_data: set[str]) -> in
     return len(to_delete)
 
 
-def run_daily_feed() -> Optional[dict]:
+def _save(items: list[dict], dates_with_data: set[str], recalc: bool) -> Optional[dict]:
     from database.db import SessionLocal
 
-    items, dates_with_data = fetch_feed(feed_dates())
     if not items:
         return None
     db = SessionLocal()
     try:
-        result = apply_feed(db, items, dates_with_data)
+        result = apply_feed(db, items, dates_with_data, recalc=recalc)
         db.commit()
         if result["new_players"]:
             logger.info(f"Daily feed: новые игроки {result['new_players']}")
@@ -209,6 +233,50 @@ def run_daily_feed() -> Optional[dict]:
         db.close()
 
 
+def _match_exists(*conditions) -> bool:
+    from database.db import SessionLocal
+
+    with SessionLocal() as db:
+        return db.query(DailyMatch.id).filter(DailyMatch.source.in_(AUTO_SOURCES), *conditions).first() is not None
+
+
+def run_daily_feed() -> Optional[dict]:
+    """Всё окно: позавчера..завтра."""
+    return _save(*fetch_feed(feed_dates(), live=False), recalc=True)
+
+
+def run_daily_today(now: Optional[datetime] = None) -> Optional[dict]:
+    """Сегодня, а пока идёт вчерашний матч — и вчера: он закончится под вчерашней датой."""
+    now = now or datetime.now(MSK).replace(tzinfo=None)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    yesterday = today - timedelta(days=1)
+    dates = [today.strftime("%Y-%m-%d")]
+    if _match_exists(DailyMatch.status == "LIVE", DailyMatch.start_time >= yesterday, DailyMatch.start_time < today):
+        dates.insert(0, yesterday.strftime("%Y-%m-%d"))
+    return _save(*fetch_feed(dates, live=False), recalc=False)
+
+
+def run_daily_live(now: Optional[datetime] = None) -> Optional[dict]:
+    """Только счёт идущих матчей. Если никто не играет и в ближайшие 10 минут не начнёт, API не трогаем."""
+    now = now or datetime.now(MSK).replace(tzinfo=None)
+    if not _match_exists(DailyMatch.status.in_(("PLANNED", "LIVE")),
+                         DailyMatch.start_time >= now - timedelta(hours=30),
+                         DailyMatch.start_time <= now + timedelta(minutes=10)):
+        return None
+    return _save(*fetch_feed([], live=True), recalc=False)
+
+
+async def _in_thread(job) -> None:
+    await asyncio.get_running_loop().run_in_executor(None, job)
+
+
 async def sync_daily_feed() -> None:
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, run_daily_feed)
+    await _in_thread(run_daily_feed)
+
+
+async def sync_daily_today() -> None:
+    await _in_thread(run_daily_today)
+
+
+async def sync_daily_live() -> None:
+    await _in_thread(run_daily_live)
