@@ -116,7 +116,10 @@ def notify_day(db: Session, day: date, users: list[int], now: datetime, files_on
         if notice is None:
             fresh.append(t)
         else:
-            diff = changes(names, notice.matches, state)
+            # Матч остался в расписании, но в пост больше не идёт (квалификация): писать «убран» не о чем
+            left_out = {k for (k,) in db.query(ScheduleMatch.key).filter(
+                ScheduleMatch.tournament_id == t.id, ScheduleMatch.day == day, ScheduleMatch.status != "cancelled")} - state.keys()
+            diff = changes(names, {k: v for k, v in notice.matches.items() if k not in left_out}, state)
             if not diff or (not from_file and now - notice.sent_at < QUIET):
                 continue
             changed.append((t, diff))

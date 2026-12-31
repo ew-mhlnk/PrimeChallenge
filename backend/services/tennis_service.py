@@ -32,8 +32,6 @@ ROUND_MAP = {
 # Типы, которые мы игнорируем
 INVALID_TYPES = ["Doubles", "Challenger", "ITF", "Boys", "Girls", "Juniors"]
 
-# Турниры, которые мы игнорируем (Командные)
-EXCLUDED_TOURNAMENTS = ["davis cup", "billie jean king cup", "world group"]
 
 # === ГУГЛ КЛИЕНТ ===
 def get_google_client():
@@ -194,6 +192,8 @@ def fetch_tournament_fixtures(tournament_key, date_start, date_stop):
 def normalize_match(m):
     """Один матч из API -> словарь в нашем виде, или None, если матч нам не нужен
     (квалификация, пары, челленджеры, командные турниры)."""
+    from services.match_filter import unwanted_name  # общее правило отбора; непомеченную квалификацию скрывает оно же
+
     q_field = str(m.get("event_qualification", "")).lower()
     if q_field in ["true", "1"]: return None
     r_raw = str(m.get("tournament_round", "")).lower()
@@ -201,8 +201,7 @@ def normalize_match(m):
 
     t_raw_name = str(m.get("tournament_name", "")).lower()
     e_type_raw = str(m.get("event_type_type", "")).lower()
-    if any(ex in t_raw_name for ex in EXCLUDED_TOURNAMENTS): return None
-    if any(ex in e_type_raw for ex in EXCLUDED_TOURNAMENTS): return None
+    if unwanted_name(t_raw_name, e_type_raw): return None
 
     etype_title = str(m.get("event_type_type", "")).title()
     if any(b in etype_title for b in INVALID_TYPES): return None

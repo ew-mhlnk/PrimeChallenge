@@ -62,8 +62,8 @@ def _same_match(ours: list[dict], s: ScheduleMatch) -> int:
     return best
 
 
-def places(db: Session, matches: list[DailyMatch]) -> dict[str, dict]:
-    """ID матча Дейли -> {court, stage, group, time, not_before}. time по Москве. Матчей, которых нет в расписании, здесь нет."""
+def site_matches(db: Session, matches: list[DailyMatch]) -> dict[str, ScheduleMatch]:
+    """ID матча Дейли -> тот же матч в расписании с сайта тура. Матчей, которых нет в расписании, здесь нет."""
     dated = [m for m in matches if m.start_time]
     if not dated:
         return {}
@@ -80,9 +80,16 @@ def places(db: Session, matches: list[DailyMatch]) -> dict[str, dict]:
         found = [(score, s) for s in site if abs(s.day - day) <= near and (score := _same_match(players[m.id], s))]
         if not found:
             continue
-        s = min(found, key=lambda x: (-x[0], abs(x[1].day - day)))[1]
+        out[m.id] = min(found, key=lambda x: (-x[0], abs(x[1].day - day)))[1]
+    return out
+
+
+def places(db: Session, matches: list[DailyMatch]) -> dict[str, dict]:
+    """ID матча Дейли -> {court, stage, group, time, not_before}. time по Москве."""
+    out = {}
+    for mid, s in site_matches(db, matches).items():
         group = re.search(r"\bGroup ([A-Z])\b", s.round or "")
-        out[m.id] = {"court": s.court, "stage": s.stage, "group": group[1] if group else None,
-                     "time": s.expected_at.astimezone(MSK).strftime("%H:%M") if s.expected_at else None,
-                     "not_before": s.not_before}
+        out[mid] = {"court": s.court, "stage": s.stage, "group": group[1] if group else None,
+                    "time": s.expected_at.astimezone(MSK).strftime("%H:%M") if s.expected_at else None,
+                    "not_before": s.not_before}
     return out
