@@ -296,7 +296,8 @@ def fetch_from_api(body: FetchIn, admin_id: int = Depends(require_admin), db: Se
     if errors and not items:
         raise HTTPException(502, errors[0])
     result = apply_feed(db, items, with_data) if items else {"created": 0, "updated": 0, "skipped_manual": 0,
-                                                             "removed": 0, "new_players": []}
+                                                             "removed": 0, "hidden": 0, "unwanted_with_picks": [],
+                                                             "new_players": []}
     db.add(AdminAuditLog(admin_user_id=admin_id, action="import", entity="daily_match", entity_id=None,
                          after={"dates": dates, **result}))
     db.commit()

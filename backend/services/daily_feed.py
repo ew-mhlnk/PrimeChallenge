@@ -10,6 +10,7 @@
 Матчи раскладываем по daily_matches:
 - source='api'   ведёт парсер (сюда же переходят старые строки source='sheet');
 - source='admin' матч поправлен вручную (в админке или /manual в боте), парсер его не трогает;
+- source='skip'  лишний матч (квалификация и т.п.), скрыт правилом из services/match_filter.py;
 - hidden         матч скрыт (/block или удаление в админке), данные обновляются, но в игре его нет.
 
 Игроки ищутся в справочнике: по ключу API, по другим написаниям имени (player_aliases),
@@ -29,13 +30,14 @@ from sqlalchemy.orm import Session
 
 from database.models import DailyMatch, Player, PlayerAlias
 from services.daily_admin import display_name, recalc_daily
+from services.match_filter import SKIPPED, hide_unwanted_daily
 from services.players_import import add_alias, alias_key
 
 logger = logging.getLogger(__name__)
 
 MSK = pytz.timezone("Europe/Moscow")
 KEY_PREFIX = "apitennis:"
-AUTO_SOURCES = ("api", "sheet")
+AUTO_SOURCES = ("api", "sheet", SKIPPED)
 
 
 class PlayerResolver:
@@ -180,6 +182,8 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str], recalc
                 fields.pop("start_time")  # время, турнир и раунд ведёт расписание
                 fields.pop("tournament")
                 fields.pop("round")
+            if m.source == SKIPPED:
+                fields.pop("source")
             if (m.status, m.winner) != (it["status"], it["winner"]):
                 recalc = True
             for k, v in fields.items():
@@ -188,10 +192,11 @@ def apply_feed(db: Session, items: list[dict], dates_with_data: set[str], recalc
     db.flush()
 
     removed = _clean_missing(db, seen, dates_with_data)
+    skip = hide_unwanted_daily(db, dates_with_data) if dates_with_data else {"hidden": 0, "with_picks": []}
     if recalc:
         recalc_daily(db)
     return {"created": created, "updated": updated, "skipped_manual": skipped, "removed": removed,
-            "new_players": resolver.created}
+            "hidden": skip["hidden"], "unwanted_with_picks": skip["with_picks"], "new_players": resolver.created}
 
 
 def _clean_missing(db: Session, seen: set[str], dates_with_data: set[str]) -> int:
@@ -244,7 +249,8 @@ def _match_exists(*conditions) -> bool:
     from database.db import SessionLocal
 
     with SessionLocal() as db:
-        return db.query(DailyMatch.id).filter(DailyMatch.source.in_(AUTO_SOURCES), *conditions).first() is not None
+        return db.query(DailyMatch.id).filter(DailyMatch.source.in_(AUTO_SOURCES), DailyMatch.hidden.is_(False),
+                                               *conditions).first() is not None
 
 
 def run_daily_feed() -> Optional[dict]:

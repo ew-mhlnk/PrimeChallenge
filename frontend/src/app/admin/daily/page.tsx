@@ -152,13 +152,18 @@ export default function DailyPage() {
     setFetching(true);
     try {
       const body = mode === 'day' ? { day } : {};
-      const r = await api<{ api_total: number; matches: number; created: number; updated: number; new_players: string[] }>(
+      const r = await api<{ api_total: number; matches: number; created: number; updated: number; new_players: string[]; unwanted_with_picks?: { match: string; picks: number }[] }>(
         '/daily/fetch', { method: 'POST', body });
       if (!r.api_total) toast(mode === 'day' ? 'API не вернул матчей на этот день' : 'API не вернул матчей');
       else {
         const parts = [`новых ${r.created}`, `обновлено ${r.updated}`];
         if (r.new_players.length) parts.push(`новых игроков ${r.new_players.length}, им нужен перевод`);
         toast.success(`Из API: ${r.matches} матчей (${parts.join(', ')})`);
+      }
+      // Квалификация и другие лишние матчи скрываются сами, но не те, на которые уже поставили
+      const kept = r.unwanted_with_picks ?? [];
+      if (kept.length) {
+        toast(`Лишние матчи с прогнозами оставлены: ${kept.map((k) => `${k.match} (${k.picks})`).join(', ')}. Убрать можно вручную`, { duration: 15000 });
       }
       refresh();
     } catch (e) {
