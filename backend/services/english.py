@@ -9,10 +9,12 @@ import re
 
 from sqlalchemy.orm import Session
 
-from database.models import Player, Tournament
+from database.models import Player, PlayerAlias, Tournament
 from services.player_directory import directory, iso_country
 
 _CYRILLIC = re.compile(r"[а-яё]", re.I)
+# В рейтинговом списке латиницей фамилия впереди, а по-русски (как на листе Players) впереди имя
+_GIVEN_FIRST = {"Bu Yunchaokete", "Wang Xinyu", "Wang Xiyu", "Shi Han"}
 
 
 def name_key(name: str) -> str:
@@ -58,6 +60,12 @@ def player_names(db: Session) -> dict[str, str]:
 
     # Правка в админке важнее: сначала справочник, потом рейтинговый список
     own: dict[tuple[str, str], str] = {}
+    # Прежние русские имена: в старых сетках они остались текстом
+    before: dict[tuple[str, str], set[str]] = {}
+    aliases: dict[int, list[str]] = {}
+    for pid, alias in db.query(PlayerAlias.player_id, PlayerAlias.alias):
+        if _CYRILLIC.search(alias):
+            aliases.setdefault(pid, []).append(alias)
     for p in db.query(Player).order_by(Player.id):
         if not p.name_ru or not p.name_en:
             continue
@@ -69,17 +77,22 @@ def player_names(db: Session) -> dict[str, str]:
             en = row["en"]
         if ru_short and not _initial(en.split()[0]) and len(en.split()) > 1:
             en = _forms(en, en)[1][1]
-        add(iso_country(p.country) or iso_country(p.name_ru), _forms(ru, en) if ru else [], own)
+        country = iso_country(p.country) or iso_country(p.name_ru)
+        add(country, _forms(ru, en) if ru else [], own)
+        for alias in aliases.get(p.id, []):
+            short = _initial(alias.split()[0]) and not _initial(en.split()[0]) and len(en.split()) > 1
+            before.setdefault((country, name_key(alias)), set()).add(_forms(en, en)[1][1] if short else en)
     listed: dict[tuple[str, str], str] = {}
     for side in book["players"].values():
         for r in side:
             if not _CYRILLIC.search(r["name"]):
                 continue
-            pairs = _forms(r["name"], r["en"])
+            en = " ".join(reversed(r["en"].split())) if r["en"] in _GIVEN_FIRST else r["en"]
+            pairs = _forms(r["name"], en)
             if r["country"] in ("CN", "TW", "HK", "KR"):
-                pairs += _surname_first(r["name"], r["en"])
+                pairs += _surname_first(r["name"], en)
             add(r["country"], pairs, listed)
-    found = {**listed, **own}
+    found = {**{key: next(iter(names)) for key, names in before.items() if len(names) == 1}, **listed, **own}
 
     by_name: dict[str, dict[str, str]] = {}
     for (country, key), en in found.items():

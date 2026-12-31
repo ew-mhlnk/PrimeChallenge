@@ -322,3 +322,12 @@ export type ScheduleSheetState = {
 };
 
 export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };
+
+/** Сверка справочника с листом Players (backend/services/players_check.py). */
+export type PlayerSheetOption = { en: string; full_ru: string; name_ru: string; country: string | null };
+export type PlayerSheetItem = {
+  id: number; name_en: string; name_ru: string | null; country: string | null; tour: string | null; options: PlayerSheetOption[];
+};
+export type PlayersSheetCheckData = {
+  live: boolean; total: number; same: number; fix: PlayerSheetItem[]; doubt: PlayerSheetItem[]; absent: PlayerSheetItem[];
+};

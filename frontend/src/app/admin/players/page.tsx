@@ -8,6 +8,7 @@ import { Field } from '@/components/admin/Field';
 import PageHeader from '@/components/admin/PageHeader';
 import ImageField from '@/components/admin/ImageField';
 import PlayerCombobox from '@/components/admin/PlayerCombobox';
+import PlayersSheetCheck from '@/components/admin/PlayersSheetCheck';
 import TagBadge from '@/components/admin/TagBadge';
 import { useCached } from '@/components/admin/useCached';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -203,7 +204,7 @@ function DuplicatesView({ onMerged }: { onMerged: () => void }) {
 }
 
 export default function PlayersPage() {
-  const [view, setView] = useState<'all' | 'dups'>('all');
+  const [view, setView] = useState<'all' | 'dups' | 'sheet'>('all');
   const [q, setQ] = useState('');
   const [missingRu, setMissingRu] = useState(false);
   const [missingPhoto, setMissingPhoto] = useState(false);
@@ -276,14 +277,17 @@ export default function PlayersPage() {
         <Button onClick={() => setEditing(null)}><Plus /> Добавить игрока</Button>
       </PageHeader>
 
-      <Tabs value={view} onValueChange={(v) => setView(v as 'all' | 'dups')} className="mb-4">
+      <Tabs value={view} onValueChange={(v) => setView(v as 'all' | 'dups' | 'sheet')} className="mb-4">
         <TabsList>
           <TabsTrigger value="all">Все игроки</TabsTrigger>
-          <TabsTrigger value="dups">Возможные дубли</TabsTrigger>
+          <TabsTrigger value="dups">Дубли</TabsTrigger>
+          <TabsTrigger value="sheet">Сверка с Players</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {view === 'dups' ? (
+      {view === 'sheet' ? (
+        <PlayersSheetCheck onSaved={reloadAll} />
+      ) : view === 'dups' ? (
         <DuplicatesView onMerged={reloadAll} />
       ) : (
         <>

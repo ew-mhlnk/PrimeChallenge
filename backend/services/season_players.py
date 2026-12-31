@@ -16,7 +16,7 @@ Jannik Sinner|Янник|Синнер|IT|ST
 Carlos Alcaraz|Карлос|Алькарас|ES|ST
 Ben Shelton|Бен|Шелтон|US|T
 Daniil Medvedev|Даниил|Медведев|RU|ST
-Arthur Fils|Артюр|Фис|FR|T
+Arthur Fils|Артур|Фис|FR|T
 Flavio Cobolli|Флавио|Коболли|IT|T
 Frances Tiafoe|Фрэнсис|Тиафо|US|T
 Taylor Fritz|Тейлор|Фриц|US|T
@@ -32,18 +32,18 @@ Casper Ruud|Каспер|Рууд|NO|T
 Brandon Nakashima|Брэндон|Накашима|US|
 Francisco Cerundolo|Франсиско|Серундоло|AR|
 Luciano Darderi|Лучано|Дардери|IT|
-Learner Tien|Лёрнер|Тиен|US|
+Learner Tien|Лернер|Тиен|US|
 Andrey Rublev|Андрей|Рублёв|RU|T
 Karen Khachanov|Карен|Хачанов|RU|T
 Alexander Bublik|Александр|Бублик|KZ|T
-Valentin Vacherot|Валентен|Вашеро|MC|
+Valentin Vacherot|Валентин|Вашеро|MC|
 Lorenzo Musetti|Лоренцо|Музетти|IT|T
-Alexander Blockx|Александер|Блокс|BE|
+Alexander Blockx|Александр|Блокс|BE|
 Tomas Martin Etcheverry|Томас Мартин|Этчеверри|AR|
 Hubert Hurkacz|Хуберт|Хуркач|PL|T
 Alejandro Tabilo|Алехандро|Табило|CL|
 Ignacio Buse|Игнасио|Бусе|PE|
-Luca Van Assche|Лука|Ван Аш|FR|
+Luca Van Assche|Люка|ван Аш|FR|
 Arthur Fery|Артур|Фери|GB|
 Alex Michelsen|Алекс|Микельсен|US|
 Stefanos Tsitsipas|Стефанос|Циципас|GR|T
@@ -51,14 +51,14 @@ Matteo Arnaldi|Маттео|Арнальди|IT|
 Ugo Humbert|Уго|Умбер|FR|
 Jan-Lennard Struff|Ян-Леннард|Штруфф|DE|
 Botic van de Zandschulp|Ботик|Ван де Зандсхульп|NL|
-Nuno Borges|Нуну|Боржеш|PT|
+Nuno Borges|Нуно|Боржеш|PT|
 Matteo Berrettini|Маттео|Берреттини|IT|T
 Daniel Merida|Даниэль|Мерида|ES|
 Zizou Bergs|Зизу|Бергс|BE|
-Quentin Halys|Кантен|Алис|FR|
+Quentin Halys|Кентен|Алис|FR|
 Joao Fonseca|Жоао|Фонсека|BR|
 Thiago Agustin Tirante|Тьяго Агустин|Тиранте|AR|
-Arthur Gea|Артюр|Геа|FR|
+Arthur Gea|Артур|Геа|FR|
 Mariano Navone|Мариано|Навоне|AR|
 Tallon Griekspoor|Таллон|Грикспур|NL|
 Denis Shapovalov|Денис|Шаповалов|CA|T
@@ -67,7 +67,7 @@ Sebastian Baez|Себастьян|Баес|AR|
 Juan Manuel Cerundolo|Хуан Мануэль|Серундоло|AR|
 Raphael Collignon|Рафаэль|Коллиньон|BE|
 Jaime Faria|Жайме|Фария|PT|
-Arthur Rinderknech|Артюр|Риндеркнеш|FR|
+Arthur Rinderknech|Артур|Риндеркнеш|FR|
 Tomas Machac|Томаш|Махач|CZ|
 Adrian Mannarino|Адриан|Маннарино|FR|
 Adolfo Daniel Vallejo|Адольфо Даниэль|Вальехо|PY|
@@ -94,17 +94,17 @@ Titouan Droguet|Титуан|Дроге|FR|
 Kamil Majchrzak|Камиль|Майхшак|PL|
 Nikoloz Basilashvili|Николоз|Басилашвили|GE|
 James Duckworth|Джеймс|Дакворт|AU|
-Aleksandar Kovacevic|Александар|Ковачевич|US|
-Coleman Wong|Коулмен|Вонг|HK|
+Aleksandar Kovacevic|Александр|Ковачевич|US|
+Coleman Wong|Коулман|Вонг|HK|
 Kyrian Jacquet|Кириан|Жаке|FR|
-Thiago Seyboth Wild|Тьяго|Сейбот Вилд|BR|
+Thiago Seyboth Wild|Тьяго|Сейбот Уайлд|BR|
 Dino Prizmic|Дино|Призмич|HR|
-Toby Samuel|Тоби|Сэмюэл|GB|
+Toby Samuel|Тоби|Самуэль|GB|
 Jacob Fearnley|Джейкоб|Фирнли|GB|
 Damir Dzumhur|Дамир|Джумхур|BA|
 Marco Trungelliti|Марко|Трунджеллити|AR|
 Benjamin Bonzi|Бенжамен|Бонзи|FR|
-Bu Yunchaokete||Бу Юньчаокэтэ|CN|
+Bu Yunchaokete||Юнчаокете Бу|CN|
 Jenson Brooksby|Дженсон|Бруксби|US|
 Marcos Giron|Маркос|Гирон|US|
 Otto Virtanen|Отто|Виртанен|FI|
@@ -118,26 +118,26 @@ Martin Damm|Мартин|Дамм|US|
 Lloyd Harris|Ллойд|Харрис|ZA|
 Jesper de Jong|Йеспер|Де Йонг|NL|
 Wu Yibing||Ву Йибин|CN|
-Hugo Dellien|Уго|Дельен|BO|
+Hugo Dellien|Уго|Делльен|BO|
 Nishesh Basavareddy|Нишеш|Басаваредди|US|
 Corentin Moutet|Корентен|Муте|FR|
 Lorenzo Sonego|Лоренцо|Сонего|IT|
 Hugo Gaston|Уго|Гастон|FR|
 Dalibor Svrcina|Далибор|Сврчина|CZ|
-Clement Chidekh|Клеман|Шидек|FR|
+Clement Chidekh|Клеман|Шидех|FR|
 Jan Choinski|Ян|Чоински|GB|
 Henrique Rocha|Энрике|Роша|PT|
 Dane Sweeny|Дэйн|Суини|AU|
 Christopher O'Connell|Кристофер|О'Коннелл|AU|
 Jurij Rodionov|Юрий|Родионов|AT|
-Pedro Martinez|Педро|Мартинес|ES|
-Valentin Royer|Валентен|Ройе|FR|
+Pedro Martinez|Педро|Мартинес Портеро|ES|
+Valentin Royer|Валентин|Ройе|FR|
 Sebastian Ofner|Себастьян|Офнер|AT|
 Emilio Nava|Эмилио|Нава|US|
 Borna Gojo|Борна|Гойо|HR|
 Francesco Passaro|Франческо|Пассаро|IT|
 Sho Shimabukuro|Шо|Шимабукуро|JP|
-Laslo Djere|Ласло|Джере|RS|
+Laslo Djere|Ласло|Дьере|RS|
 Alexei Popyrin|Алексей|Попырин|AU|
 Nicolas Mejia|Николас|Мехия|CO|
 Tristan Schoolkate|Тристан|Скулкейт|AU|
@@ -149,7 +149,7 @@ Moise Kouame|Моиз|Куаме|FR|
 Gustavo Heide|Густаво|Хейде|BR|
 Grigor Dimitrov|Григор|Димитров|BG|T
 Francisco Comesana|Франсиско|Комесана|AR|
-Rei Sakamoto|Рэй|Сакамото|JP|
+Rei Sakamoto|Рей|Сакамото|JP|
 SoonWoo Kwon|Сун Ву|Квон|KR|
 Aleksandar Vukic|Александар|Вукич|AU|
 Federico Cina|Федерико|Чина|IT|
@@ -157,9 +157,9 @@ Giovanni Mpetshi Perricard|Джованни|Мпетши Перрикар|FR|
 Matej Dodig|Матей|Додиг|HR|
 Andrea Pellegrino|Андреа|Пеллегрино|IT|
 Pablo Llamas Ruiz|Пабло|Льямас Руис|ES|
-Jerome Kym|Жером|Ким|CH|
+Jerome Kym|Джером|Ким|CH|
 Marton Fucsovics|Мартон|Фучович|HU|
-Vilius Gaubas|Вилюс|Гаубас|LT|
+Vilius Gaubas|Вилиус|Гаубас|LT|
 Darwin Blanch|Дарвин|Бланш|US|
 Jack Draper|Джек|Дрейпер|GB|T
 Holger Rune|Хольгер|Руне|DK|T
@@ -190,8 +190,8 @@ Belinda Bencic|Белинда|Бенчич|CH|T
 Victoria Mboko|Виктория|Мбоко|CA|T
 Zheng Qinwen||Чжэн Циньвэнь|CN|T
 Amanda Anisimova|Аманда|Анисимова|US|T
-Marie Bouzkova|Мария|Боузкова|CZ|
-Jelena Ostapenko|Алёна|Остапенко|LV|ST
+Marie Bouzkova|Мари|Боузкова|CZ|
+Jelena Ostapenko|Алена|Остапенко|LV|ST
 Anna Kalinskaya|Анна|Калинская|RU|
 Emma Navarro|Эмма|Наварро|US|T
 Anastasia Potapova|Анастасия|Потапова|AT|
@@ -202,16 +202,16 @@ Ann Li|Энн|Ли|US|
 Sara Bejlek|Сара|Бейлек|CZ|
 Diane Parry|Диан|Парри|FR|
 Jasmine Paolini|Жасмин|Паолини|IT|T
-Peyton Stearns|Пейтон|Стирнс|US|
+Peyton Stearns|Пэйтон|Стирнс|US|
 Talia Gibson|Талия|Гибсон|AU|
-Wang Xinyu||Ван Синьюй|CN|
+Wang Xinyu||Синьюй Ван|CN|
 Donna Vekic|Донна|Векич|HR|
 Liudmila Samsonova|Людмила|Самсонова|RU|
 Ashlyn Krueger|Эшлин|Крюгер|US|
 Daria Snigur|Дарья|Снигур|UA|
 Magda Linette|Магда|Линетт|PL|
 Hailey Baptiste|Хейли|Баптист|US|
-Katerina Siniakova|Катержина|Синякова|CZ|
+Katerina Siniakova|Катерина|Синякова|CZ|
 Kimberly Birrell|Кимберли|Биррелл|AU|
 Cristina Bucsa|Кристина|Букша|ES|
 Barbora Krejcikova|Барбора|Крейчикова|CZ|ST
@@ -232,8 +232,8 @@ Lanlana Tararudee|Ланлана|Тараруди|TH|
 Caty McNally|Кэти|Макнелли|US|
 Tatjana Maria|Татьяна|Мария|DE|
 Anhelina Kalinina|Ангелина|Калинина|UA|
-Claire Liu|Клэр|Лю|US|
-Elena-Gabriela Ruse|Елена-Габриэла|Русе|RO|
+Claire Liu|Клэр|Лью|US|
+Elena-Gabriela Ruse|Елена Габриэла|Русе|RO|
 Camila Osorio|Камила|Осорио|CO|
 Maria Timofeeva|Мария|Тимофеева|UZ|
 Kaitlin Quevedo|Кейтлин|Кеведо|ES|
@@ -244,15 +244,15 @@ Anna Bondar|Анна|Бондарь|HU|
 Mayar Sherif|Маяр|Шериф|EG|
 Bianca Andreescu|Бьянка|Андрееску|CA|ST
 Alina Korneeva|Алина|Корнеева|RU|
-Oleksandra Oliynykova|Александра|Олийникова|UA|
+Oleksandra Oliynykova|Александра|Олейникова|UA|
 Mananchaya Sawangkaew|Мананчая|Савангкаев|TH|
 Katie Volynets|Кэти|Волынец|US|
 Jaqueline Cristian|Жаклин|Кристиан|RO|
-Wang Xiyu||Ван Сиюй|CN|
+Wang Xiyu||Сиюй Ван|CN|
 Alina Charaeva|Алина|Чараева|AM|
 Antonia Ruzic|Антония|Ружич|HR|
 Tereza Valentova|Тереза|Валентова|CZ|
-Harriet Dart|Харриет|Дарт|GB|
+Harriet Dart|Хэрриет|Дарт|GB|
 Polina Kudermetova|Полина|Кудерметова|UZ|
 Aliaksandra Sasnovich|Александра|Саснович|BY|
 Maya Joint|Майя|Джойнт|AU|
@@ -261,7 +261,7 @@ Viktorija Golubic|Виктория|Голубич|CH|
 Zhang Shuai||Чжан Шуай|CN|
 Sinja Kraus|Синья|Краус|AT|
 Darja Vidmanova|Дарья|Видманова|CZ|
-Taylah Preston|Тейла|Престон|AU|
+Taylah Preston|Тэйла|Престон|AU|
 Francesca Jones|Франческа|Джонс|GB|
 Anna Blinkova|Анна|Блинкова|FR|
 Anastasia Zakharova|Анастасия|Захарова|RU|
@@ -284,7 +284,7 @@ Renata Zarazua|Рената|Сарасуа|MX|
 Laura Samson|Лаура|Самсон|CZ|
 Sloane Stephens|Слоан|Стивенс|US|ST
 Katarzyna Kawa|Катажина|Кава|PL|
-Noma Noha Akugue|Нома|Ноха Акугуэ|DE|
+Noma Noha Akugue|Нома|Ноха Акуге|DE|
 Moyuka Uchijima|Моюка|Учижима|JP|
 Joanna Garland|Джоанна|Гарланд|TW|
 Tatiana Prozorova|Татьяна|Прозорова|RU|
@@ -297,27 +297,27 @@ Alexandra Shubladze|Александра|Шубладзе|RU|
 Elvina Kalieva|Эльвина|Калиева|US|
 Mary Stoiana|Мэри|Стояна|US|
 Elizara Yaneva|Элизара|Янева|BG|
-Julia Riera|Хулия|Риера|AR|
+Julia Riera|Юлия|Риера|AR|
 Lucia Bronzetti|Лючия|Бронцетти|IT|
 Marina Bassols Ribera|Марина|Бассолс Рибера|ES|
-Rebeka Masarova|Ребека|Масарова|CH|
-Guiomar Maristany Zuleta De Reales|Гиомар|Маристани|ES|
+Rebeka Masarova|Ребекка|Масарова|CH|
+Guiomar Maristany Zuleta De Reales|Гуйомар|Маристани Сулета Де Реалес|ES|
 Robin Montgomery|Робин|Монтгомери|US|
 Dominika Salkova|Доминика|Шалкова|CZ|
 Alice Tubello|Алис|Тубелло|FR|
 Andrea Lazaro Garcia|Андреа|Лазаро Гарсия|ES|
-Katie Swan|Кэти|Свон|GB|
+Katie Swan|Кэти|Суон|GB|
 Teodora Kostovic|Теодора|Костович|RS|
 Simona Waltert|Симона|Вальтерт|CH|
 Jeline Vandromme|Желин|Вандромме|BE|
-Carol Young Suh Lee|Кэрол Ён Со|Ли|US|
+Carol Young Suh Lee|Кэрол Ян Су|Ли|US|
 Darja Semenistaja|Дарья|Семенистая|LV|
-Shi Han||Ши Хань|CN|
+Shi Han||Хань Ши|CN|
 Emerson Jones|Эмерсон|Джонс|AU|
 Veronika Erjavec|Вероника|Эрьявец|SI|
 Tamara Zidansek|Тамара|Зиданшек|SI|
 Elsa Jacquemot|Эльза|Жакемо|FR|
-Lois Boisson|Лоис|Буассон|FR|
+Lois Boisson|Лойс|Буассон|FR|
 Eva Lys|Ева|Лис|DE|
 """
 
