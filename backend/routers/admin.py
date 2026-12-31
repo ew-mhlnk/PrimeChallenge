@@ -642,6 +642,10 @@ class DrawFeedLink(BaseModel):
     label: Optional[str] = None
 
 
+class DrawFeedAuto(BaseModel):
+    on: bool
+
+
 @router.get("/draw-feed/tournaments")
 def draw_feed_tournaments(_: int = Depends(require_admin)):
     """Одиночные турниры ATP и WTA из API-Tennis: из них админ выбирает, чью сетку загружать."""
@@ -655,22 +659,33 @@ def draw_feed_state(tid: int, _: int = Depends(require_admin), db: Session = Dep
 
 @router.put("/tournaments/{tid}/draw-feed")
 def draw_feed_link(tid: int, body: DrawFeedLink, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
-    """Выбрать турнир в API-Tennis и сразу загрузить сетку. Дальше её обновляет воркер."""
+    """Выбрать запасной турнир в API-Tennis и сразу загрузить сетку. Дальше её обновляет воркер."""
     t = _get_tournament(db, tid)
     before = {"external_key": t.external_key}
     draw_feed.link(t, body.tournament_key, body.label)
     _audit(db, admin_id, "update", "tournament", tid, before, {"external_key": t.external_key})
     db.commit()
     if body.tournament_key:
-        draw_feed.sync(db, t)
+        draw_feed.refresh(db, t, force=True)
     return draw_feed.state_out(db, t)
 
 
 @router.post("/tournaments/{tid}/draw-feed")
 def draw_feed_now(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
     t = _get_tournament(db, tid)
-    draw_feed.ensure_linked(t)
-    draw_feed.sync(db, t)
+    draw_feed.ensure_source(t)
+    draw_feed.refresh(db, t, force=True)
+    return draw_feed.state_out(db, t)
+
+
+@router.put("/tournaments/{tid}/draw-feed/auto")
+def draw_feed_auto(tid: int, body: DrawFeedAuto, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Выключить: воркер больше не трогает ни игроков, ни результаты этой сетки."""
+    t = _get_tournament(db, tid)
+    before = {"draw_feed_off": bool((t.draw_feed or {}).get("off"))}
+    draw_feed.switch(t, body.on)
+    _audit(db, admin_id, "update", "tournament", tid, before, {"draw_feed_off": not body.on})
+    db.commit()
     return draw_feed.state_out(db, t)
 
 

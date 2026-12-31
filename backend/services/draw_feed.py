@@ -1,11 +1,13 @@
-"""Сетки турниров из API-Tennis (метод get_draw) в bracket_matches.
+"""Сетки турниров в bracket_matches: из официальных PDF туров, а где их нет, из API-Tennis (метод get_draw).
 
-Админ один раз выбирает турнир API в настройках нашего турнира (external_key = 'apitennis:<ключ>'). Дальше воркер
-раз в минуту зовёт run_draw_feed, а запросы к API при этом идут редко:
-- сама сетка раз в 30 минут, пока в первом круге есть пустые места или турнир не начался, потом раз в час.
-  Только от START_BEFORE до старта и до следующего дня после финала: до 48 запросов в сутки на турнир;
+Воркер раз в минуту зовёт run_draw_feed. От START_BEFORE до старта и до следующего дня после финала:
+- PDF (draw_file) проверяем раз в 5 минут условным запросом. Файл не менялся: ничего не скачиваем и не пишем.
+  Ссылку подставляем сами, админу делать ничего не нужно;
+- API-Tennis запасной: только если админ выбрал турнир API (external_key = 'apitennis:<ключ>') и сетка из PDF ещё ни
+  разу не загрузилась. Так бывает у Шлемов, у них файлы другие. До старта и пока в первом круге есть пустые места,
+  раз в 30 минут, потом раз в час;
 - результаты каждую минуту из матчей Daily, которые уже лежат в базе: без запросов;
-- счёт по сетам, если матча не было в Daily: ещё один запрос на турнир вместе с сеткой.
+- счёт по сетам, если матча не было в Daily: из PDF, а у API ещё одним запросом на турнир.
 
 Что загрузка не делает:
 - не трогает матчи с ручной правкой (locked);
@@ -18,7 +20,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
@@ -27,10 +29,11 @@ from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, BracketPick, DailyMatch, Player, Tournament, TournamentStatus
-from services import bracket_v2, bracket_v2_public, tennis_service
+from services import bracket_v2, bracket_v2_public, draw_file, tennis_service, tour_files
 from services.daily_feed import KEY_PREFIX, PlayerResolver
 from services.players_import import add_alias
-from services.site_schedule import same_name
+from services.draw_pdf import DrawSheet, Entry
+from services.site_schedule import SiteError, same_name
 from services.team_event import is_team_event
 from services.tennis_service import ApiTennisError
 from utils import cache
@@ -40,6 +43,9 @@ logger = logging.getLogger(__name__)
 START_BEFORE = timedelta(days=4)
 WAITING_EVERY = timedelta(minutes=30)
 PLAYING_EVERY = timedelta(minutes=60)
+FILE_EVERY = timedelta(seconds=290)       # раз в 5 минут: задача запускается раз в минуту, запас на её разброс
+FILE_AFTER_ERROR = timedelta(minutes=15)
+FILE_REREAD = timedelta(hours=1)          # есть расхождения: вдруг админ их уже исправил
 TOURS = {"atp singles": "ATP", "wta singles": "WTA"}
 _NOBODY = re.compile(r"^(tbd|tba|bye|q|ll|qualifier.*|lucky loser.*|winner .*|to be .*|[\s?/-]*)$", re.I)
 
@@ -69,12 +75,14 @@ class Slot:
     winner: Optional[Side]
     status: str              # finished | retired | walkover
     match_key: Optional[str]
+    score: Optional[str] = None  # есть только у PDF, с точки зрения победителя
 
 
 @dataclass
 class ApiDraw:
     official: bool
-    rounds: list[list[Slot]]  # круги по порядку, в круге матчи сверху вниз
+    rounds: list[list[Slot]] = field(default_factory=list)  # круги по порядку, в круге матчи сверху вниз
+    where: str = "API"       # для текста расхождений
 
     @property
     def size(self) -> int:
@@ -132,6 +140,28 @@ def parse_draw(data: dict) -> ApiDraw:
     return ApiDraw(official, rounds)
 
 
+def from_sheet(sheet: DrawSheet) -> ApiDraw:
+    size = len(sheet.entries)
+    if size not in bracket_v2.VALID_DRAW_SIZES:
+        raise DrawFeedError(f"В PDF непривычная сетка: строк {size}")
+    # Однофамильцев с одним именем в сетке не бывает, но место в таблице надёжнее имени
+    row = [Side(None, e.name, e.seed) if isinstance(e, Entry) else None for e in sheet.entries]
+    rounds: list[list[Slot]] = []
+    for r in range(1, bracket_v2.rounds_count(size) + 1):
+        slots, after = [], []
+        for p in range(1, len(row) // 2 + 1):
+            p1, p2 = row[2 * p - 2], row[2 * p - 1]
+            pair = sheet.entries[2 * p - 2:2 * p] if r == 1 else []
+            bye = "BYE" in pair and (p1 is None) != (p2 is None)
+            res = sheet.results.get((r, p))
+            winner = (p1, p2)[res.winner - 1] if res and p1 and p2 else None
+            slots.append(Slot(p1, p2, bye, winner, res.status if winner else "finished", None, res.score if winner else None))
+            after.append(p1 or p2 if bye else winner)
+        rounds.append(slots)
+        row = after
+    return ApiDraw(True, rounds, "PDF")
+
+
 def bracket_score(score: Optional[str], flip: bool = False) -> Optional[str]:
     """Счёт Daily '6-4, 7(7)-6(3) (40:15)' -> счёт сетки '6-4 7-6(3)'. flip: в сетке игроки стоят наоборот."""
     sets = []
@@ -182,6 +212,17 @@ class _Players:
         return p
 
 
+class _SheetPlayers:
+    """Игроки PDF: все найдены заранее, чтобы двое не попали в одну запись справочника."""
+
+    def __init__(self, db: Session, tour: str, ours: list[BracketMatch], sheet: DrawSheet):
+        found = draw_file.Finder(db, tour, ours).find(sheet.entries)
+        self.ids = {sheet.entries[i].name.lower(): pid for i, pid in found.items()}
+
+    def id(self, s: Optional[Side], here: Optional[int] = None) -> Optional[int]:
+        return self.ids[s.uid] if s else None
+
+
 # ---------- запись в сетку ----------
 
 Results = dict[frozenset, tuple[int, str, Optional[str], Optional[int]]]  # пара -> победитель, статус, счёт, чей счёт первый
@@ -196,7 +237,7 @@ def _label(t: Tournament, m: BracketMatch) -> str:
     return f"{bracket_v2.round_label(t.draw_size, m.round_no)}, матч {m.position}"
 
 
-def _place(db: Session, t: Tournament, api: ApiDraw, ours: list[BracketMatch], players: _Players) -> tuple[list[str], list[dict], bool]:
+def _place(db: Session, t: Tournament, api: ApiDraw, ours: list[BracketMatch], players: _Players | _SheetPlayers) -> tuple[list[str], list[dict], bool]:
     """Первый круг: игроки, посев, bye. Возвращает расхождения, замены и было ли что-то изменено."""
     issues: list[str] = []
     replaced: list[dict] = []
@@ -209,16 +250,18 @@ def _place(db: Session, t: Tournament, api: ApiDraw, ours: list[BracketMatch], p
     here = {pid for m in first.values() for pid in (m.player1_id, m.player2_id) if pid}
     names = lambda pid: db.get(Player, pid).name_en  # noqa: E731
 
-    swaps = [(m, side, getattr(m, f"player{side}_id"), new) for m, _, a, b in plan if not m.locked
+    swaps = [(m, side, getattr(m, f"player{side}_id"), new, s.p1 if side == 1 else s.p2) for m, s, a, b in plan if not m.locked
              for side, new in ((1, a), (2, b)) if new and getattr(m, f"player{side}_id") not in (None, new)]
     # Снявшихся не бывает много: если «сменилась» заметная часть сетки, это другая сетка или сбой API
     too_many = has_picks and len(swaps) > max(4, api.size // 8)
     if too_many:
-        issues.append(f"В API другие игроки на {len(swaps)} местах первого круга. Прогнозы уже есть, поэтому сетка не изменена")
+        issues.append(f"В {api.where} другие игроки на {len(swaps)} местах первого круга. Прогнозы уже есть, поэтому сетка не изменена")
     blocked = set()
     if has_picks:
-        for m, side, old, new in swaps:
-            if not too_many and old not in there and new not in here and (m.winner_id is None or m.status == "bye"):
+        for m, side, old, new, who in swaps:
+            # В PDF у замены стоит пометка (LL, Q, ALT). Без неё это скорее другое написание имени: пусть посмотрит админ
+            marked = api.where != "PDF" or who.seed and not who.seed.isdigit()
+            if not too_many and marked and old not in there and new not in here and (m.winner_id is None or m.status == "bye"):
                 move = bracket_v2_public.effective_status(t) in ("CLOSED", "COMPLETED")
                 db.flush()
                 _, picks = bracket_v2.replace_player(db, t.id, old, new, transfer_picks=move)
@@ -227,14 +270,14 @@ def _place(db: Session, t: Tournament, api: ApiDraw, ours: list[BracketMatch], p
             else:
                 blocked.add(m.id)
                 if not too_many:
-                    issues.append(f"{_label(t, m)}: в API {names(new)}, у нас {names(old)}")
+                    issues.append(f"{_label(t, m)}: в {api.where} {names(new)}, у нас {names(old)}")
 
     for m, s, a, b in plan:
         if m.locked:
             for side, new in ((1, a), (2, b)):
                 old = getattr(m, f"player{side}_id")
                 if new and new != old:
-                    issues.append(f"{_label(t, m)} закреплён вручную: в API {names(new)}, у нас {names(old) if old else 'пусто'}")
+                    issues.append(f"{_label(t, m)} закреплён вручную: в {api.where} {names(new)}, у нас {names(old) if old else 'пусто'}")
             continue
         if m.id in blocked:
             continue
@@ -288,10 +331,14 @@ def _daily_results(db: Session, t: Tournament) -> Results:
             (d.player1_id if d.winner == 1 else d.player2_id, "finished", d.score, d.player1_id) for d in rows}
 
 
-def _api_results(api: ApiDraw, players: _Players, fixtures: dict[str, dict]) -> Results:
+def _api_results(api: ApiDraw, players: _Players | _SheetPlayers, fixtures: dict[str, dict]) -> Results:
     out: Results = {}
     for s in (s for row in api.rounds for s in row):
         if not (s.p1 and s.p2 and s.winner):
+            continue
+        if s.score:
+            won = players.id(s.winner)
+            out[frozenset((players.id(s.p1), players.id(s.p2)))] = (won, s.status, s.score, won)
             continue
         f = fixtures.get(s.match_key or "", {})
         first = s.p1 if f.get("p1_key") == s.p1.key else s.p2
@@ -359,10 +406,13 @@ def _finish(db: Session, t: Tournament, changed: bool) -> None:
         cache.mark(db, "lb", "tournaments")
 
 
-def _load(db: Session, t: Tournament) -> tuple[list[str], list[dict], bool]:
-    data = tennis_service.fetch_draw(api_key_of(t), _season(t))
-    api = parse_draw(data)
+def _load_api(db: Session, t: Tournament) -> tuple[list[str], list[dict], bool]:
+    api = parse_draw(tennis_service.fetch_draw(api_key_of(t), _season(t)))
     fixtures = _missing_scores(db, t, api)
+    return _write(db, t, api, lambda ours: _Players(db, t, _tour(t), ours), fixtures)
+
+
+def _write(db: Session, t: Tournament, api: ApiDraw, players_for, fixtures: dict[str, dict]) -> tuple[list[str], list[dict], bool]:
     # Тот же замок, что у Daily: обе загрузки заводят игроков и не должны завести одного дважды
     db.execute(text("SELECT pg_advisory_xact_lock(724602)"))
     ours = _matches(db, t)
@@ -370,7 +420,7 @@ def _load(db: Session, t: Tournament) -> tuple[list[str], list[dict], bool]:
         raise DrawFeedError("Официальная сетка в API ещё не вышла")
     if api.official and (not ours or t.draw_size != api.size):
         if any(m.player1_id or m.player2_id for m in ours):
-            raise DrawFeedError(f"В API сетка на {api.size}, у нас на {t.draw_size}, и в ней уже есть игроки. "
+            raise DrawFeedError(f"В {api.where} сетка на {api.size}, у нас на {t.draw_size}, и в ней уже есть игроки. "
                                 "Поменяй размер ниже, если наша сетка ошибочная")
         for m in ours:
             db.delete(m)
@@ -378,12 +428,17 @@ def _load(db: Session, t: Tournament) -> tuple[list[str], list[dict], bool]:
         bracket_v2.create_empty_draw(db, t, api.size)
         db.flush()
         ours = _matches(db, t)
-    players = _Players(db, t, _tour(t), ours)
+    players = players_for(ours)
     issues, replaced, changed = _place(db, t, api, ours, players) if api.official else ([], [], False)
     if not api.official:
         issues.append("Официальной сетки в API пока нет: игроков не расставляю, беру только результаты")
     changed |= _apply_results(db, ours, _merge(_api_results(api, players, fixtures), _daily_results(db, t)))
     return issues, replaced, changed
+
+
+def _save_state(t: Tournament, state: dict, replaced: list[dict]) -> None:
+    old = t.draw_feed or {}
+    t.draw_feed = {**old, **state, "replaced": ((old.get("replaced") or []) + replaced)[-20:]}
 
 
 def sync(db: Session, t: Tournament) -> None:
@@ -394,8 +449,8 @@ def sync(db: Session, t: Tournament) -> None:
     try:
         if not tennis_service.TENNIS_API_KEY:
             raise DrawFeedError("На сервере не задан TENNIS_API_KEY")
-        state["issues"], replaced, changed = _load(db, t)
-        state["loaded_at"] = _now().isoformat()
+        state["issues"], replaced, changed = _load_api(db, t)
+        state["loaded_at"], state["source"] = _now().isoformat(), "api"
         _finish(db, t, changed)
     except (DrawFeedError, ApiTennisError) as e:
         db.rollback()
@@ -404,10 +459,49 @@ def sync(db: Session, t: Tournament) -> None:
         db.rollback()
         logger.exception(f"[T{tid}] draw feed")
         state["error"] = f"Не получилось разобрать ответ API ({type(e).__name__})"
-    old = t.draw_feed or {}
-    t.draw_feed = {**old, **state, "replaced": (old.get("replaced") or [])[-20:] + replaced}
+    _save_state(t, state, replaced)
     t.draw_feed_at = _now()
     db.commit()
+
+
+def sync_file(db: Session, t: Tournament, url: str, force: bool = False) -> None:
+    """То же самое из PDF. Метку файла запоминаем только после удачной записи, иначе он больше не прочитается."""
+    tid, state, replaced = t.id, {}, []
+    old = _file_state(t, url)
+    known = t.draw_size and db.query(BracketMatch.id).filter(
+        BracketMatch.tournament_id == tid, or_(BracketMatch.player1_id.isnot(None), BracketMatch.player2_id.isnot(None))).first()
+    s = t.draw_feed or {}
+    reread = force or not known and not old.get("waiting") or bool(
+        s.get("issues") and s.get("loaded_at") and _now() - datetime.fromisoformat(s["loaded_at"]) >= FILE_REREAD)
+    file = {"url": url, "version": draw_file.VERSION, "etag": old.get("etag"), "waiting": bool(old.get("waiting")), "error": None}
+    try:
+        got, sheet, etag = draw_file.fetch(t, url, None if reread else old.get("etag"))
+        if got == "new":
+            draw = from_sheet(sheet)
+            tour = tour_files.schedule_file(url)[0]
+            state["issues"], replaced, changed = _write(db, t, draw, lambda ours: _SheetPlayers(db, tour, ours, sheet), {})
+            state.update(loaded_at=_now().isoformat(), source="pdf", error=None)
+            _finish(db, t, changed)
+        if got != "same":
+            file.update(etag=etag, waiting=got == "waiting")
+    except (DrawFeedError, SiteError) as e:
+        db.rollback()
+        state, replaced = {}, []
+        file.update(error=str(e), etag=None)
+    except Exception as e:
+        db.rollback()
+        logger.exception(f"[T{tid}] draw file")
+        state, replaced = {}, []
+        file.update(error=f"Не получилось записать сетку из PDF ({type(e).__name__})", etag=None)
+    file["checked_at"] = _now().isoformat()
+    _save_state(t, {**state, "file": file}, replaced)
+    db.commit()
+
+
+def _file_state(t: Tournament, url: str) -> dict:
+    """Что помним о файле. Ссылка или разбор поменялись: начинаем заново."""
+    file = (t.draw_feed or {}).get("file") or {}
+    return file if file.get("url") == url and file.get("version") == draw_file.VERSION else {}
 
 
 def sync_results(db: Session, t: Tournament) -> bool:
@@ -420,19 +514,43 @@ def sync_results(db: Session, t: Tournament) -> bool:
     return changed
 
 
+def _in_season(db: Session, t: Tournament, now: datetime) -> bool:
+    """С 4 дней до старта и до следующего дня после финала, пока нет чемпиона."""
+    return bool(t.start_date) and t.start_date - START_BEFORE <= now.date() <= (
+        t.end_date or t.start_date + timedelta(days=15)) + timedelta(days=1) and not (
+        t.draw_size and bracket_v2.champion_id(db, t))
+
+
 def _due(db: Session, t: Tournament, now: datetime) -> bool:
-    today = now.date()
-    if not t.start_date or not t.start_date - START_BEFORE <= today <= (
-            t.end_date or t.start_date + timedelta(days=15)) + timedelta(days=1):
+    if not _in_season(db, t, now):
         return False
     if t.draw_feed_at is None:
         return True
-    if t.draw_size and bracket_v2.champion_id(db, t):
-        return False
-    waiting = today < t.start_date or not t.draw_size or db.query(BracketMatch.id).filter(
+    waiting = now.date() < t.start_date or not t.draw_size or db.query(BracketMatch.id).filter(
         BracketMatch.tournament_id == t.id, BracketMatch.round_no == 1, BracketMatch.status != "bye",
         or_(BracketMatch.player1_id.is_(None), BracketMatch.player2_id.is_(None))).first() is not None
     return now - t.draw_feed_at >= (WAITING_EVERY if waiting else PLAYING_EVERY)
+
+
+def _file_due(db: Session, t: Tournament, url: str, now: datetime) -> bool:
+    file = _file_state(t, url)
+    if not _in_season(db, t, now):
+        return False
+    wait = FILE_AFTER_ERROR if file.get("error") else FILE_EVERY
+    return not file.get("checked_at") or now - datetime.fromisoformat(file["checked_at"]) >= wait
+
+
+def refresh(db: Session, t: Tournament, now: Optional[datetime] = None, force: bool = False) -> None:
+    """Одна проверка турнира: PDF, при нужде API, потом результаты из Daily."""
+    now = now or _now()
+    url = draw_file.url_of(t) if t.start_date else None
+    if url and (force or _file_due(db, t, url, now)):
+        sync_file(db, t, url, force)
+    if api_key_of(t) and (t.draw_feed or {}).get("source") != "pdf" and (
+            force or tennis_service.TENNIS_API_KEY and _due(db, t, now)):
+        sync(db, t)
+    elif t.draw_size:
+        sync_results(db, t)
 
 
 def run_draw_feed(now: Optional[datetime] = None) -> None:
@@ -441,15 +559,15 @@ def run_draw_feed(now: Optional[datetime] = None) -> None:
     now = now or _now()
     with SessionLocal() as db:
         ids = [i for (i,) in db.query(Tournament.id).filter(
-            Tournament.external_key.like(f"{KEY_PREFIX}%"), Tournament.bracket_mode == "v2",
-            Tournament.status != TournamentStatus.COMPLETED).order_by(Tournament.id)]
+            or_(Tournament.external_key.like(f"{KEY_PREFIX}%"), Tournament.start_date <= now.date() + START_BEFORE),
+            Tournament.bracket_mode == "v2", Tournament.status != TournamentStatus.COMPLETED,
+            or_(Tournament.end_date.is_(None), Tournament.end_date >= now.date() - timedelta(days=3))).order_by(Tournament.id)]
         for tid in ids:
             try:
                 t = db.get(Tournament, tid)
-                if tennis_service.TENNIS_API_KEY and _due(db, t, now):
-                    sync(db, t)
-                elif t.draw_size:
-                    sync_results(db, t)
+                if (t.draw_feed or {}).get("off") or is_team_event(t) or not (api_key_of(t) or draw_file.url_of(t)):
+                    continue
+                refresh(db, t, now)
             except Exception as e:  # один турнир не должен останавливать остальные
                 db.rollback()
                 logger.error(f"[T{tid}] draw feed: {type(e).__name__}: {e}")
@@ -473,26 +591,43 @@ def api_tournaments() -> list[dict]:
         raise HTTPException(502, str(e))
 
 
-def link(t: Tournament, key: Optional[str], label: Optional[str]) -> None:
+def _check(t: Tournament) -> None:
     if t.bracket_mode != "v2":
         raise HTTPException(409, "У архивного турнира сетка из таблицы, загрузка для него не работает")
     if is_team_event(t):
-        raise HTTPException(409, "В United Cup играют страны, такая сетка из API не загружается")
+        raise HTTPException(409, "В United Cup играют страны, такая сетка сама не загружается")
+
+
+def link(t: Tournament, key: Optional[str], label: Optional[str]) -> None:
+    _check(t)
     if key and not t.start_date:
         raise HTTPException(400, "Сначала укажи даты турнира: по ним берётся сезон и расписание проверок")
     t.external_key = f"{KEY_PREFIX}{key}" if key else None
-    t.draw_feed = {"label": (label or key)[:120]} if key else None
+    t.draw_feed = {**(t.draw_feed or {}), "label": (label or key)[:120] if key else None, "error": None}
     t.draw_feed_at = None
 
 
-def ensure_linked(t: Tournament) -> None:
-    if not api_key_of(t):
-        raise HTTPException(400, "Сначала выбери турнир из API")
+def switch(t: Tournament, on: bool) -> None:
+    _check(t)
+    t.draw_feed = {**(t.draw_feed or {}), "off": not on}
+
+
+def ensure_source(t: Tournament) -> None:
+    _check(t)
+    if not t.start_date:
+        raise HTTPException(400, "Сначала укажи даты турнира")
+    if not api_key_of(t) and not draw_file.url_of(t):
+        raise HTTPException(400, "Не знаю, где взять сетку: вставь ссылку на PDF или выбери турнир из API")
 
 
 def state_out(db: Session, t: Tournament) -> dict:
     s = t.draw_feed or {}
+    url = draw_file.url_of(t) if t.start_date else None
+    file = _file_state(t, url) if url else {}
     locked = db.query(BracketMatch.id).filter_by(tournament_id=t.id, locked=True).count()
     return {"tournament_key": api_key_of(t), "label": s.get("label"), "checked_at": t.draw_feed_at.isoformat() if t.draw_feed_at else None,
-            "loaded_at": s.get("loaded_at"), "error": s.get("error"), "issues": s.get("issues") or [],
-            "replaced": s.get("replaced") or [], "locked": locked}
+            "loaded_at": s.get("loaded_at"), "source": s.get("source") or ("api" if s.get("loaded_at") else None),
+            "error": s.get("error"), "issues": s.get("issues") or [], "replaced": s.get("replaced") or [], "locked": locked,
+            "off": bool(s.get("off")),
+            "file": {"url": url, "checked_at": file.get("checked_at"), "waiting": bool(file.get("waiting")),
+                     "error": file.get("error")} if url else None}

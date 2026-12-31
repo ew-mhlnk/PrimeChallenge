@@ -56,6 +56,12 @@ def schedule_file(url: Optional[str]) -> Optional[tuple[str, str]]:
     return None
 
 
+def draw_file(url: Optional[str]) -> Optional[tuple[str, str]]:
+    """(тур, адрес PDF с одиночной сеткой): лежит рядом с расписанием."""
+    found = schedule_file(url)
+    return (found[0], re.sub(r"op\.pdf$", "mds.pdf", found[1]).replace("OP.pdf", "MDS.pdf")) if found else None
+
+
 def guess(t: Tournament) -> Optional[str]:
     """Адрес расписания по туру и городу из названия: «🇦🇺 Брисбен» у ATP."""
     from services.english import tournament_name

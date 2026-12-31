@@ -274,7 +274,7 @@ export type SiteCheckState = {
   draw_diff: { round: string; position: number; side: number; site: string; ours: string | null }[] | null;
 };
 
-/** Загрузка сетки из API-Tennis (backend/services/draw_feed.py) */
+/** Загрузка сетки из PDF тура или API-Tennis (backend/services/draw_feed.py) */
 export type DrawFeedState = {
   tournament_key: string | null;
   label: string | null;
@@ -284,6 +284,9 @@ export type DrawFeedState = {
   issues: string[];
   replaced: { old: string; new: string; picks: number; at: string }[];
   locked: number;
+  source: 'pdf' | 'api' | null;
+  off: boolean;
+  file: { url: string; checked_at: string | null; waiting: boolean; error: string | null } | null; // null: у турнира нет известного PDF
 };
 
 export type ScheduleMatch = {
