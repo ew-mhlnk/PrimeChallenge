@@ -1,8 +1,8 @@
 """Расписание в Google-таблице админов: сервер сам заполняет лист «Расписание RUS».
 
-Данные из schedule_matches, имена и флаги с листа Players той же таблицы. Кого там нет, пишем как на сайте
-и красим ячейку. «Комментатор» (L) не пишем никогда: когда порядок матчей меняется, двигаем строки целиком,
-и комментатор едет вместе со своим матчем.
+Данные из schedule_matches, имена и флаги с листа Players той же таблицы. Кого там нет, берём из других наших
+списков или пишем как на сайте и красим ячейку. «Комментатор» (L) не пишем никогда: когда порядок матчей меняется,
+двигаем строки целиком, и комментатор едет вместе со своим матчем.
 
 Матч узнаём по ключу в колонке M. Что сервер записал в прошлый раз, лежит в schedule_sheet.written: если в ячейке
 другое, её поправил админ, и его значение остаётся. Такая ячейка жёлтая, а если после правки изменилось и само
@@ -65,6 +65,8 @@ class Row:
 
 def _category(t: Tournament) -> str:
     """ATP-1000, WTA-250, как принято в таблице."""
+    if is_team_event(t):
+        return "United Cup"
     text = f"{t.type or ''} {t.tag or ''}"
     tour, size = re.search("ATP|WTA", text, re.I), re.search(r"\b(1000|500|250|125)\b", text)
     return f"{tour[0].upper()}-{size[1]}" if tour and size else (t.type or t.tag or "").strip()
@@ -107,7 +109,7 @@ def _players(names: schedule_post.Names, m: ScheduleMatch, t: Tournament) -> tup
             elif found := names.from_sheet(p, t.tag):
                 cells[col] = found
             else:
-                cells[col] = f"{schedule_post.flag(p.get('country'))} {name}".strip()
+                cells[col] = names.player(p, t.tag)  # из других наших списков, а если нет и там, то как на сайте
                 unknown[P1 + col] = name
     return cells, unknown
 
