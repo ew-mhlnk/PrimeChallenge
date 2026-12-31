@@ -20,6 +20,7 @@ from database.models import ScheduleMatch, ScheduleSheet, ScheduleTerm, Tourname
 from services import player_directory
 from services.doubles_names import DOUBLES
 from services.english import _CITIES
+from services.match_filter import wanted_schedule
 from services.players_import import _norm
 from services.players_sheet import PLAYERS
 from services.profile_cabinet import category_of
@@ -28,6 +29,9 @@ from services.team_event import TEAMS, is_team_event
 MSK = pytz.timezone("Europe/Moscow")
 FOOTER = "‼ В течение дня список трансляций может обновляться."
 NO_TIME = "время уточняется"
+
+# Нет ни на листе Players, ни в других наших списках
+_ABSENT = (("Tahlia Kokkinis", "Талия Коккинис", "AU"), ("Mia Wan", "Мия Ван", "AU"), ("Elizara Yaneva", "Элизара Янева", "BG"))
 
 _COURTS = {
     "ken rosewall arena": "Кен Роузволл Арена", "rac arena": "RAC Arena", "pat rafter arena": "Пэт Рафтер Арена",
@@ -81,7 +85,7 @@ class Names:
         people = player_directory.directory(db)
         self.by_id = people["by_key"]
         self.sides = {s: player_directory._Side(rows) for s, rows in people["players"].items()}
-        self.doubles = {player_directory._letters(en): (ru, country) for en, ru, country in DOUBLES}
+        self.doubles = {player_directory._letters(en): (ru, country) for en, ru, country in (*_ABSENT, *DOUBLES)}
         self.missing: dict[str, dict] = {}
         rows = db.query(ScheduleSheet.players).scalar() or [[en, en, ru, country] for en, ru, country in PLAYERS]
         self.sheet = sheet_players(rows)
@@ -242,13 +246,15 @@ def header(t: Tournament, today: list[ScheduleMatch], seen: dict[str, set[str]])
 
 
 def day_matches(db: Session, day: date, tournament_id: Optional[int] = None) -> list[tuple[Tournament, list[ScheduleMatch]]]:
+    """Матчи дня по турнирам. Квалификации, 125 и Кубка Дэвиса здесь нет: их не берут ни пост, ни бот, ни таблица."""
     query = (db.query(ScheduleMatch, Tournament).join(Tournament, Tournament.id == ScheduleMatch.tournament_id)
              .filter(ScheduleMatch.day == day, ScheduleMatch.status != "cancelled"))
     if tournament_id is not None:
         query = query.filter(ScheduleMatch.tournament_id == tournament_id)
     out: dict[int, tuple[Tournament, list[ScheduleMatch]]] = {}
-    for m, t in query.order_by(Tournament.start_date, Tournament.id, ScheduleMatch.court_order, ScheduleMatch.court,
-                               ScheduleMatch.position):
+    rows = query.order_by(Tournament.start_date, Tournament.id, ScheduleMatch.court_order, ScheduleMatch.court,
+                          ScheduleMatch.position).all()
+    for m, t in wanted_schedule(db, rows):
         out.setdefault(t.id, (t, []))[1].append(m)
     return list(out.values())
 

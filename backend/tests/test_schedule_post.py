@@ -183,3 +183,24 @@ def test_united_cup_known_by_name(db):
     assert schedule_post.build_post(db, DAY, t.id)["text"].startswith(
         "🎾 🇦🇺 United Cup. Групповой этап.\n🏟 RAC Arena (Перт):\n"
         "8:00 🇭🇷 Донна Векич 🇭🇷 Мате Павич - 🇰🇿 Жибек Куламбаева 🇰🇿 Дмитрий Попко (микст)")
+
+
+def test_qualifying_is_left_out(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(schedule_notify, "_call", lambda method, data: sent.append(data["text"]))
+    db.get(User, 1).notify_schedule = True
+    db.commit()
+    now = datetime(2027, 1, 3, 7, 0, tzinfo=UTC)
+    schedule_notify.run(db, now)
+    assert len(sent) == 2
+    # Одна пара оказалась квалификацией: из поста ушла, но «Убран» бот не пишет
+    db.query(ScheduleMatch).filter_by(key="3").one().stage = "Q"
+    db.commit()
+    schedule_notify.run(db, now + timedelta(hours=1))
+    assert len(sent) == 2 and "Пары" not in schedule_post.build_post(db, DAY)["text"]
+    # Весь день из квалификации: ни поста, ни сообщения
+    db.query(ScheduleMatch).update({"stage": "Q"})
+    db.query(ScheduleNotice).delete()
+    db.commit()
+    schedule_notify.run(db, now + timedelta(hours=2))
+    assert len(sent) == 2 and schedule_post.build_post(db, DAY)["text"] == ""
