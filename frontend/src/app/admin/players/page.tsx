@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, GitMerge, Pencil, Plus, Search, Wand2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, Player, playerName } from '@/components/admin/api';
+import { api, NewPlayerItem, Player, playerName } from '@/components/admin/api';
 import { Field } from '@/components/admin/Field';
 import PageHeader from '@/components/admin/PageHeader';
 import ImageField from '@/components/admin/ImageField';
 import PlayerCombobox from '@/components/admin/PlayerCombobox';
+import PlayersFromSchedule from '@/components/admin/PlayersFromSchedule';
 import PlayersSheetCheck from '@/components/admin/PlayersSheetCheck';
 import TagBadge from '@/components/admin/TagBadge';
 import { useCached } from '@/components/admin/useCached';
@@ -204,7 +205,7 @@ function DuplicatesView({ onMerged }: { onMerged: () => void }) {
 }
 
 export default function PlayersPage() {
-  const [view, setView] = useState<'all' | 'dups' | 'sheet'>('all');
+  const [view, setView] = useState<'all' | 'new' | 'dups' | 'sheet'>('all');
   const [q, setQ] = useState('');
   const [missingRu, setMissingRu] = useState(false);
   const [missingPhoto, setMissingPhoto] = useState(false);
@@ -215,6 +216,7 @@ export default function PlayersPage() {
   const [limit, setLimit] = useState(PAGE);
   const [data, setData] = useState<{ total: number; items: Player[] } | null>(null);
   const facets = useCached<Facets>('/players/facets');
+  const fresh = useCached<NewPlayerItem[]>('/players/from-schedule');
   const [editing, setEditing] = useState<Player | null | undefined>(undefined);
   const [merging, setMerging] = useState<Player | null>(null);
   const [busy, setBusy] = useState(false);
@@ -277,15 +279,20 @@ export default function PlayersPage() {
         <Button onClick={() => setEditing(null)}><Plus /> Добавить игрока</Button>
       </PageHeader>
 
-      <Tabs value={view} onValueChange={(v) => setView(v as 'all' | 'dups' | 'sheet')} className="mb-4">
-        <TabsList>
+      <Tabs value={view} onValueChange={(v) => setView(v as 'all' | 'new' | 'dups' | 'sheet')} className="mb-4">
+        <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
           <TabsTrigger value="all">Все игроки</TabsTrigger>
+          <TabsTrigger value="new">
+            Из расписания{fresh.data?.length ? <Badge className="px-1.5 tabular-nums">{fresh.data.length}</Badge> : null}
+          </TabsTrigger>
           <TabsTrigger value="dups">Дубли</TabsTrigger>
           <TabsTrigger value="sheet">Сверка с Players</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {view === 'sheet' ? (
+      {view === 'new' ? (
+        <PlayersFromSchedule items={fresh.data} onSaved={() => { fresh.reload(); reloadAll(); }} />
+      ) : view === 'sheet' ? (
         <PlayersSheetCheck onSaved={reloadAll} />
       ) : view === 'dups' ? (
         <DuplicatesView onMerged={reloadAll} />

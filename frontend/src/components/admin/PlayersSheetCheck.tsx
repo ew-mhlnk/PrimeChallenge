@@ -86,7 +86,7 @@ export default function PlayersSheetCheck({ onSaved }: { onSaved: () => void }) 
       {data.doubt.length > 0 && (
         <section className="grid gap-3">
           <div>
-            <h2 className="font-semibold">Похожи, проверь сам: {data.doubt.length}</h2>
+            <h2 className="font-semibold">Похожи, нужно проверить: {data.doubt.length}</h2>
             <p className="text-sm text-muted-foreground">В базе имя сокращено, латиницей записано иначе или игрок стоит на листе дважды.</p>
           </div>
           <Card className="divide-y">{data.doubt.map((i) => <Row key={i.id} item={i} busy={busy} onPick={(p) => save([p])} />)}</Card>

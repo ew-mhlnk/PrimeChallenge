@@ -331,3 +331,15 @@ export type PlayerSheetItem = {
 export type PlayersSheetCheckData = {
   live: boolean; total: number; same: number; fix: PlayerSheetItem[]; doubt: PlayerSheetItem[]; absent: PlayerSheetItem[];
 };
+
+/** Игрок из расписания, которого нет в справочнике (backend/services/players_new.py). */
+export type NewPlayerItem = {
+  name: string;
+  country: string | null;
+  tour: 'ATP' | 'WTA' | null;
+  ru: string; // пусто: русского имени не нашли
+  source: 'sheet' | 'guess' | null;
+  where: string;
+  player: Player | null; // запись есть, но без русского имени
+  similar: Player[];
+};

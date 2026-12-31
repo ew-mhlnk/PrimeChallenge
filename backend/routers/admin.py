@@ -382,6 +382,45 @@ def players_sheet_apply(body: SheetNamesIn, admin_id: int = Depends(require_admi
     return {"updated": updated, "skipped": len(body.items) - updated}
 
 
+@router.get("/players/from-schedule")
+def players_from_schedule(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Кто есть в расписании, но не в справочнике (или заведён без русского имени)."""
+    from services import players_new
+    return [i | {"player": _player_out(i["player"]), "similar": [_player_out(p) for p in i["similar"]]}
+            for i in players_new.candidates(db)]
+
+
+class NewPlayerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    ru: str = Field(min_length=1, max_length=120)
+    tour: Optional[str] = Field(default=None, pattern="^(ATP|WTA)$")
+
+
+@router.post("/players/from-schedule")
+def add_player_from_schedule(body: NewPlayerIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    from services import players_new
+    p, new = players_new.add(db, body.name, body.ru, body.tour)
+    _sync_daily_names(db, p)
+    _audit(db, admin_id, "create" if new else "update", "player", p.id, after=_snapshot(p, PLAYER_FIELDS))
+    db.commit()
+    return _player_out(p)
+
+
+class SamePlayerIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    player_id: int
+
+
+@router.post("/players/from-schedule/link")
+def link_player_from_schedule(body: SamePlayerIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Игрок уже есть под другим написанием: запоминаем и это."""
+    from services import players_new
+    p = players_new.link(db, body.name, body.player_id)
+    _audit(db, admin_id, "update", "player", p.id, after={"alias": body.name})
+    db.commit()
+    return _player_out(p)
+
+
 @router.post("/players/{source_id}/merge-into/{target_id}")
 def merge_players(source_id: int, target_id: int, admin_id: int = Depends(require_admin),
                   db: Session = Depends(get_db)):
