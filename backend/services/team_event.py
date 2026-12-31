@@ -29,7 +29,8 @@ TEAMS = (
 
 
 def is_team_event(t: Tournament) -> bool:
-    return TEAM_TYPE in (t.type or "").upper()
+    """По категории или по названию: в категории могли оставить просто «ATP»."""
+    return TEAM_TYPE in f"{t.type or ''} | {t.name or ''}".upper()
 
 
 def ensure_teams(db: Session) -> None:

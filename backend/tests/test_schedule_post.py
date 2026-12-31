@@ -6,6 +6,7 @@ import pytest
 from database.db import SessionLocal
 from database.models import Player, ScheduleMatch, ScheduleNotice, Tournament, User
 from services import schedule_notify, schedule_post
+from services.players_sheet import PLAYERS
 from services.prediction_share import ShareError
 
 DAY = date(2027, 1, 4)
@@ -66,7 +67,7 @@ def test_united_cup(db):
         side1=[], side2=[], player1="FRA (пара)", player2="GBR (пара)", kind="doubles")
     db.commit()
     text = schedule_post.build_post(db, DAY, t.id)["text"]
-    assert text.startswith("🎾 🇦🇺 United Cup. Групповой этап.\n🏟 Кен Роузволл Арена (Сидней):\n2:30 🇫🇷 Артюр Фис - 🇬🇧 ")
+    assert text.startswith("🎾 🇦🇺 United Cup. Групповой этап.\n🏟 Кен Роузволл Арена (Сидней):\n2:30 🇫🇷 Артур Фис - 🇬🇧 ")
     assert "время уточняется 🇫🇷 Франция - 🇬🇧 Великобритания (микст)" in text and "Пары" not in text
 
 
@@ -142,3 +143,43 @@ def test_long_post_is_split_between_courts():
     text = "\n\n".join(f"🏟 Корт {i}:\n" + "\n".join("9:00 матч" * 5 for _ in range(20)) for i in range(12))
     parts = schedule_notify.split_text(text)
     assert len(parts) > 1 and all(len(p) <= 4000 and p.startswith("🏟") for p in parts) and "\n\n".join(parts) == text
+
+
+def test_names_are_always_full(db):
+    """Замечание Sergei: в расписании имя всегда полностью, даже если в справочнике только инициал."""
+    db.add_all([Player(name_en="J. Teichmann", name_ru="Ж. Тайхманн", tour="WTA"), Player(name_en="J. Newcomer", name_ru="Ж. Новенькая", tour="WTA"),
+                Player(name_en="Aliaksandra Oliynykova", name_ru="Александра Олийникова", tour="WTA")])
+    db.commit()
+    names = schedule_post.Names(db)
+    assert names.player({"name": "Jil Teichmann", "country": "SUI"}, "WTA") == "🇨🇭 Жиль Тайхманн"
+    oliynykova = db.query(Player).filter_by(name_en="Aliaksandra Oliynykova").one().id
+    assert names.player({"name": "Aliaksandra Oliynykova", "country": "UKR", "player_id": oliynykova}, "WTA") == "🇺🇦 Александра Олейникова"
+    assert names.player({"name": "Irina-Camelia Begu-Crivoi", "country": "ROU"}, "WTA") == "🇷🇴 Ирина-Камелия Бегу"
+    assert names.player({"name": "Tahlia Kokkinis", "country": "AUS"}, "WTA") == "🇦🇺 Талия Коккинис"
+    assert not names.missing
+    # Есть на листе Players: его написание главнее всех наших списков
+    from services.doubles_names import DOUBLES
+    from services.season_players import PLAYERS as RANKED
+    assert names.player({"name": "Jan Zielinski", "country": "POL"}) == "🇵🇱 Ян Зелински"
+    ours = [(en, c) for en, _, c in DOUBLES] + [(r["en"], r["country"]) for side in RANKED.values() for r in side]
+    for en, ru, country in PLAYERS:
+        if (en, country) in ours:
+            assert names.player({"name": en, "country": country}) == f"{schedule_post.flag(country)} {ru}"
+    # На листе нет: имя раскрываем сами и просим проверить. Раскрыть нечем: лучше латиница, чем инициал
+    newcomer = db.query(Player).filter_by(name_en="J. Newcomer").one().id
+    assert names.player({"name": "Jil Newcomer", "country": "SUI", "player_id": newcomer}, "WTA") == "🇨🇭 Жиль Новенькая"
+    assert names.missing["jil newcomer"]["ru"] == "Жиль Новенькая"
+    assert names.player({"name": "Xqz Newcomer", "country": "SUI", "player_id": newcomer}, "WTA") == "🇨🇭 Xqz Newcomer"
+
+
+def test_united_cup_known_by_name(db):
+    """В категории осталось «ATP»: шапка, город и микст всё равно правильные."""
+    t = Tournament(name="United Cup", type="ATP", tag="ATP")
+    db.add(t)
+    db.flush()
+    add(db, t, "a", "RAC Arena", 1, [("Donna Vekic", "CRO"), ("Mate Pavic", "CRO")], [("Zhibek Kulambayeva", "KAZ"), ("Dmitry Popko", "KAZ")],
+        datetime(2027, 1, 4, 5, tzinfo=UTC), stage="RR", round="RR")
+    db.commit()
+    assert schedule_post.build_post(db, DAY, t.id)["text"].startswith(
+        "🎾 🇦🇺 United Cup. Групповой этап.\n🏟 RAC Arena (Перт):\n"
+        "8:00 🇭🇷 Донна Векич 🇭🇷 Мате Павич - 🇰🇿 Жибек Куламбаева 🇰🇿 Дмитрий Попко (микст)")

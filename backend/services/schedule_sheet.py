@@ -78,8 +78,7 @@ def _name(t: Tournament) -> str:
 
 def _city(t: Tournament, m: ScheduleMatch) -> str:
     if is_team_event(t):
-        city = (m.round or "").split(" - ")[0]
-        return schedule_post._CITY_RU.get(city, city)
+        return schedule_post.city_of(m) or (m.round or "").split(" - ")[0]
     name = _name(t)
     if category_of(t) == "ТБШ":
         return next((city for part, city in _SLAM_CITY if part in name.lower()), "")
