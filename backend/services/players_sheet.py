@@ -1332,3 +1332,94 @@ Gavin Goode|Гэвин Гуд|US
 """
 
 PLAYERS = tuple(tuple(line.split("|")) for line in _PLAYERS.strip().splitlines())
+
+# Колонка «И. Фамилия», где она не получается из полного имени сама: двойные имена, «Дж.», китайские имена
+_SHORT = """
+Tomas Martin Etcheverry|Т. М. Этчеверри
+Jan Lennard Struff|Я. Л. Штруфф
+Pedro Martinez|П. Мартинес
+Thiago Agustin Tirante|Т. А. Тиранте
+Daniel Elahi Galan|Д. Галан
+Federico Agustin Gomez|Ф. А. Гомес
+J. Cerundolo|Х. М. Серундоло
+Pierre Hugues Herbert|П. Ю. Эрбер
+Felipe Meligeni Alves|Ф. М. Алвес
+Seongchan Hong|С. Хон
+Roman Andres Burruchaga|Р. А. Бурручага
+Marc Andrea Huesler|М. Хюслер
+Juan Pablo Ficovich|Х. П. Фикович
+Yibing Wu|Ву Йибин
+JJ Tracy|Дж. Трейси
+Jamie Murray|Дж. Маррей
+Filip Cristian Jianu|Ф. Жияну
+Victor Vlad Cornea|В. Корнеа
+Carlo Alberto Caniato|К. Каниато
+Matthew Christopher Romios|М. Ромиос
+Luis David Martinez|Л. Мартинес
+Vijay Sundar Prashanth|В. Прашант
+Johan Oscar Lien|Й. Лиен
+Soonwoo Kwon|С. Квон
+Gilles Arnaud Bailly|Ж. Байи
+Adolfo Daniel Vallejo|А. Вальехо
+Juan Bautista Torres|Х. Торрес
+Mubarak Shannan Zayid|М. Заид
+Joao Lucas Reis Da Silva|Ж. Реис Да Силва
+Alex Marti Pujolras|Марти Пуйольрас
+Juan Carlos Prado Angelo|Х. Прадо Анхело
+Jeffrey John Wolf|Д. Вольф
+Arnav Vijay Paparkar|А. Папаркар
+Marcel Latak|Латак
+Xinyu Wang|Синьюй Ван
+Xiyu Wang|Сиюй Ван
+Anna Karolina Schmiedlova|А. Шмидлова
+Anca Todoni|А. Тодони
+Elena Gabriela Ruse|Е. Русе
+Yuriko Lily Miyazaki|Ю. Миядзаки
+Destanee Aiava|Д. Айява
+Tyra Caterina Grant|Т. Грант
+Maria Paulina Perez Garcia|М.П. Перес Гарсия
+Mariana Isabel Higuita Barraza|М. Игита
+Maria Jose Sanchez Uribe|М. Х. Санчес Урибе
+Patricia Maria Tig|П. М. Тиг
+Sarah Van Emst|С. Эмст
+Isis Louise Van Den Broek|А. ван Ден Брук
+Tessa Johanna Brockmann|Т. Брокманн
+Giulia Safina Popa|Д. Попа
+Nauhany Vitoria Leme Da Silva|Н. Леме Да Сильва
+Victoria Luiza Barros|В. Баррос
+Ana Sofia|А. Санчес
+Sohyun Park|С. Пак
+Yeonwoo Ku|Ё. Ку
+Dayeon Back|Д. Бэк
+Eunhye Lee|Ы. Ли
+Zhuoxuan Bai|Ч. Бай
+Hong Yi Cody Wong|Х. Вон
+Man Ying Ng|М. Нг
+Qiu Yu Ye|Ц. Е
+Carol Young Suh Lee|К. Ли
+Tina Smith|Т. Смит
+Alfie Hewett|А. Хьюитт
+Luis Guto Miguel|Л. Мигель
+Sara Alejandra Lozano Avellaneda|С. Лосано Авельянеда
+Laura Valentina Villamil Arias|Л. Вильямиль Ариас
+Carmen Andreea Herea|К. Хереа
+Isabelle Thi DeLuccia DeLuccia|И. ДеЛучча
+Ui Su Jeong|У. Чжон
+Maria Valentina Pop|М. Поп
+Maria Fernanda Navarro Oliva|М. Наварро Олива
+Su Jeong Jang|С. Чан
+Cheuk Ying Shek|Ч. Шек
+Jordan Lee|Дж. Ли
+Vincent Jakob Reisach|В. Я. Райзах
+Juan Miguel Bolivar Idarraga|Х. М. Боливар Идаррага
+Janae Preston|Дж. Престон
+Jordyn Hazelitt|Дж. Хазелитт
+Jack Secord|Дж. Секорд
+Yu Jun Lin|Юй Цз. Линь
+Sol Ailin Larraya Guidi|С. А. Ларрайя Гиди
+Oluwaseun Peter Ogunsakin|О. П. Огунсакин
+Yannick Theodor Alexandrescou|Я. Т. Александреску
+Mustafa Ege Sik|М. Э. Шик
+"""
+
+SHORT = dict(line.split("|") for line in _SHORT.strip().splitlines())

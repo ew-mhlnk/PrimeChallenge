@@ -345,6 +345,43 @@ def import_players_from_sheet(admin_id: int = Depends(require_admin), db: Sessio
     return result
 
 
+@router.get("/players/sheet-check")
+def players_sheet_check(_: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Чем справочник отличается от листа Players. Ничего не меняет."""
+    from services import players_check
+    return players_check.check(db)
+
+
+class SheetNameIn(BaseModel):
+    id: int
+    name_ru: str
+    country: Optional[str] = None
+
+
+class SheetNamesIn(BaseModel):
+    items: list[SheetNameIn] = Field(min_length=1, max_length=3000)
+
+
+@router.post("/players/sheet-check")
+def players_sheet_apply(body: SheetNamesIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Записать имена с листа. Берём только то, что лист предлагает и сейчас: он мог измениться, пока админ смотрел."""
+    from services import players_check
+    now = players_check.check(db)
+    offered = {(i["id"], o["name_ru"], o["country"]) for i in now["fix"] + now["doubt"] for o in i["options"]}
+    updated = 0
+    for item in {i.id: i for i in body.items}.values():
+        if (item.id, item.name_ru, item.country) not in offered:
+            continue
+        p = db.get(Player, item.id)
+        before = _snapshot(p, PLAYER_FIELDS)
+        players_check.apply(db, p, item.name_ru, item.country)
+        _sync_daily_names(db, p)
+        _audit(db, admin_id, "update", "player", p.id, before, _snapshot(p, PLAYER_FIELDS))
+        updated += 1
+    db.commit()
+    return {"updated": updated, "skipped": len(body.items) - updated}
+
+
 @router.post("/players/{source_id}/merge-into/{target_id}")
 def merge_players(source_id: int, target_id: int, admin_id: int = Depends(require_admin),
                   db: Session = Depends(get_db)):
