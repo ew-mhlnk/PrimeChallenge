@@ -76,7 +76,7 @@ def wanted_schedule(db: Session, rows: Iterable[tuple[ScheduleMatch, Tournament]
 
 # ---------- Дейли ----------
 
-_ALIASES = {"roland garros": "french open"}
+_ALIASES = {"roland garros": "french open", "s hertogenbosch": "hertogenbosch"}
 
 
 def _city(name: str) -> str:
@@ -105,10 +105,11 @@ class _Calendar:
         from services.team_event import is_team_event
         city = _city(name)
         tour = next((x for x in ("ATP", "WTA") if name.upper().startswith(x)), None)
-        found = [t for c, of, t in self.rows if c and c == city and (of in (None, tour) or is_team_event(t))
+        words = set(city.split())  # «Livesport Prague Open» в API и просто «Prague» у нас
+        found = [(of, t) for c, of, t in self.rows if c and set(c.split()) <= words and (of in (None, tour) or is_team_event(t))
                  and t.start_date - timedelta(days=12) <= day <= (t.end_date or t.start_date + timedelta(days=14)) + timedelta(days=3)]
-        # Если подошло несколько, лучше не угадывать
-        return found[0] if len(found) == 1 else None
+        found = [t for of, t in found if of == tour] or [t for _, t in found]
+        return found[0] if len(found) == 1 else None  # подошло несколько: лучше не угадывать
 
 
 def hide_unwanted_daily(db: Session, days: set[str]) -> dict:

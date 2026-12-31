@@ -59,6 +59,22 @@ def test_qualifying_before_start_is_hidden(db):
     assert shown(db) == {"main", "uc", "other"} and res["hidden"] == 0
 
 
+def test_calendar_finds_tournament_by_api_name(db):
+    from services.match_filter import _Calendar
+    may, july = date(2027, 5, 23), date(2027, 7, 19)
+    db.add_all([Tournament(name="🇫🇷 Roland Garros М", type="Grand Slam", tag="ТБШ", start_date=may),
+                Tournament(name="🇫🇷 Roland Garros", type="Grand Slam", tag="ТБШ", start_date=may),
+                Tournament(name="🇨🇿 Прага", type="WTA 250", tag="WTA", start_date=july),
+                Tournament(name="🇳🇱 Хертогенбос", type="ATP 250", tag="ATP", start_date=date(2027, 6, 7))])
+    db.flush()
+    find = lambda name, day: getattr(_Calendar(db, day, day).find(name, day), "name", None)  # noqa: E731
+    assert find("ATP French Open", date(2027, 5, 18)) == "🇫🇷 Roland Garros М"
+    assert find("WTA French Open", date(2027, 5, 18)) == "🇫🇷 Roland Garros"
+    assert find("WTA Livesport Prague Open", july) == "🇨🇿 Прага"
+    assert find("ATP Hertogenbosch", date(2027, 6, 6)) == "🇳🇱 Хертогенбос"
+    assert find("WTA Prague", date(2027, 3, 1)) is None
+
+
 def test_match_with_picks_stays_and_is_reported(db):
     db.add(DailyMatch(id="q", tournament="WTA Brisbane", status="PLANNED", start_time=datetime(2027, 1, 1, 3), player1="x", player2="y",
                       source="api"))
