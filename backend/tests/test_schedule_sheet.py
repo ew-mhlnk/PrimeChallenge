@@ -123,6 +123,14 @@ def test_fills_empty_sheet(db, sheet):
     assert len(g.sent) == 1  # ничего не поменялось: ничего не пишем
 
 
+def test_name_outside_players_is_russian_but_marked(db, sheet):
+    db.query(ScheduleMatch).filter_by(key="new").one().side2 = [{"name": "Yifan Xu", "country": "CHN", "player_id": None}]
+    db.commit()
+    g = sheet()
+    ss.run(db, NOW)
+    assert g.rows[7][9]["v"] == "🇨🇳 Сюй Ифань" and "Нет в Players: Yifan Xu" in g.rows[7][9]["note"]
+
+
 def test_manual_rows_are_adopted_and_commentator_stays_with_match(db, sheet):
     g = sheet([line("31 декабря", "5:00", "старый матч", who="Пак"),
                line("1 января", "6:30", "🇵🇱 Хуберт Хуркач", "🇨🇭 Джером Ким", "Ковалёв"),
