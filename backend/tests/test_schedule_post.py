@@ -113,13 +113,41 @@ def test_notify(db, monkeypatch):
     schedule_notify.run(db, now + timedelta(minutes=5))
     assert len(sent) == 2  # правки копятся 10 минут
     schedule_notify.run(db, now + timedelta(minutes=15))
-    assert len(sent) == 4 and "время 9:00 → 10:00, корт Центральный Корт → Корт 1" in sent[2] and "Убран: " in sent[2]
+    assert len(sent) == 3 and "время 9:00 → 10:00, корт Центральный Корт → Корт 1" in sent[2] and "Убран: " in sent[2]
 
-    # Перевод имени и начало матча изменениями не считаются
-    db.query(ScheduleMatch).filter_by(key="1").one().status = "live"
+    # Перевод имени изменением не считается
     db.add(schedule_post.ScheduleTerm(key="nobody known", ru="Ин Чжан"))
     db.commit()
     schedule_notify.run(db, now + timedelta(hours=2))
+    assert len(sent) == 3
+
+
+def test_silent_after_first_match(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(schedule_notify, "_call", lambda method, data: sent.append(data["text"]))
+    db.get(User, 1).notify_schedule = True
+    db.commit()
+    schedule_notify.run(db, datetime(2027, 1, 3, 7, 0, tzinfo=UTC))
+    assert len(sent) == 2
+
+    late = db.query(ScheduleMatch).filter_by(key="2").one()
+    late.expected_at += timedelta(hours=1)
+    db.commit()
+    schedule_notify.run(db, datetime(2027, 1, 4, 6, 1, tzinfo=UTC))  # первый матч дня в 9:00 по Москве
+    assert len(sent) == 2
+
+    # Другой турнир того же дня ещё не начался, а расписание вышло только сейчас: пост только о нём
+    t = Tournament(name="🇺🇸 Даллас", type="ATP 500", tag="ATP")
+    db.add(t)
+    db.flush()
+    add(db, t, "d", "Court 1", 1, [("Ben Shelton", "USA")], [("Taylor Fritz", "USA")], datetime(2027, 1, 4, 20, tzinfo=UTC))
+    db.commit()
+    schedule_notify.run(db, datetime(2027, 1, 4, 7, 0, tzinfo=UTC))
+    assert len(sent) == 4 and "Даллас" in sent[2] and "Гонконг" not in sent[2] + sent[3]
+    # Но и о его правках после первого матча дня уже не пишем
+    db.query(ScheduleMatch).filter_by(key="d").one().expected_at += timedelta(hours=1)
+    db.commit()
+    schedule_notify.run(db, datetime(2027, 1, 4, 8, 0, tzinfo=UTC))
     assert len(sent) == 4
 
 

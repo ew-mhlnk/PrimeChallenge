@@ -259,10 +259,13 @@ def day_matches(db: Session, day: date, tournament_id: Optional[int] = None) -> 
     return list(out.values())
 
 
-def build_post(db: Session, day: date, tournament_id: Optional[int] = None) -> dict:
+def build_post(db: Session, day: date, tournament_id: Optional[int] = None, only: Optional[set[int]] = None) -> dict:
+    """only: взять из дня лишь эти турниры."""
     names = Names(db)
     blocks = []
     for t, matches in day_matches(db, day, tournament_id):
+        if only is not None and t.id not in only:
+            continue
         seen = seen_stages(db, t)
         courts: dict[str, list[ScheduleMatch]] = {}
         for m in matches:
