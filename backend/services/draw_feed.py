@@ -27,7 +27,7 @@ from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, BracketPick, DailyMatch, Player, Tournament, TournamentStatus
-from services import bracket_v2, bracket_v2_public, draw_check, draw_file, tennis_service, tour_files
+from services import bracket_v2, bracket_v2_public, draw_check, draw_file, qualifiers, tennis_service, tour_files
 from services.daily_feed import KEY_PREFIX, PlayerResolver
 from services.players_import import add_alias
 from services.draw_pdf import DrawSheet, Entry
@@ -138,12 +138,18 @@ def parse_draw(data: dict) -> ApiDraw:
     return ApiDraw(official, rounds)
 
 
+def _qualifier(place: int) -> Side:
+    """Место квалифаера, пока имени нет."""
+    return Side(f"{qualifiers.KEY}{place}", qualifiers.EN, "Q")
+
+
 def from_sheet(sheet: DrawSheet) -> ApiDraw:
     size = len(sheet.entries)
     if size not in bracket_v2.VALID_DRAW_SIZES:
         raise DrawFeedError(f"В PDF непривычная сетка: строк {size}")
     # Однофамильцев с одним именем в сетке не бывает, но место в таблице надёжнее имени
-    row = [Side(None, e.name, e.seed) if isinstance(e, Entry) else None for e in sheet.entries]
+    row = [Side(None, e.name, e.seed) if isinstance(e, Entry) else None if e == "BYE" else _qualifier(i)
+           for i, e in enumerate(sheet.entries, 1)]
     rounds: list[list[Slot]] = []
     for r in range(1, bracket_v2.rounds_count(size) + 1):
         slots, after = [], []
@@ -188,6 +194,8 @@ class _Players:
     def id(self, s: Optional[Side], here: Optional[int] = None) -> Optional[int]:
         if s is None:
             return None
+        if (s.key or "").startswith(qualifiers.KEY):
+            return qualifiers.own(self.db, int(s.key.removeprefix(qualifiers.KEY)))
         if s.uid not in self.done:
             self.done[s.uid] = self._find(s, self.in_draw.get(here)).id
         return self.done[s.uid]
@@ -217,9 +225,12 @@ class _SheetPlayers:
         finder = draw_file.Finder(db, tour, ours)
         found = finder.find(sheet.entries)
         self.changed = finder.changed  # появились флаги
+        self.db = db
         self.ids = {sheet.entries[i].name.lower(): pid for i, pid in found.items()}
 
     def id(self, s: Optional[Side], here: Optional[int] = None) -> Optional[int]:
+        if s and (s.key or "").startswith(qualifiers.KEY):
+            return qualifiers.own(self.db, int(s.key.removeprefix(qualifiers.KEY)))
         return self.ids[s.uid] if s else None
 
 
@@ -240,23 +251,42 @@ def _place(db: Session, t: Tournament, api: ApiDraw, ours: list[BracketMatch], p
     first = {m.position: m for m in ours if m.round_no == 1}
     here = {pid for m in first.values() for pid in (m.player1_id, m.player2_id) if pid}
     fresh = not here
+    path = {(m.round_no, m.position): m for m in ours}
+    held = {p.id for p in db.query(Player).filter(Player.id.in_(here)) if qualifiers.is_qualifier(p)} if here else set()
+
+    def named(match: int, pid: int) -> str:
+        p = db.get(Player, pid)
+        return f"{bracket_v2.round_label(t.draw_size, 1)}, матч {match}: {p.name_ru or p.name_en}"
+
     for i, s in enumerate(api.rounds[0], 1):
         m = first[i]
         ids = players.id(s.p1, m.player1_id), players.id(s.p2, m.player2_id)
-        if m.locked:
-            continue
         if m.status != "bye":
             for n, who, new in ((1, s.p1, ids[0]), (2, s.p2, ids[1])):
                 old, seed = getattr(m, f"player{n}_id"), getattr(m, f"seed{n}")
+                waiting = bool(new) and who.name == qualifiers.EN
+                # «Квалифаер» держит место для фамилии, поэтому её ставим и в матч с ручной правкой, вместе с прогнозами
+                if old in held and new and not waiting and new not in here:
+                    here.add(new)
+                    qualifiers.swap_in(db, t, path, m, old, new, True)
+                    setattr(m, f"player{n}_id", new)
+                    setattr(m, f"seed{n}", who.seed)
+                    filled.append(named(i, new))
+                    changed = True
+                    continue
+                if m.locked and not (waiting and old is None):
+                    continue
                 if new and (old is None and new not in here or old == new and seed is None and who.seed):
                     if old is None:
                         here.add(new)
                         bracket_v2.set_players(db, m, *((new, m.player2_id) if n == 1 else (m.player1_id, new)))
-                        p = db.get(Player, new)
-                        filled.append(f"{bracket_v2.round_label(t.draw_size, 1)}, матч {i}: {p.name_ru or p.name_en}")
+                        if not waiting:
+                            filled.append(named(i, new))
                     setattr(m, f"seed{n}", who.seed)
-                    m.source, changed = "import", True
-            if s.bye and m.winner_id is None and (m.player1_id is None) != (m.player2_id is None) and (
+                    changed = True
+                    if not m.locked:
+                        m.source = "import"
+            if s.bye and not m.locked and m.winner_id is None and (m.player1_id is None) != (m.player2_id is None) and (
                     m.player1_id is None) == (s.p1 is None):
                 bracket_v2.set_result(db, m, m.player1_id or m.player2_id, None, "bye")
                 m.source, changed = "import", True
@@ -410,6 +440,10 @@ def _write(db: Session, t: Tournament, api: ApiDraw, players_for, fixtures: dict
         ours = _matches(db, t)
     players = players_for(ours)
     if api.official:
+        for i, s in enumerate(api.rounds[0]):
+            if not s.bye:
+                s.p1, s.p2 = s.p1 or _qualifier(2 * i + 1), s.p2 or _qualifier(2 * i + 2)
+        qualifiers.separate(db, t, ours)
         filled, changed = _place(db, t, api, ours, players)
         state = {"issues": [], "seen": _seen(api, players), "filled": ((t.draw_feed or {}).get("filled") or [])[-50:] + filled}
     else:
@@ -548,6 +582,9 @@ def run_draw_feed(now: Optional[datetime] = None) -> None:
         for tid in ids:
             try:
                 t = db.get(Tournament, tid)
+                if t.draw_size and not is_team_event(t) and qualifiers.separate(db, t, _matches(db, t)):
+                    _finish(db, t, True)
+                    db.commit()
                 if (t.draw_feed or {}).get("off") or is_team_event(t) or not (api_key_of(t) or draw_file.url_of(t)):
                     continue
                 refresh(db, t, now)

@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, DrawPost, DrawPostSettings, Tournament, TournamentStatus, User
-from services import player_directory, schedule_post, schedule_sheet
+from services import player_directory, qualifiers, schedule_post, schedule_sheet
 from services.english import _CITIES
 from services.prediction_share import SITE, ShareError, _call, _load_image
 from services.profile_cabinet import category_of
@@ -60,14 +60,16 @@ def _first_round(db: Session, t: Tournament) -> list[BracketMatch]:
 
 
 def _version(matches: list[BracketMatch]) -> str:
-    raw = [(m.player1_id, m.player2_id, m.seed1, m.seed2, m.status == "bye") for m in matches]
+    sides = [[(None, None) if p is None or qualifiers.is_qualifier(p) else (p.id, seed)
+              for p, seed in ((m.player1, m.seed1), (m.player2, m.seed2))] for m in matches]
+    raw = [(a[0], b[0], a[1], b[1], m.status == "bye") for m, (a, b) in zip(matches, sides)]
     return hashlib.sha1(json.dumps(raw).encode()).hexdigest()
 
 
 def _ready(matches: list[BracketMatch]) -> bool:
     """Пустыми бывают только места квалифаеров. Если пусто больше, сетку ещё не провели или заполнили не до конца."""
     places = sum(1 if m.status == "bye" else 2 for m in matches)
-    return places > 0 and sum(bool(p) for m in matches for p in (m.player1_id, m.player2_id)) >= places * 0.6
+    return places > 0 and sum(p is not None and not qualifiers.is_qualifier(p) for m in matches for p in (m.player1, m.player2)) >= places * 0.6
 
 
 def where(city: str) -> str:
@@ -112,7 +114,7 @@ def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
     slots = []
     for m in matches:
         for p, seed in ((m.player1, m.seed1), (m.player2, m.seed2)):
-            if p is None:
+            if p is None or qualifiers.is_qualifier(p):
                 kind = "bye" if m.status == "bye" else "q"
                 slots.append({"kind": kind, "seed": "", "name": "", "country": "", "text": "BYE" if kind == "bye" else "Квалифаер"})
                 continue

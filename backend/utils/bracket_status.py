@@ -15,7 +15,7 @@ def normalize_name(name: str) -> str:
     
     # Убираем скобки, флаги, цифры
     n = re.sub(r'\s*\(.*?\)', '', n)
-    n = re.sub(r'[^\w\s]', '', n)
+    n = re.sub(r'[^\w\s\u200b\u200c]', '', n)  # невидимые знаки различают квалифаеров (services/qualifiers.py)
     n = re.sub(r'\d+', '', n)
     n = n.strip().replace(" ", "")
     

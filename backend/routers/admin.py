@@ -24,7 +24,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_check, draw_feed, draw_post, schedule_notify, schedule_post, schedule_sheet
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_check, draw_feed, draw_post, qualifiers, schedule_notify, schedule_post, schedule_sheet
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -125,9 +125,11 @@ def _get_tournament(db: Session, tid: int) -> Tournament:
     return t
 
 
-def _get_player(db: Session, pid: Optional[int]) -> None:
-    if pid is not None and db.get(Player, pid) is None:
+def _get_player(db: Session, pid: Optional[int]) -> Optional[Player]:
+    p = db.get(Player, pid) if pid is not None else None
+    if pid is not None and p is None:
         raise HTTPException(400, f"Player {pid} not found")
+    return p
 
 
 # ---------- auth ----------
@@ -222,7 +224,7 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_phot
         ensure_teams(db)
     query = db.query(Player)
     if tour != TEAM_TOUR:  # страны United Cup лежат в том же справочнике, но игроками не считаются
-        query = query.filter(Player.tour.is_distinct_from(TEAM_TOUR))
+        query = query.filter(Player.tour.is_distinct_from(TEAM_TOUR), qualifiers.listed())
     if q:
         like = f"%{q.strip()}%"
         from database.models import PlayerAlias
@@ -250,7 +252,7 @@ def list_players(q: Optional[str] = None, missing_ru: bool = False, missing_phot
 @router.get("/players/facets")
 def player_facets(_: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Цифры для фильтров: сколько игроков по турам и странам, сколько без перевода и без фото."""
-    people = db.query(Player).filter(Player.tour.is_distinct_from(TEAM_TOUR))
+    people = db.query(Player).filter(Player.tour.is_distinct_from(TEAM_TOUR), qualifiers.listed())
     countries = (db.query(Player.country, func.count()).filter(Player.tour.is_distinct_from(TEAM_TOUR), Player.country.isnot(None), Player.country != "")
                  .group_by(Player.country).order_by(func.count().desc()).all())
     tours = dict(db.query(Player.tour, func.count()).group_by(Player.tour).all())
@@ -268,7 +270,7 @@ def player_facets(_: int = Depends(require_admin), db: Session = Depends(get_db)
 def player_duplicates(_: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Похожие записи: одинаковое имя без учёта регистра, диакритики и дефисов, либо одинаковое русское имя."""
     from services.players_import import duplicate_groups
-    return [[_player_out(p) for p in g] for g in duplicate_groups(db.query(Player).all())]
+    return [[_player_out(p) for p in g] for g in duplicate_groups(db.query(Player).filter(qualifiers.listed()).all())]
 
 
 @router.post("/players/guess-tour")
@@ -909,10 +911,20 @@ def update_match(mid: int, body: MatchPatch, admin_id: int = Depends(require_adm
     if "player1_id" in data or "player2_id" in data:
         p1 = data.pop("player1_id", m.player1_id)
         p2 = data.pop("player2_id", m.player2_id)
-        _get_player(db, p1)
-        _get_player(db, p2)
+        new = [_get_player(db, p1), _get_player(db, p2)]
+        if m.round_no == 1:  # «Квалифаер» в списке один, а у каждого места свой
+            p1, p2 = (qualifiers.own(db, qualifiers.place_of(m, n)) if qualifiers.is_qualifier(p) else pid
+                      for n, (p, pid) in enumerate(zip(new, (p1, p2)), 1))
         if p1 is not None and p1 == p2:
             raise HTTPException(400, "Same player on both sides")
+        if m.round_no == 1:  # стала известна фамилия: прогнозы на квалифаера переходят к игроку
+            t, rows = db.get(Tournament, m.tournament_id), db.query(BracketMatch).filter_by(tournament_id=m.tournament_id).all()
+            there = {i for x in rows if x.round_no == 1 for i in (x.player1_id, x.player2_id)}
+            for n, pid in ((1, p1), (2, p2)):
+                old = getattr(m, f"player{n}_id")
+                if old and pid and pid != old and pid not in there and qualifiers.is_qualifier(db.get(Player, old)):
+                    qualifiers.swap_in(db, t, {(x.round_no, x.position): x for x in rows}, m, old, pid, True)
+                    setattr(m, f"player{n}_id", pid)
         bracket_v2.set_players(db, m, p1, p2)
     for k, v in data.items():
         setattr(m, k, v)
@@ -941,7 +953,8 @@ def replace_player(mid: int, body: ReplaceIn, admin_id: int = Depends(require_ad
     old_id = m.player1_id if body.side == 1 else m.player2_id
     if old_id is None:
         raise HTTPException(400, "На этом месте нет игрока, просто выбери его в поле «Игрок»")
-    _get_player(db, body.new_player_id)
+    if qualifiers.is_qualifier(_get_player(db, body.new_player_id)) and m.round_no == 1:
+        body.new_player_id = qualifiers.own(db, qualifiers.place_of(m, body.side))
     if body.new_player_id == old_id:
         raise HTTPException(400, "Это тот же игрок")
     tid = m.tournament_id
