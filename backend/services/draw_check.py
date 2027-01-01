@@ -13,9 +13,8 @@ from typing import Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from database.models import BracketMatch, BracketPick, DrawPost, Player, Tournament, TournamentStatus, User
-from services import bracket_v2, bracket_v2_public
-from services.player_directory import _NOT_PLAYER
+from database.models import BracketMatch, DrawPost, Player, Tournament, TournamentStatus, User
+from services import bracket_v2, bracket_v2_public, qualifiers
 from services.prediction_share import SITE, ShareError, _call
 from services.site_schedule import _tokens
 from utils import cache
@@ -29,10 +28,6 @@ SHOW = 15
 def _matches(db: Session, t: Tournament) -> list[BracketMatch]:
     return (db.query(BracketMatch).filter_by(tournament_id=t.id)
             .order_by(BracketMatch.round_no, BracketMatch.position).all())
-
-
-def _placeholder(p: Optional[Player]) -> bool:
-    return p is not None and bool(_NOT_PLAYER.search(p.name_en) or _NOT_PLAYER.search(p.name_ru or ""))
 
 
 def differences(db: Session, t: Tournament, matches: Optional[list[BracketMatch]] = None) -> list[dict]:
@@ -59,9 +54,10 @@ def differences(db: Session, t: Tournament, matches: Optional[list[BracketMatch]
             for side in (1, 2):
                 there = seen["slots"][2 * m.position - 3 + side]
                 here, seed = getattr(m, f"player{side}_id"), getattr(m, f"seed{side}")
+                theirs_q = isinstance(there, dict) and there["name"] == qualifiers.EN
                 empty = "bye" if m.status == "bye" else "пусто"
-                if there is None:
-                    continue  # место квалифаера: в источнике ещё не известно, кто там
+                if there is None or theirs_q and here:
+                    continue  # в источнике ещё не известно, кто прошёл квалификацию, а у нас может быть раньше
                 if there == "bye":
                     if here or m.status != "bye":
                         add(m, side, "bye", name(here) if here else empty, "bye", f"{here}")
@@ -83,20 +79,6 @@ def name_en(players: dict[int, Player], pid: int) -> str:
 
 
 # ---------- «Взять из PDF» ----------
-
-def _swap_in(db: Session, t: Tournament, path: dict, m: BracketMatch, old: int, new: int, move_picks: bool) -> None:
-    """Вместо старого игрока новый на всём его пути по сетке. Идём по местам, а не по ID: «Квалифаер» бывает сразу на нескольких."""
-    position = m.position
-    for r in range(1, bracket_v2.rounds_count(t.draw_size) + 1):
-        slot = path[r, position]
-        for col in ("player1_id", "player2_id", "winner_id"):
-            if getattr(slot, col) == old:
-                setattr(slot, col, new)
-        if move_picks:
-            db.query(BracketPick).filter_by(tournament_id=t.id, round_no=r, position=position, player_id=old).update(
-                {"player_id": new}, synchronize_session=False)
-        position = (position + 1) // 2
-
 
 def apply(db: Session, t: Tournament, keys: list[str]) -> list[BracketMatch]:
     """Исправить выбранные отличия. Коммитит вызывающий. Возвращает изменённые матчи."""
@@ -136,8 +118,9 @@ def apply(db: Session, t: Tournament, keys: list[str]) -> list[BracketMatch]:
                 bracket_v2.set_result(db, m, None, None, "scheduled")
             held = db.get(Player, old) if old else None
             # Снялся, вместо него другой: новый занимает весь его путь. Переставили местами: путь начинается заново
-            if old and new and (_placeholder(held) or old not in after.values()):
-                _swap_in(db, t, path, m, old, new, closed or _placeholder(held))
+            if old and new and (qualifiers.is_qualifier(held) or old not in after.values()):
+                qualifiers.swap_in(db, t, path, m, old, new, closed or qualifiers.is_qualifier(held))
+                setattr(m, f"player{side}_id", new)
             else:
                 bracket_v2.set_players(db, m, *((new, m.player2_id) if side == 1 else (m.player1_id, new)))
             setattr(m, f"seed{side}", there(m, side)["seed"] if new else None)

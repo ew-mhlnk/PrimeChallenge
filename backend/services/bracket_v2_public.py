@@ -79,6 +79,7 @@ def _no_flag(name: str) -> str:
 
 def display_names(db: Session, matches: list[BracketMatch]) -> dict[int, str]:
     """ID игрока -> имя для экрана, с флагом впереди. Если два игрока выглядят одинаково, у обоих полное английское имя."""
+    from services import qualifiers
     from services.daily_admin import display_name, flag_of
     ids = {pid for m in matches for pid in (m.player1_id, m.player2_id, m.winner_id) if pid}
     if not ids:
@@ -90,6 +91,9 @@ def display_names(db: Session, matches: list[BracketMatch]) -> dict[int, str]:
         counts[name.lower()] = counts.get(name.lower(), 0) + 1
     out = {}
     for p in players:
+        if qualifiers.is_qualifier(p):
+            out[p.id] = qualifiers.label(p)
+            continue
         name = display_name(p).strip()
         if counts[base[p.id].lower()] > 1:
             name = p.name_en if p.name_en.strip().lower() != base[p.id].lower() else f"{p.name_en} #{p.id}"
@@ -156,6 +160,20 @@ def legacy_picks(db: Session, t: Tournament, user_id: int, names: Optional[dict[
     return out
 
 
+def _waited(matches: list[BracketMatch], names: dict[int, str], name: str, round_no: int, position: int) -> Optional[int]:
+    """Страницу открыли, когда на месте стоял «Квалифаер», а там уже фамилия. Кто это, видно по номеру места в имени."""
+    from services import qualifiers
+    places = {qualifiers.place_of(m, side): pid for m in matches if m.round_no == 1
+              for side, pid in ((1, m.player1_id), (2, m.player2_id)) if pid}
+    if place := qualifiers.place_in(name):
+        return places.get(place)
+    if name.strip() != qualifiers.RU:
+        return None
+    size = 2 ** round_no  # места первого круга, из которых приходят в этот матч
+    near = [pid for place, pid in places.items() if (place - 1) // size + 1 == position and names[pid].startswith(qualifiers.RU)]
+    return near[0] if len(near) == 1 else None
+
+
 def save_picks(db: Session, t: Tournament, user_id: int, picks: list) -> list:
     """Полностью заменяет прогнозы пользователя на присланные (мини-апп шлёт всю сетку целиком)."""
     if effective_status(t) != "ACTIVE":
@@ -180,7 +198,8 @@ def save_picks(db: Session, t: Tournament, user_id: int, picks: list) -> list:
         if rno is None or (rno, p.match_number) not in slots:
             raise HTTPException(400, f"Нет такого матча: {p.round} {p.match_number}")
         same = plain.get(_no_flag(p.predicted_winner), [])
-        pid = by_name.get(p.predicted_winner) or (same[0] if len(same) == 1 else None)
+        pid = by_name.get(p.predicted_winner) or (same[0] if len(same) == 1 else None) or _waited(
+            matches, names, p.predicted_winner, rno, p.match_number)
         if pid is None:
             raise HTTPException(400, f"Игрока «{p.predicted_winner}» нет в сетке")
         chosen[(rno, p.match_number)] = pid

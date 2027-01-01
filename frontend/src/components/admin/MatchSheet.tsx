@@ -22,6 +22,9 @@ const STATUSES: { value: DrawMatch['status']; label: string }[] = [
   { value: 'bye', label: 'Bye (без соперника)' },
 ];
 
+// «Квалифаер» в списке один, а в матче их может быть двое: у каждого места сервер заводит своего
+const otherId = (p?: Player | null) => (p && /^квалифа[йи]?ер|^qualifier/i.test(p.name_ru || p.name_en) ? undefined : p?.id);
+
 export default function MatchSheet({
   match,
   roundLabel,
@@ -137,7 +140,7 @@ export default function MatchSheet({
                     placeholder={team ? 'Выбрать страну' : undefined}
                     value={players[side - 1]}
                     onChange={(p) => setPlayer(side, p)}
-                    excludeId={players[2 - side]?.id}
+                    excludeId={otherId(players[2 - side])}
                   />
                 </Field>
               </div>
@@ -184,7 +187,7 @@ export default function MatchSheet({
                   <>
                     <div className="grid grid-cols-[1fr_72px] gap-2">
                       <Field label="Кто вместо">
-                        <PlayerCombobox value={repPlayer} onChange={setRepPlayer} excludeId={players[2 - repSide]?.id} />
+                        <PlayerCombobox value={repPlayer} onChange={setRepPlayer} excludeId={otherId(players[2 - repSide])} />
                       </Field>
                       <Field label="Посев"><Input value={repSeed} onChange={(e) => setRepSeed(e.target.value)} placeholder="LL" /></Field>
                     </div>

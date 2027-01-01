@@ -18,10 +18,11 @@ import { useT } from '@/hooks/useT';
 // Результаты сетки, макет 03c: переключатель «Мой прогноз / Реальная сетка» и итог справа,
 // угаданный игрок на лайме, неугаданный на красном с подсказкой, кто прошёл на самом деле.
 
+// \u200b и \u200c: невидимый номер места, по нему различаются два «Квалифаера» (backend/services/qualifiers.py)
 const clean = (name: string | undefined | null) => {
   if (!name || name === 'TBD') return 'tbd';
   if (name.toLowerCase() === 'bye') return 'bye';
-  const n = name.replace(/\s*\(.*?\)/g, '').replace(/[^a-zA-Zа-яА-Я0-9]/g, '').toLowerCase();
+  const n = name.replace(/\s*\(.*?\)/g, '').replace(/[^a-zA-Zа-яА-Я0-9\u200b\u200c]/g, '').toLowerCase();
   return n || 'tbd';
 };
 

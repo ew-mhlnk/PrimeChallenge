@@ -279,21 +279,23 @@ def test_draw_entered_by_hand(client, admin_headers, site, db, clock, inbox):
     for m, (a, b) in zip(draw(client, h, tid)["rounds"][0]["matches"], [("Jannik Sinner", None), ("Qualifier", "Casper Ruud"),
                                                                        ("Daniil Medvedev", "Qualifier"), (None, "Alexander Zverev")]):
         client.patch(f"/admin/matches/{m['id']}", json={"player1_id": ids.get(a), "player2_id": ids.get(b)}, headers=h)
-    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=3, player_id=ids["Qualifier"]))
+    held = db.query(BracketMatch).filter_by(tournament_id=tid, round_no=1, position=3).one().player2_id
+    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=3, player_id=held))
     db.commit()
 
     def edited(at):
         db.query(BracketMatch).filter_by(tournament_id=tid).update({"updated_at": at})
         db.commit()
-    before = slots(db, tid)
     site.put(make_pdf(won=WON))
     edited(NOW + timedelta(minutes=3))
     clock()
     assert inbox == []  # сетку только что правили
     clock(10)
-    assert slots(db, tid) == before and len(inbox) == 1
+    # Вместо «Квалифаер» встала фамилия, остальное ждёт админа
+    assert [x[:2] for x in slots(db, tid)][:3] == [("Jannik Sinner", None), ("Taylor Fritz", "Casper Ruud"), ("Daniil Medvedev", "Holger Rune")]
+    assert len(inbox) == 1
     text = inbox[0]["text"]
-    assert "QF, матч 1: в PDF bye, у нас пусто" in text and "QF, матч 2: в PDF WC Taylor Fritz, у нас Квалифаер" in text
+    assert "QF, матч 1: в PDF bye, у нас пусто" in text and "QF, матч 2: Taylor Fritz" in text
     assert "победитель" not in text
     everything = draw(client, h, tid)["differences"]
     assert all(d["match_id"] for d in everything)
@@ -377,3 +379,62 @@ def test_flags_in_player_draw(client, admin_headers, site, db, clock):
     pick = lambda n, name: SimpleNamespace(round="QF", match_number=n, predicted_winner=name)  # noqa: E731
     out = v2.save_picks(db, t, 5, [pick(2, "Т. Фритц"), pick(3, "🇷🇺 Д. Медведев")])
     assert [p.predicted_winner for p in out] == ["🇺🇸 Т. Фритц", "🇷🇺 Д. Медведев"]
+
+
+def test_two_qualifiers_in_one_match(client, admin_headers, site, db, clock, inbox):
+    """На экране оба «Квалифаер», а прогнозы на них разные и остаются при них, когда появляются фамилии."""
+    from types import SimpleNamespace
+
+    from services import bracket_v2_public as v2
+    h = admin_headers
+    hand = client.post("/admin/players", json={"name_en": "Квалифаер"}, headers=h).json()["id"]  # заведён руками, без русского имени
+    tid = make(client, h)
+    db.add_all([User(user_id=5, username="u"), User(user_id=6, username="v")])
+    db.commit()
+    client.post(f"/admin/tournaments/{tid}/draw", json={"draw_size": 8}, headers=h)
+    m2 = draw(client, h, tid)["rounds"][0]["matches"][1]["id"]
+    r = client.patch(f"/admin/matches/{m2}", json={"player1_id": hand, "player2_id": hand}, headers=h)
+    assert r.status_code == 200 and not [i for i in r.json()["issues"] if i["match_id"] == m2]
+    both = r.json()["rounds"][0]["matches"][1]
+    assert both["player1"]["name_ru"] == both["player2"]["name_ru"] == "Квалифаер" and both["player1"]["id"] != both["player2"]["id"]
+    assert client.get("/admin/players?q=валифаер", headers=h).json()["total"] == 1
+
+    db.expire_all()
+    t = db.get(Tournament, tid)
+    t.status = TournamentStatus.ACTIVE
+    db.commit()
+    row = v2.legacy_rows(db, t)[0][1]
+    assert row.player1 != row.player2 and all(x.strip("\u200b\u200c") == "Квалифаер" for x in (row.player1, row.player2))
+    pick = lambda n, name, rnd="QF": SimpleNamespace(round=rnd, match_number=n, predicted_winner=name)  # noqa: E731
+    v2.save_picks(db, t, 5, [pick(2, row.player1), pick(1, row.player1, "SF")])
+    v2.save_picks(db, t, 6, [pick(2, row.player2)])
+
+    # Первого вписали руками, второго принёс PDF
+    fritz = client.post("/admin/players", json={"name_en": "Taylor Fritz"}, headers=h).json()["id"]
+    client.patch(f"/admin/matches/{m2}", json={"player1_id": fritz, "player2_id": both["player2"]["id"]}, headers=h)
+    site.put(make_pdf([ROWS[0], ROWS[1], ("Q", "Qualifier", ""), *ROWS[3:5], ("Q", "Qualifier", ""), *ROWS[6:]]))
+    clock()
+    db.expire_all()
+    names = {p.id: p.name_en for p in db.query(Player)}
+    mine = lambda u: [names[p.player_id] for p in db.query(BracketPick).filter_by(tournament_id=tid, user_id=u).order_by(BracketPick.round_no)]  # noqa: E731
+    assert slots(db, tid)[1][:2] == ("Taylor Fritz", "Casper Ruud") and slots(db, tid)[2][:2] == ("Daniil Medvedev", "Qualifier")
+    assert mine(5) == ["Taylor Fritz", "Taylor Fritz"] and mine(6) == ["Casper Ruud"]
+    assert not [d for d in draw(client, h, tid)["differences"] if "матч 2" in d["label"] and d["ours"] == "Taylor Fritz"]
+    # Страница открыта со старыми именами: сохранение понимает, кто теперь на этом месте
+    out = v2.save_picks(db, db.get(Tournament, tid), 6, [pick(2, row.player1)])
+    assert [p.predicted_winner for p in out] == ["Taylor Fritz"]
+
+
+def test_old_shared_qualifier_is_split(client, admin_headers, site, db, clock):
+    tid = make(client, admin_headers)
+    client.post(f"/admin/tournaments/{tid}/draw", json={"draw_size": 8}, headers=admin_headers)
+    db.add_all([Player(id=900, name_en="Квалифаер"), User(user_id=5, username="u")])
+    db.flush()
+    db.query(BracketMatch).filter(BracketMatch.tournament_id == tid, BracketMatch.round_no == 1, BracketMatch.position.in_((1, 4))).update(
+        {"player2_id": 900, "locked": True})
+    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=4, player_id=900))
+    db.commit()
+    clock()
+    db.expire_all()
+    a, b = [m.player2_id for m in db.query(BracketMatch).filter_by(tournament_id=tid, round_no=1).order_by(BracketMatch.position)][::3]
+    assert a != b and db.query(BracketPick).filter_by(tournament_id=tid).one().player_id == b
