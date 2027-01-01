@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Optional
@@ -72,8 +73,13 @@ def _matches(db: Session, t: Tournament) -> list[BracketMatch]:
             .order_by(BracketMatch.round_no, BracketMatch.position).all())
 
 
+def _no_flag(name: str) -> str:
+    return re.sub("^[\U0001F1E6-\U0001F1FF]{2}\\s*", "", name.strip())
+
+
 def display_names(db: Session, matches: list[BracketMatch]) -> dict[int, str]:
-    """ID игрока -> имя для экрана. Если два игрока выглядят одинаково, у обоих полное английское имя."""
+    """ID игрока -> имя для экрана, с флагом впереди. Если два игрока выглядят одинаково, у обоих полное английское имя."""
+    from services.daily_admin import display_name, flag_of
     ids = {pid for m in matches for pid in (m.player1_id, m.player2_id, m.winner_id) if pid}
     if not ids:
         return {}
@@ -84,9 +90,10 @@ def display_names(db: Session, matches: list[BracketMatch]) -> dict[int, str]:
         counts[name.lower()] = counts.get(name.lower(), 0) + 1
     out = {}
     for p in players:
-        name = base[p.id]
-        if counts[name.lower()] > 1:
-            name = p.name_en if p.name_en.strip().lower() != name.lower() else f"{p.name_en} #{p.id}"
+        name = display_name(p).strip()
+        if counts[base[p.id].lower()] > 1:
+            name = p.name_en if p.name_en.strip().lower() != base[p.id].lower() else f"{p.name_en} #{p.id}"
+            name = f"{flag_of(p)} {name}".strip()
         out[p.id] = name
     return out
 
@@ -158,6 +165,10 @@ def save_picks(db: Session, t: Tournament, user_id: int, picks: list) -> list:
     matches = _matches(db, t)
     names = display_names(db, matches)
     by_name = {v: k for k, v in names.items()}
+    # Сетку открыли раньше, чем у игрока появился или сменился флаг: узнаём его по имени без флага
+    plain: dict[str, list[int]] = {}
+    for k, v in names.items():
+        plain.setdefault(_no_flag(v), []).append(k)
     by_label = {round_label(t.draw_size, r): r for r in range(1, rounds_count(t.draw_size) + 1)}
     slots = {(m.round_no, m.position) for m in matches}
 
@@ -168,7 +179,8 @@ def save_picks(db: Session, t: Tournament, user_id: int, picks: list) -> list:
         rno = by_label.get(p.round)
         if rno is None or (rno, p.match_number) not in slots:
             raise HTTPException(400, f"Нет такого матча: {p.round} {p.match_number}")
-        pid = by_name.get(p.predicted_winner)
+        same = plain.get(_no_flag(p.predicted_winner), [])
+        pid = by_name.get(p.predicted_winner) or (same[0] if len(same) == 1 else None)
         if pid is None:
             raise HTTPException(400, f"Игрока «{p.predicted_winner}» нет в сетке")
         chosen[(rno, p.match_number)] = pid

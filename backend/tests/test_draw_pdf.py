@@ -353,3 +353,27 @@ def test_api_is_only_a_fallback(client, admin_headers, site, db, clock, monkeypa
     other = make(client, h, tag="WTA", name="Т", schedule_url="https://www.protennislive.com/posting/2027/339/op.pdf")
     assert state(client, h, other)["file"] is None
     assert client.post(f"/admin/tournaments/{other}/draw-feed", headers=h).status_code == 400
+
+
+def test_flags_in_player_draw(client, admin_headers, site, db, clock):
+    """Флаг приложение берёт из начала имени. Страны у игрока нет: берём из файла, у россиян со списка игроков."""
+    from types import SimpleNamespace
+
+    from services import bracket_v2_public as v2
+    db.add_all([Player(name_en="Jannik Sinner", name_ru="Я. Синнер"), Player(name_en="Daniil Medvedev", name_ru="Д. Медведев"),
+                Player(name_en="Taylor Fritz", name_ru="🇺🇸 Т. Фритц"), User(user_id=5, username="u")])
+    db.commit()
+    tid = make(client, admin_headers)
+    site.put(make_pdf())
+    clock()
+    db.expire_all()
+    t = db.get(Tournament, tid)
+    names = v2.display_names(db, v2._matches(db, t))
+    assert set(names.values()) == {"🇮🇹 Я. Синнер", "🇺🇸 Т. Фритц", "🇳🇴 Casper Ruud", "🇷🇺 Д. Медведев", "🇩🇰 Holger Rune", "🇩🇪 Alexander Zverev"}
+    # Страницу открыли до появления флагов: прогноз с прежним именем сохраняется
+    t.status = TournamentStatus.ACTIVE
+    t.picks_close_at = None
+    db.commit()
+    pick = lambda n, name: SimpleNamespace(round="QF", match_number=n, predicted_winner=name)  # noqa: E731
+    out = v2.save_picks(db, t, 5, [pick(2, "Т. Фритц"), pick(3, "🇷🇺 Д. Медведев")])
+    assert [p.predicted_winner for p in out] == ["🇺🇸 Т. Фритц", "🇷🇺 Д. Медведев"]
