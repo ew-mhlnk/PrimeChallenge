@@ -555,6 +555,7 @@ def refresh(db: Session, t: Tournament, now: Optional[datetime] = None, force: b
 
 def run_draw_feed(now: Optional[datetime] = None) -> None:
     from database.db import SessionLocal
+    from services import draw_post
 
     now = now or _now()
     with SessionLocal() as db:
@@ -571,6 +572,7 @@ def run_draw_feed(now: Optional[datetime] = None) -> None:
             except Exception as e:  # один турнир не должен останавливать остальные
                 db.rollback()
                 logger.error(f"[T{tid}] draw feed: {type(e).__name__}: {e}")
+        draw_post.run(db, now)  # пост с новой сеткой на проверку админам
 
 
 # ---------- админка ----------

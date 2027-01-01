@@ -11,6 +11,7 @@ import { readListView, useListView } from '@/components/admin/useListView';
 import PageHeader from '@/components/admin/PageHeader';
 import StatusBadge from '@/components/admin/StatusBadge';
 import DateRangeFields from '@/components/admin/DateRangeFields';
+import { DrawPostsButton } from '@/components/admin/DrawPosts';
 import LegacyDrawSync from '@/components/admin/LegacyDrawSync';
 import LegacyGaps from '@/components/admin/LegacyGaps';
 import ImageField from '@/components/admin/ImageField';
@@ -251,6 +252,7 @@ export default function TournamentsPage() {
   return (
     <>
       <PageHeader title="Турниры" description="Турниры сезона ведутся здесь. Прошлые сезоны лежат в архиве.">
+        <DrawPostsButton />
         <Button onClick={() => setCreating(true)}><Plus /> Новый турнир</Button>
       </PageHeader>
 

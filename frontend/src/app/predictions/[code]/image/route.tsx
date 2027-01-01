@@ -1,33 +1,12 @@
 import { ImageResponse } from 'next/og';
-import sharp from 'sharp';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { fetchCard } from '@/lib/predictionCard';
 import type { Card } from '@/lib/predictions';
 import { Lang, toLang } from '@/lib/lang';
+import { loadFlags, loadFonts, loadLogo, toJpeg } from '@/lib/ogAssets';
 import { LINK, LinkBanner, STORY, StoryBanner } from '@/components/predictions/banners';
 
 // Картинка с предсказаниями: ?format=story (1080×1920) link (1200×630, превью ссылки)
 // или photo (та же story в JPEG: другой формат в сообщениях бота Telegram не принимает). Язык ?lang=en, &download=1 — сохранить файлом.
-
-const file = (...path: string[]) => readFile(join(process.cwd(), ...path));
-
-// Шрифт читаем один раз на процесс. Кириллица и латиница лежат в разных файлах
-const fontFiles = ([600, 800, 900] as const).flatMap((weight) =>
-  [['OnestCyrillic', 'cyrillic'], ['OnestLatin', 'latin']].map(([name, subset]) => ({ weight, name, path: `onest-${subset}-${weight}-normal.woff` })));
-let fontsOnce: ReturnType<typeof readFonts> | null = null;
-const readFonts = () => Promise.all(fontFiles.map(async ({ weight, name, path }) => (
-  { name, weight, style: 'normal' as const, data: await file('assets', 'fonts', path) })));
-const loadFonts = () => (fontsOnce ??= readFonts());
-
-const svg = (data: Buffer) => `data:image/svg+xml;base64,${data.toString('base64')}`;
-
-async function loadFlags(card: Card): Promise<Record<string, string>> {
-  const codes = new Set(card.rows.flatMap((r) => [r.m.country, r.w.country]).filter((c): c is string => !!c && /^[A-Z]{2}$/.test(c)));
-  // Страны игроков из справочника вводят руками: если такого флага нет, рисуем без него
-  const flags = await Promise.all([...codes].map(async (c) => [c, await file('public', 'flags', `${c}.svg`).then(svg).catch(() => '')]));
-  return Object.fromEntries(flags.filter(([, src]) => src));
-}
 
 /** Эмодзи и редкие символы next/og пытается скачать из интернета, поэтому в имени оставляем только то, что есть в шрифте */
 const cleanName = (raw: string) => {
@@ -49,7 +28,7 @@ function cached(key: string, make: () => Promise<Uint8Array<ArrayBuffer>>) {
 }
 
 async function draw(card: Card, lang: Lang, link: boolean) {
-  const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card), file('public', 'logo.svg').then(svg)]);
+  const [fonts, flags, logo] = await Promise.all([loadFonts(), loadFlags(card.rows.flatMap((r) => [r.m.country, r.w.country])), loadLogo()]);
   const props = { card, lang, name: cleanName(card.name), flags, logo };
   const image = new ImageResponse(link ? <LinkBanner {...props} /> : <StoryBanner {...props} />, { ...(link ? LINK : STORY), fonts });
   return new Uint8Array(await image.arrayBuffer());
@@ -67,7 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const key = `${lang}|${code}|${JSON.stringify(card)}`;
   const png = () => cached(`${format === 'link' ? 'link' : 'story'}|${key}`, () => draw(card, lang, format === 'link'));
   const jpeg = format === 'photo';
-  const body = jpeg ? await cached(`photo|${key}`, async () => new Uint8Array(await sharp(await png()).jpeg({ quality: 90, chromaSubsampling: '4:4:4' }).toBuffer())) : await png();
+  const body = jpeg ? await cached(`photo|${key}`, async () => toJpeg(await png())) : await png();
 
   const headers: Record<string, string> = {
     'Content-Type': jpeg ? 'image/jpeg' : 'image/png',

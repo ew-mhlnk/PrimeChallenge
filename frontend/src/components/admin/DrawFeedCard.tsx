@@ -9,6 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { api, DrawFeedState, Tournament } from './api';
+import { DrawPostRow } from './DrawPosts';
 import { Field, formatDateTime } from './Field';
 import { SiteLink } from './SiteCheck';
 import { useCached } from './useCached';
@@ -117,6 +118,7 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
             {data.off ? 'Включить автообновление' : 'Выключить автообновление'}
           </Button>
         </div>
+        <DrawPostRow tid={t.id} />
         {data.issues.length > 0 && (
           <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
             <p className="mb-2 text-warning">Не сошлось с {data.source === 'pdf' ? 'PDF' : 'API'}, проверь на вкладке «Сетка»:</p>

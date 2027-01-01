@@ -94,6 +94,8 @@ class User(Base):
     lang = Column(String(2), nullable=True)  # ru | en: язык интерфейса при последнем открытии мини-аппа
     # Админ попросил бота писать ему, когда расписание вышло или изменилось (services/schedule_notify.py)
     notify_schedule = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+    # То же про основные сетки: бот присылает готовый пост на проверку (services/draw_post.py)
+    notify_draws = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     # Когда пользователь появился в базе. У старых — дата первого прогноза, если он был (миграция 0009).
     created_at = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
 
@@ -437,6 +439,33 @@ class ScheduleSheet(Base):
     missing = Column(JSON, nullable=False, default=list, server_default="[]")  # кого нет в Players
     synced_at = Column(DateTime(timezone=True), nullable=True)
     error = Column(String(300), nullable=True)
+
+
+class DrawPost(Base):
+    """Пост с основной сеткой турнира для Telegram-канала (services/draw_post.py). В канал его отправляет бот
+    (bot/draw_publish.py), и только когда админ нажал «Опубликовать»."""
+    __tablename__ = "draw_posts"
+    tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), primary_key=True)
+    version = Column(String(40), nullable=False)  # отпечаток первого круга: другой, когда сетка изменилась
+    token = Column(String(16), nullable=False)    # выпуск поста: по старым кнопкам устаревшая сетка не уйдёт
+    card = Column(JSON, nullable=False)           # что рисовать на картинке
+    state = Column(String(10), nullable=False, default="new", server_default="new")  # new | sent | published | skipped
+    drafts = Column(JSON, nullable=False, default=dict, server_default="{}")  # Telegram ID админа -> [ID сообщений поста]
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+    tries = Column(Integer, nullable=False, default=0, server_default="0")
+    tried_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(String(300), nullable=True)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    published_by = Column(BigInteger, nullable=True)
+
+
+class DrawPostSettings(Base):
+    """Куда и с каким текстом публиковать сетки. Строка одна, id = 1."""
+    __tablename__ = "draw_post_settings"
+    id = Column(Integer, primary_key=True)
+    channel = Column(String(64), nullable=True)  # @имя или числовой ID
+    channel_title = Column(String(200), nullable=True)
+    template = Column(Text, nullable=True)       # пусто: текст из кода
 
 
 class H2H(Base):

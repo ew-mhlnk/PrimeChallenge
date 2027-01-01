@@ -321,6 +321,24 @@ export type ScheduleSheetState = {
   email: string | null; // почта сервера: ей нужен доступ редактора, если таблица закрыта
 };
 
+/** Посты с основными сетками для Telegram-канала (backend/services/draw_post.py). */
+export type DrawPostsState = {
+  on: boolean; // бот пишет этому админу
+  channel: string | null;
+  channel_title: string | null;
+  template: string;
+  default_template: string;
+  fields: string[];
+  bot: string;
+};
+
+export type DrawPostState = {
+  state: 'new' | 'sent' | 'published' | 'skipped' | null;
+  sent_at: string | null;
+  published_at: string | null;
+  error: string | null;
+};
+
 export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };
 
 /** Сверка справочника с листом Players (backend/services/players_check.py). */

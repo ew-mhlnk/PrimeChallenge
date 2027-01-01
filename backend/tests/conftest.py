@@ -40,7 +40,7 @@ def client(migrated):
 
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE bracket_picks, bracket_matches, players, admin_audit_log, "
-                          "leaderboard, user_scores, user_picks, true_draw, images, daily_picks, daily_leaderboard, daily_matches, tournaments, schedule_terms, schedule_sheet, users RESTART IDENTITY CASCADE"))
+                          "leaderboard, user_scores, user_picks, true_draw, images, daily_picks, daily_leaderboard, daily_matches, tournaments, schedule_terms, schedule_sheet, draw_post_settings, users RESTART IDENTITY CASCADE"))
     from utils import cache
     cache.clear_local()  # id турниров начинаются заново, кэш прошлого теста не должен мешать
     app = FastAPI()
