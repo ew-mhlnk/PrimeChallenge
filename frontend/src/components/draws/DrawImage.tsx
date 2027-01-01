@@ -14,8 +14,8 @@ export const SIZE = { width: 1080, height: 1350 };
 const PART = 32;
 const BASE = '#0B0E14', SURFACE = '#141923', CHIP = '#232A38', TEXT = '#F2F5FA', MUTED = '#C9D0DC', DIM = '#7E889B', LIME = '#B8F227';
 const LINE = '#3A4458';
-// Игроки из этих стран выделены: канал русскоязычный. Страна приходит с листа Players, у туров флаг бывает нейтральным
-const OURS = new Set(['RU', 'BY', 'KZ']), OURS_TEXT = '#FFC24B', OURS_ROW = '#2A2620';
+// Игроки из этих стран выделены лаймом, больше на картинке лайма нет: канал русскоязычный. Страна приходит с листа Players, у туров флаг бывает нейтральным
+const OURS = new Set(['RU', 'BY', 'KZ']), OURS_ROW = '#1E2719';
 const TOUR = { ATP: '#1677FF', WTA: '#7C3AED', '': CHIP };
 
 export const partsOf = (card: DrawCard) => Math.max(1, card.slots.length / PART);
@@ -49,9 +49,9 @@ function Player({ s, flags, height }: { s: DrawSlot; flags: Record<string, strin
         : <div style={{ display: 'flex', width: 28, height: 28, borderRadius: 28, background: CHIP, marginRight: 12 }} />}
       <div style={{
         display: 'flex', fontSize: fit(name, 24, 23), lineHeight: 1.2, fontWeight: seeded ? 800 : 600, letterSpacing: -0.3, whiteSpace: 'nowrap',
-        color: ours ? OURS_TEXT : s.kind === 'player' ? TEXT : DIM,
+        color: ours ? LIME : s.kind === 'player' ? TEXT : DIM,
       }}>{name}</div>
-      {s.seed && <div style={{ display: 'flex', fontSize: seeded ? 22 : 18, fontWeight: 800, marginLeft: 12, color: seeded ? LIME : DIM }}>{clean(s.seed)}</div>}
+      {s.seed && <div style={{ display: 'flex', fontSize: seeded ? 22 : 18, fontWeight: 800, marginLeft: 12, color: seeded ? MUTED : DIM }}>{clean(s.seed)}</div>}
     </div>
   );
 }
@@ -101,7 +101,7 @@ export function DrawImage({ card, part, flags, logo }: { card: DrawCard; part: n
           <div style={{ display: 'flex', background: TOUR[card.tour] ?? CHIP, borderRadius: 12, padding: '7px 16px', fontSize: 24, lineHeight: 1.2, fontWeight: 800, marginRight: 18 }}>{clean(card.category.replace('-', ' '))}</div>
           <div style={{ display: 'flex', fontSize: 26, fontWeight: 600, color: MUTED }}>{about}</div>
         </div>
-        <div style={{ display: 'flex', fontSize: 26, fontWeight: 800, color: LIME }}>{label}</div>
+        <div style={{ display: 'flex', fontSize: 26, fontWeight: 800, color: MUTED }}>{label}</div>
       </div>
       <div style={abs({ left: PAD, top: 108, width: SIZE.width - PAD * 2, alignItems: 'center' })}>
         {/* eslint-disable-next-line @next/next/no-img-element */}

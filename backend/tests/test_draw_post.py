@@ -38,7 +38,8 @@ def db(client, monkeypatch):
     with SessionLocal() as s:
         s.add_all([User(user_id=1, first_name="A", notify_draws=True), User(user_id=2, first_name="B")])
         t = Tournament(name="🇭🇰 Гонконг Ж", type="WTA 250", tag="WTA", surface="Хард", draw_size=32, bracket_mode="v2",
-                       start_date=date(2027, 1, 4), end_date=date(2027, 1, 10), draw_feed={"loaded_at": "x"})
+                       start_date=date(2027, 1, 4), end_date=date(2027, 1, 10), draw_feed={"loaded_at": "x"},
+                       defending_champion="А. Соболенко", description="Жара & шум.")
         s.add(t)
         s.flush()
         fill(s, t)
@@ -73,7 +74,8 @@ def test_draft_once_and_again_when_draw_changes(db, tg):
     p = post(db)
     first = p.token
     text = tg.calls[0][1]["caption"]
-    assert text.startswith("🎾 Сетка WTA 250 🇭🇰 Гонконг\n📅 4–10 января") and "1. " in text and "startapp=t_" in text
+    assert text == ("🎾 Сетка турнира WTA-250 в 🇭🇰 Гонконге\n\nℹ Покрытие: хард\n🏆 Действующий чемпион: Арина Соболенко\n\nЖара &amp; шум.\n\n"
+                    "👻 Участвуйте в фентези-челлендже, где вы сможете угадать победителя турнира - @testbot и на сайте tennischallenge.online")
     assert p.state == "sent" and p.drafts == {"1": [101]}
     buttons = json.loads(tg.calls[1][1]["reply_markup"])["inline_keyboard"]
     assert buttons[0][0] == {"text": "✅ Опубликовать в «Канал»", "callback_data": f"draw:pub:{p.tournament_id}:{first}"}
@@ -128,10 +130,34 @@ def test_big_draw_is_an_album(db, tg):
 
 def test_slam_says_men_or_women(db, tg):
     t = db.query(Tournament).one()
-    t.name, t.type, t.tag = "🇦🇺 Australian Open Ж", "ТБШ", "WTA"
+    t.name, t.type, t.tag = "🇦🇺 Australian Open Ж", "Grand Slam", "ТБШ"
     db.commit()
     dp.run(db, NOW)
-    assert post(db).card["title"] == "🇦🇺 Australian Open, женщины" and post(db).card["category"] == "ТБШ, женщины"
+    card = post(db).card
+    assert (card["title"], card["category"], card["tour"]) == ("Большого шлема 🇦🇺 Australian Open, женщины", "ТБШ, женщины", "WTA")
+
+
+def test_empty_fields_are_skipped_and_reported(db, tg):
+    t = db.query(Tournament).one()
+    t.defending_champion, t.description = "-", None
+    db.delete(db.get(DrawPostSettings, 1))
+    db.commit()
+    dp.run(db, NOW)
+    text, control = tg.calls[0][1]["caption"], tg.calls[1][1]
+    assert "чемпион:" not in text and "\n\n\n" not in text
+    assert "нет поля «чемпион»; нет поля «описание»" in control["text"]
+    assert "reply_markup" not in control and "перешли пост" in control["text"]  # канала нет: пересылают руками
+
+
+def test_long_description_is_cut_by_sentence(db):
+    card = {"title": "🇫🇷", "dates": "", "surface": "Хард", "champion": "X", "description": "Очень длинное предложение & точка. " * 40, "slots": []}
+    text, notes = dp.caption(card, 1, None)
+    assert 900 < dp._length(text) <= dp.CAPTION_LIMIT and "точка.\n\n👻" in text and "не поместились" in notes[0]
+
+
+def test_city_forms():
+    forms = {c: dp.where(c) for c in ("Париж", "Майорка", "Ухань", "Афины", "Кицбюэль", "Буэнос-Айрес", "Сан-Паулу", "Вена", "Казань")}
+    assert list(forms.values()) == ["в Париже", "на Майорке", "в Ухани", "в Афинах", "в Кицбюэле", "в Буэнос-Айресе", "в Сан-Паулу", "в Вене", ""]
 
 
 def test_image_failure_backs_off_then_tells(db, tg):
@@ -165,7 +191,7 @@ def test_admin_settings(client, admin_headers, db, monkeypatch):
     assert (r["channel"], r["channel_title"], r["on"]) == ("@tennis_ch", "Теннис", True)
     assert client.put(url, headers=h, json={**body, "template": "{дата}"}).status_code == 400
     assert client.put(url, headers=h, json={**body, "channel": "https://t.me/+AbCdEf"}).status_code == 400
-    assert dp.caption({"title": "A&B", "dates": "", "surface": "", "slots": []}, 1, body["template"]) == "Сетка A&amp;B &lt;3"
+    assert dp.caption({"title": "A&B", "dates": "", "surface": "", "champion": "", "description": "", "slots": []}, 1, body["template"])[0] == "Сетка A&amp;B &lt;3"
 
 
 def test_admin_resend(client, admin_headers, db, tg):

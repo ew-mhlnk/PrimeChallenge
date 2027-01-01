@@ -39,8 +39,8 @@ function DrawPostsForm({ data, onSaved }: { data: DrawPostsState; onSaved: (d: D
         <Checkbox checked={on} onCheckedChange={(v) => setOn(v === true)} />
         Присылать мне в бота новые сетки на проверку
       </label>
-      <Field label="Канал" hint={data.channel_title && channel === data.channel ? `Подключён: ${data.channel_title}`
-        : `Сначала добавь бота${data.bot ? ` @${data.bot}` : ''} в администраторы канала с правом публиковать.`}>
+      <Field label="Канал, не обязательно" hint={data.channel_title && channel === data.channel ? `Подключён: ${data.channel_title}`
+        : `Без канала пост можно переслать руками. Чтобы под ним была кнопка «Опубликовать», добавь бота${data.bot ? ` @${data.bot}` : ''} в администраторы канала.`}>
         <Input aria-label="Канал" value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="https://t.me/имя_канала" maxLength={200} />
       </Field>
       <div className="grid gap-2">
@@ -55,7 +55,7 @@ function DrawPostsForm({ data, onSaved }: { data: DrawPostsState; onSaved: (d: D
       </div>
       <Button type="submit" disabled={busy} className="justify-self-start">Сохранить</Button>
       <p className="border-t pt-4 text-sm text-muted-foreground">
-        Вышла основная сетка, бот присылает тебе картинку с текстом. В канал пост уходит, только когда ты нажмёшь под ним «Опубликовать».
+        Вышла основная сетка, бот присылает тебе картинку с текстом. Сам он в канал ничего не отправляет. Покрытие, чемпион и описание берутся из карточки турнира, пустые строки пропускаются.
       </p>
     </form>
   );

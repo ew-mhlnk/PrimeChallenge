@@ -14,15 +14,17 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from html import escape
+from html import escape, unescape
 from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, DrawPost, DrawPostSettings, Tournament, TournamentStatus, User
-from services import schedule_post, schedule_sheet
+from services import player_directory, schedule_post, schedule_sheet
+from services.english import _CITIES
 from services.prediction_share import SITE, ShareError, _call, _load_image
+from services.profile_cabinet import category_of
 from services.team_event import is_team_event
 from services.tournament_meta import format_dates
 from utils.site_auth import bot_id, bot_username
@@ -35,14 +37,19 @@ MAX_TRIES = 6
 PART = 32                             # мест на одной картинке: больше в ленте Telegram не прочитать
 SEEDS = 4
 CAPTION_LIMIT = 1024
-TEMPLATE = """🎾 Сетка {турнир}
-📅 {даты}
+BOT = "prime_challenge_bot"
+TEMPLATE = """🎾 Сетка турнира {турнир}
 
-Первые номера посева:
-{посев}
+ℹ Покрытие: {покрытие}
+🏆 Действующий чемпион: {чемпион}
 
-{ссылка}"""
-FIELDS = ("турнир", "даты", "покрытие", "посев", "ссылка")
+{описание}
+
+👻 Участвуйте в фентези-челлендже, где вы сможете угадать победителя турнира - @{бот} и на сайте {сайт}"""
+FIELDS = ("турнир", "покрытие", "чемпион", "описание", "даты", "посев", "бот", "сайт", "ссылка")
+# Город в посте стоит в предложном падеже. Остальные города из английского словаря склоняются по окончанию
+_WHERE = {"Афины": "Афинах", "Яссы": "Яссах", "Ухань": "Ухани", "Шарлотт": "Шарлотт", "Алматы": "Алматы"}
+_ISLANDS = {"Майорка", "Мальорка"}
 
 
 # ---------- содержание ----------
@@ -62,8 +69,45 @@ def _ready(matches: list[BracketMatch]) -> bool:
     return places > 0 and sum(bool(p) for m in matches for p in (m.player1_id, m.player2_id)) >= places * 0.6
 
 
+def where(city: str) -> str:
+    """«в Париже», «на Майорке». Незнакомый город не склоняем: пусто."""
+    if city not in _CITIES:
+        return ""
+    form = _WHERE.get(city) or (city[:-1] + "е" if city[-1] in "аяьй" else city if city[-1] in "оуиеэыю" else city + "е")
+    return f"{'на' if city in _ISLANDS else 'в'} {form}"
+
+
+def _tour(t: Tournament) -> str:
+    """У Шлемов тег «ТБШ», чья это сетка, видно по названию («Australian Open Ж») или по выбранному турниру API."""
+    if m := re.search("ATP|WTA", f"{t.tag or ''} {t.type or ''}", re.I):
+        return m[0].upper()
+    if m := re.search(r"\s([ЖМ])$", (t.name or "").strip()):
+        return "WTA" if m[1] == "Ж" else "ATP"
+    m = re.match("ATP|WTA", str((t.draw_feed or {}).get("label") or ""))
+    return m[0] if m else ""
+
+
+def _champion(names: schedule_post.Names, raw: Optional[str], tour: str) -> str:
+    """В карточке пишут «А. Соболенко», в пост нужно имя целиком. Подходят двое или никто: оставляем как есть."""
+    text = " ".join((raw or "").split())
+    if not re.search("[A-Za-zА-Яа-яЁё]", text):
+        return ""
+    m = re.fullmatch(r"([А-ЯЁ])\. ([^()]+)", text)
+    if not m:
+        return text
+    key = lambda s: s.lower().replace("ё", "е")  # noqa: E731
+    side = {key(r["name"]) for r in names.sides.get(player_directory.SIDE.get(tour, ""), names.sheet).rows}
+    for fits in (lambda n: n.partition(" ")[2] == key(m[2]), lambda n: n.endswith(" " + key(m[2]))):
+        found = {r["name"] for r in names.sheet.rows if key(r["name"])[0] == key(m[1]) and fits(key(r["name"]))}
+        if len(found) > 1:
+            found = {n for n in found if key(n) in side}
+        if len(found) == 1:
+            return found.pop()
+    return text
+
+
 def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
-    names = schedule_post.Names(db)
+    names, tour = schedule_post.Names(db), _tour(t)
     slots = []
     for m in matches:
         for p, seed in ((m.player1, m.seed1), (m.player2, m.seed2)):
@@ -71,18 +115,22 @@ def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
                 kind = "bye" if m.status == "bye" else "q"
                 slots.append({"kind": kind, "seed": "", "name": "", "country": "", "text": "BYE" if kind == "bye" else "Квалифаер"})
                 continue
-            text = names.player({"name": p.name_en, "country": p.country, "player_id": p.id}, t.tag)
+            text = names.player({"name": p.name_en, "country": p.country, "player_id": p.id}, tour)
             mark = re.match("[\U0001F1E6-\U0001F1FF]{2}", text)
             slots.append({"kind": "player", "seed": seed or "", "name": text[2:].strip() if mark else text, "text": text,
                           "country": "".join(chr(ord(c) - 0x1F1E6 + 65) for c in mark[0]) if mark else ""})
     flag = re.search("[\U0001F1E6-\U0001F1FF]{2}", t.name or "")
-    tour = re.search("ATP|WTA", f"{t.tag or ''} {t.type or ''}", re.I)
-    title, category = schedule_post._title(t), schedule_sheet._category(t)
-    if tour and not re.search("ATP|WTA", category):  # у Шлемов две сетки с одним названием
-        who = "мужчины" if tour[0].upper() == "ATP" else "женщины"
-        title, category = f"{title}, {who}", f"{category}, {who}"
-    return {"name": schedule_sheet._name(t), "title": title, "category": category,
-            "tour": tour[0].upper() if tour else "", "surface": (t.surface or "").strip(),
+    name, category = schedule_sheet._name(t), schedule_sheet._category(t)
+    mark = f"{flag[0]} " if flag else ""
+    if category_of(t) == "ТБШ":  # у Шлемов две сетки с одним названием
+        who = {"ATP": ", мужчины", "WTA": ", женщины"}.get(tour, "")
+        title, category = f"Большого шлема {mark}{name}{who}", f"ТБШ{who}"
+    elif place := where(name):
+        title = f"{category} {place.split()[0]} {mark}{place.split(' ', 1)[1]}".strip()
+    else:
+        title = f"{category} {mark}{name}".strip()
+    return {"name": name, "title": title, "category": category, "tour": tour, "surface": (t.surface or "").strip(),
+            "champion": _champion(names, t.defending_champion, tour), "description": (t.description or "").strip(),
             "country": "".join(chr(ord(c) - 0x1F1E6 + 65) for c in flag[0]) if flag else "",
             "dates": format_dates(t.start_date, t.end_date) or t.dates or "", "slots": slots,
             "missing": [m["en"] for m in names.missing.values()]}
@@ -92,16 +140,40 @@ def parts_of(card: dict) -> int:
     return max(1, len(card["slots"]) // PART)
 
 
-def caption(card: dict, tid: int, template: Optional[str]) -> str:
-    """HTML для Telegram."""
+def _length(html: str) -> int:
+    """Как считает Telegram: без разметки, в знаках UTF-16 (флаг занимает четыре)."""
+    return len(unescape(re.sub(r"<[^>]+>", "", html)).encode("utf-16-le")) // 2
+
+
+def _fill(template: str, values: dict[str, str]) -> str:
+    """Строку, в которой подставить нечего, убираем целиком: «Действующий чемпион: » без имени не нужен."""
+    lines = []
+    for line in escape(template, quote=False).split("\n"):
+        used = [x.lower() for x in re.findall(r"\{(\w+)\}", line)]
+        if all(values.get(x, "?") for x in used):
+            lines.append(re.sub(r"\{(\w+)\}", lambda m: values.get(m[1].lower(), m[0]), line))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def caption(card: dict, tid: int, template: Optional[str]) -> tuple[str, list[str]]:
+    """HTML для Telegram и чего в нём не хватает."""
+    template = template or TEMPLATE
     seeds = sorted((int(s["seed"]), s["text"]) for s in card["slots"] if s["seed"].isdigit())[:SEEDS]
-    bot = bot_username()
-    link = f"https://t.me/{bot}?startapp=t_{tid}" if bot else f"{SITE}/tournament/{tid}"
-    values = {"турнир": escape(card["title"]), "даты": escape(card["dates"]), "покрытие": escape(card["surface"]),
-              "посев": "\n".join(f"{n}. {escape(text)}" for n, text in seeds),
-              "ссылка": f'<a href="{link}">Сделать прогноз на сетку</a>'}
-    text = escape(template or TEMPLATE, quote=False)
-    return re.sub(r"\{(\w+)\}", lambda m: values.get(m[1].lower(), m[0]), text).strip()
+    bot = bot_username() or BOT
+    values = {"турнир": escape(card["title"]), "даты": escape(card["dates"]), "покрытие": escape(card["surface"].lower()),
+              "чемпион": escape(card["champion"]), "описание": escape(card["description"], quote=False),
+              "посев": "\n".join(f"{n}. {escape(text)}" for n, text in seeds), "бот": bot, "сайт": SITE.removeprefix("https://"),
+              "ссылка": f'<a href="https://t.me/{bot}?startapp=t_{tid}">Сделать прогноз на сетку</a>'}
+    used = {x.lower() for x in re.findall(r"\{(\w+)\}", template)}
+    notes = [f"нет поля «{x}»" for x in FIELDS if x in used and not values[x]]
+    text = _fill(template, values)
+    sentences = re.split(r"(?<=[.!?…])\s+", card["description"])
+    if _length(text) > CAPTION_LIMIT and "описание" in used:
+        notes.append("описание длинное, последние предложения не поместились")
+        while _length(text) > CAPTION_LIMIT and sentences:
+            sentences.pop()
+            text = _fill(template, {**values, "описание": escape(" ".join(sentences), quote=False)})
+    return text, notes
 
 
 # ---------- черновик ----------
@@ -135,14 +207,18 @@ def _images(post: DrawPost) -> list[bytes]:
     return out
 
 
-def _control(db: Session, post: DrawPost) -> tuple[str, list]:
+def _control(db: Session, post: DrawPost, notes: list[str]) -> tuple[str, list]:
     cfg = db.get(DrawPostSettings, 1)
-    lines = [f"🎾 <b>Сетка готова: {escape(post.card['title'])}</b>"]
+    lines = ["🎾 <b>Сетка готова, пост выше</b>"]
+    if notes:
+        lines.append(f"Проверь текст: {escape('; '.join(notes))}. Поправь <a href=\"{SITE}/admin/tournaments/{post.tournament_id}?tab=settings\">карточку "
+                     "турнира</a> и нажми там «Прислать пост в бота».")
     if post.card["missing"]:
         lines.append(f"Без русского имени: {escape(', '.join(post.card['missing'][:10]))}.")
-    lines.append("Пост для канала выше. Другой текст: ответь на пост сообщением с новым текстом.")
+    lines.append("Другой текст: ответь на пост сообщением с новым текстом.")
     if not (cfg and cfg.channel):
-        lines.append(f'Чтобы появилась кнопка «Опубликовать», <a href="{SITE}/admin/tournaments?channel=1">укажи канал в админке</a>.')
+        album = "все картинки поста" if parts_of(post.card) > 1 else "пост"
+        lines.append(f"В канал: перешли {album} и выбери «Скрыть имя отправителя».")
         return "\n\n".join(lines), []
     key = f"{post.tournament_id}:{post.token}"
     return "\n\n".join(lines), [[{"text": f"✅ Опубликовать в «{(cfg.channel_title or cfg.channel)[:40]}»", "callback_data": f"draw:pub:{key}"}],
@@ -167,8 +243,8 @@ def deliver(db: Session, post: DrawPost, users: list[int], now: datetime) -> Non
     """Прислать пост на проверку. До вызова строка должна быть в базе: картинку сайт рисует по ней. Коммитит сам."""
     tid, token, drafts, errors = post.tournament_id, post.token, {}, []
     cfg = db.get(DrawPostSettings, 1)
-    text = caption(post.card, tid, cfg.template if cfg else None)
-    control, buttons = _control(db, post)
+    text, notes = caption(post.card, tid, cfg.template if cfg else None)
+    control, buttons = _control(db, post, notes)
     title = post.card["title"]
     last = post.tries + 1 >= MAX_TRIES
     db.commit()  # пока ждём Telegram, строку не держим
