@@ -37,7 +37,7 @@ function DrawPostsForm({ data, onSaved }: { data: DrawPostsState; onSaved: (d: D
     <form onSubmit={save} className="grid gap-5">
       <label className="flex min-h-11 items-center gap-3 text-sm">
         <Checkbox checked={on} onCheckedChange={(v) => setOn(v === true)} />
-        Присылать мне в бота новые сетки на проверку
+        Присылать мне в бота новые сетки и отличия от PDF
       </label>
       <Field label="Канал, не обязательно" hint={data.channel_title && channel === data.channel ? `Подключён: ${data.channel_title}`
         : `Без канала пост можно переслать руками. Чтобы под ним была кнопка «Опубликовать», добавь бота${data.bot ? ` @${data.bot}` : ''} в администраторы канала.`}>

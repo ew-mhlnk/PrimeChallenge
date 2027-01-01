@@ -82,6 +82,8 @@ export type Draw = {
   rounds: { round_no: number; label: string; matches: DrawMatch[] }[];
   champion: Player | null;
   issues: DrawIssue[];
+  differences?: { key: string; match_id: number; label: string; ours: string; theirs: string }[]; // чем отличается от PDF или API
+  compared_with?: string | null;
 };
 
 export type AuditEntry = {
@@ -282,7 +284,7 @@ export type DrawFeedState = {
   loaded_at: string | null;
   error: string | null;
   issues: string[];
-  replaced: { old: string; new: string; picks: number; at: string }[];
+  differences: number;
   locked: number;
   source: 'pdf' | 'api' | null;
   off: boolean;

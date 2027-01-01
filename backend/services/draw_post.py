@@ -36,6 +36,7 @@ QUIET = timedelta(minutes=10)         # сетку правят подряд: н
 MAX_TRIES = 6
 PART = 32                             # мест на одной картинке: больше в ленте Telegram не прочитать
 SEEDS = 4
+SHOW_CHANGES = 15
 CAPTION_LIMIT = 1024
 BOT = "prime_challenge_bot"
 TEMPLATE = """🎾 Сетка турнира {турнир}
@@ -117,7 +118,7 @@ def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
                 continue
             text = names.player({"name": p.name_en, "country": p.country, "player_id": p.id}, tour)
             mark = re.match("[\U0001F1E6-\U0001F1FF]{2}", text)
-            slots.append({"kind": "player", "seed": seed or "", "name": text[2:].strip() if mark else text, "text": text,
+            slots.append({"kind": "player", "id": p.id, "seed": seed or "", "name": text[2:].strip() if mark else text, "text": text,
                           "country": "".join(chr(ord(c) - 0x1F1E6 + 65) for c in mark[0]) if mark else ""})
     flag = re.search("[\U0001F1E6-\U0001F1FF]{2}", t.name or "")
     name, category = schedule_sheet._name(t), schedule_sheet._category(t)
@@ -178,6 +179,20 @@ def caption(card: dict, tid: int, template: Optional[str]) -> tuple[str, list[st
 
 # ---------- черновик ----------
 
+def _changes(old: list[dict], new: list[dict]) -> list[str]:
+    """Чем сетка отличается от той, что была в прошлом посте. Правка имени или перевода изменением не считается."""
+    if len(old) != len(new):
+        return [f"Размер сетки: {len(old)} → {len(new)}"]
+    who = lambda s: (s["kind"], s.get("id") or s["text"])  # noqa: E731
+    show = lambda s: f"{s['text']} ({s['seed']})" if s["seed"] else s["text"]  # noqa: E731
+    out = []
+    for i, (a, b) in enumerate(zip(old, new)):
+        same = who(a) == who(b) if "id" in a or a["kind"] != "player" else a["kind"] == b["kind"] and a["text"] == b["text"]
+        if not same or a["seed"] != b["seed"]:
+            out.append(f"матч {i // 2 + 1}: {show(a)} → {show(b)}")
+    return out
+
+
 def _refresh(db: Session, t: Tournament, force: bool = False) -> Optional[DrawPost]:
     """Привести строку поста к нынешней сетке. None: показывать пока нечего."""
     matches = _first_round(db, t)
@@ -190,7 +205,15 @@ def _refresh(db: Session, t: Tournament, force: bool = False) -> Optional[DrawPo
     if post is None:
         post = DrawPost(tournament_id=t.id, state="new", drafts={}, tries=0)
         db.add(post)
-    post.version, post.card = version, build_card(db, t, matches)
+    card, old = build_card(db, t, matches), post.card
+    if old and post.version != version:
+        # Прошлый пост не дошёл: сравниваем всё ещё с тем, который админ видел
+        base = old["slots"] if post.state != "new" else old.get("before")
+        if base:
+            card["before"], card["changes"] = base, _changes(base, card["slots"])
+    elif old and post.state == "new":
+        card.update({k: old[k] for k in ("before", "changes") if k in old})
+    post.version, post.card = version, card
     if force or post.state in ("new", "sent"):
         post.token, post.state, post.drafts = secrets.token_hex(6), "new", {}
         post.tries, post.tried_at, post.error, post.published_at, post.published_by = 0, None, None, None, None
@@ -209,7 +232,11 @@ def _images(post: DrawPost) -> list[bytes]:
 
 def _control(db: Session, post: DrawPost, notes: list[str]) -> tuple[str, list]:
     cfg = db.get(DrawPostSettings, 1)
-    lines = ["🎾 <b>Сетка готова, пост выше</b>"]
+    changes = post.card.get("changes") or []
+    lines = ["✏️ <b>Сетка изменилась, новый пост выше</b>" if changes else "🎾 <b>Сетка готова, пост выше</b>"]
+    if changes:
+        more = [f"и ещё {len(changes) - SHOW_CHANGES}"] if len(changes) > SHOW_CHANGES else []
+        lines.append("\n".join(f"• {escape(x)}" for x in changes[:SHOW_CHANGES] + more))
     if notes:
         lines.append(f"Проверь текст: {escape('; '.join(notes))}. Поправь <a href=\"{SITE}/admin/tournaments/{post.tournament_id}?tab=settings\">карточку "
                      "турнира</a> и нажми там «Прислать пост в бота».")

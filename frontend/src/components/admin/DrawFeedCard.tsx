@@ -86,7 +86,7 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
       <CardHeader>
         <CardTitle className="text-base">Загрузка сетки</CardTitle>
         <CardDescription>
-          Сервер сам берёт сетку из официального PDF тура: игроки, посев, bye, счёт. Проверяет файл раз в 5 минут с 4 дней до старта и до конца турнира, скачивает только новую версию. Матчи с ручной правкой и прогнозы не меняет.
+          Сервер сам берёт сетку из официального PDF тура: игроки, посев, bye, счёт. Проверяет файл раз в 5 минут с 4 дней до старта и до конца турнира, скачивает только новую версию. Заполняет только пустые места, а если что-то отличается, показывает это на вкладке «Сетка» и пишет в бота.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
@@ -119,14 +119,8 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
           </Button>
         </div>
         <DrawPostRow tid={t.id} />
-        {data.issues.length > 0 && (
-          <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-            <p className="mb-2 text-warning">Не сошлось с {data.source === 'pdf' ? 'PDF' : 'API'}, проверь на вкладке «Сетка»:</p>
-            <ul className="grid max-h-72 gap-1 overflow-y-auto">
-              {data.issues.map((x) => <li key={x} className="break-words">{x}</li>)}
-            </ul>
-          </div>
-        )}
+        {data.issues.map((x) => <p key={x} className="text-warning">{x}</p>)}
+        {data.differences > 0 && <p className="text-warning">Отличий от {data.source === 'pdf' ? 'PDF' : 'API'}: {data.differences}. Посмотреть и поправить можно на вкладке «Сетка».</p>}
         {data.source !== 'pdf' && (
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-full sm:w-80">
@@ -136,18 +130,6 @@ export default function DrawFeedCard({ t, onLoaded }: { t: Tournament; onLoaded:
               </Field>
             </div>
             {linked && <Button variant="ghost" onClick={() => run('PUT', { tournament_key: null })} disabled={busy}>Убрать</Button>}
-          </div>
-        )}
-        {data.replaced.length > 0 && (
-          <div>
-            <p className="mb-1 text-muted-foreground">Автоматические замены</p>
-            <ul className="grid gap-1">
-              {data.replaced.map((r) => (
-                <li key={`${r.at}-${r.old}`} className="break-words">
-                  {r.old} → {r.new} <span className="tabular-nums text-muted-foreground">· {formatDateTime(r.at)} · прогнозов перенесено: {r.picks}</span>
-                </li>
-              ))}
-            </ul>
           </div>
         )}
       </CardContent>
