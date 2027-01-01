@@ -49,6 +49,8 @@ def beat_schedule() -> dict:
         "site-schedule": {"task": "tasks.jobs.site_schedule", "schedule": 120.0},
         # Сетки из API-Tennis: результаты из матчей Daily каждую минуту (без запросов к API), сама сетка раз в 30-60 минут
         "draw-feed": {"task": "tasks.jobs.draw_feed", "schedule": 60.0, "options": {"expires": 50}},
+        # Закрытие приёма сеток к первому матчу основной сетки, только по базе
+        "picks-close": {"task": "tasks.jobs.picks_close", "schedule": 60.0, "options": {"expires": 50}},
     }
     if _flag("DAILY_API_SYNC", default=False):
         # Шаг подобран под лимит API-Tennis, расчёт в services/daily_feed.py.

@@ -33,6 +33,7 @@ export type Tournament = {
   start: string | null;
   close: string | null;
   picks_close_at: string | null;
+  picks_close_auto: boolean; // время поставил сервер по первому матчу
   external_key: string | null;
   defending_champion: string | null;
   bracket_mode: 'legacy' | 'v2';

@@ -45,9 +45,16 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
 
   const legacy = t.bracket_mode === 'legacy';
+  const closeHint = !form.picks_close_at
+    ? 'Сервер сам поставит время первого матча основной сетки, когда выйдет расписание.'
+    : t.picks_close_auto && form.picks_close_at === toLocalInput(t.picks_close_at)
+      ? 'Поставлено автоматически по первому матчу. Если расписание сдвинется до закрытия, время сдвинется тоже.'
+      : 'Поставлено вручную, сервер его не меняет. Очисти поле, чтобы время ставилось само.';
   const save = async () => {
     try {
-      const body: Record<string, unknown> = legacy ? { status: form.status } : { status: form.status, picks_close_at: fromLocalInput(form.picks_close_at) };
+      const body: Record<string, unknown> = legacy ? { status: form.status } : { status: form.status };
+      // Время шлём, только если его меняли: пока форма открыта, сервер мог сдвинуть его за расписанием
+      if (!legacy && form.picks_close_at !== toLocalInput(t.picks_close_at)) body.picks_close_at = fromLocalInput(form.picks_close_at);
       TEXT_FIELDS.forEach((k) => (body[k] = form[k]?.trim() || null));
       onSaved(await api<Tournament>(`/tournaments/${t.id}`, { method: 'PATCH', body }));
       toast.success('Сохранено');
@@ -94,7 +101,7 @@ function SettingsForm({ t, onSaved }: { t: Tournament; onSaved: (t: Tournament) 
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Прогнозы закрываются" hint={isTeamEvent(form) ? 'Закроет всё, что ещё открыто: полуфиналы, финал и оставшиеся четвертьфиналы. Более ранние матчи закрываются сами, их время ставится в матче.' : undefined}><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
+          <Field label="Прогнозы закрываются" hint={isTeamEvent(form) ? 'Закроет всё, что ещё открыто: полуфиналы, финал и оставшиеся четвертьфиналы. Более ранние матчи закрываются сами, их время ставится в матче.' : closeHint}><Input type="datetime-local" value={form.picks_close_at || ''} onChange={set('picks_close_at')} /></Field>
         </CardContent>
       </Card>
       )}

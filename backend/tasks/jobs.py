@@ -150,6 +150,15 @@ def site_schedule() -> None:
             run_site_schedule()
 
 
+@app.task(name="tasks.jobs.picks_close")
+def picks_close() -> None:
+    from services.picks_close import run_picks_close
+
+    with single("picks_close", 120) as ok:
+        if ok:
+            run_picks_close()
+
+
 @app.task(name="tasks.jobs.draw_feed")
 def draw_feed() -> None:
     from services.draw_feed import run_draw_feed

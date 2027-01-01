@@ -93,7 +93,7 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Прогнозы закрываются"><Input type="datetime-local" value={form.picks_close_at} onChange={set('picks_close_at')} /></Field>
+          <Field label="Прогнозы закрываются" hint="Можно не заполнять: сервер поставит время первого матча основной сетки"><Input type="datetime-local" value={form.picks_close_at} onChange={set('picks_close_at')} /></Field>
           <Field label="Категория"><Input value={form.type} onChange={set('type')} placeholder="Grand Slam / ATP 1000" /></Field>
           <Field label="Покрытие"><Input value={form.surface} onChange={set('surface')} placeholder="Хард" /></Field>
           <div className="sm:col-span-2">
