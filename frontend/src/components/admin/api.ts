@@ -330,7 +330,6 @@ export type DrawPostsState = {
   default_template: string;
   fields: string[];
   bot: string;
-  sheet: boolean; // Google-таблица подключена
 };
 
 export type DrawPostState = {
@@ -338,7 +337,6 @@ export type DrawPostState = {
   sent_at: string | null;
   published_at: string | null;
   error: string | null;
-  sheet_error: string | null;
 };
 
 export type ScheduleData = { tournaments: SiteCheckState[]; matches: ScheduleMatch[] };

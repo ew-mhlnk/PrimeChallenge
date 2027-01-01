@@ -448,7 +448,7 @@ class DrawPost(Base):
     tournament_id = Column(Integer, ForeignKey("tournaments.id", ondelete="CASCADE"), primary_key=True)
     version = Column(String(40), nullable=False)  # отпечаток первого круга: другой, когда сетка изменилась
     token = Column(String(16), nullable=False)    # выпуск поста: по старым кнопкам устаревшая сетка не уйдёт
-    card = Column(JSON, nullable=False)           # что рисовать на картинке и в таблице
+    card = Column(JSON, nullable=False)           # что рисовать на картинке
     state = Column(String(10), nullable=False, default="new", server_default="new")  # new | sent | published | skipped
     drafts = Column(JSON, nullable=False, default=dict, server_default="{}")  # Telegram ID админа -> [ID сообщений поста]
     sent_at = Column(DateTime(timezone=True), nullable=True)
@@ -457,9 +457,6 @@ class DrawPost(Base):
     error = Column(String(300), nullable=True)
     published_at = Column(DateTime(timezone=True), nullable=True)
     published_by = Column(BigInteger, nullable=True)
-    sheet_rows = Column(JSON, nullable=False, default=list, server_default="[]")  # что сервер записал в таблицу
-    sheet_tried_at = Column(DateTime(timezone=True), nullable=True)
-    sheet_error = Column(String(300), nullable=True)
 
 
 class DrawPostSettings(Base):

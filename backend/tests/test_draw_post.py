@@ -1,4 +1,4 @@
-"""Основная сетка: таблица, пост на проверку и публикация в канал только по кнопке."""
+"""Основная сетка: пост на проверку и публикация в канал только по кнопке."""
 import asyncio
 import json
 import os
@@ -11,8 +11,8 @@ import pytest
 from aiogram.exceptions import TelegramBadRequest
 
 from database.db import SessionLocal
-from database.models import BracketMatch, DrawPost, DrawPostSettings, Player, ScheduleSheet, Tournament, User
-from services import draw_post as dp, draw_sheet, schedule_sheet
+from database.models import BracketMatch, DrawPost, DrawPostSettings, Player, Tournament, User
+from services import draw_post as dp
 from services.players_sheet import PLAYERS
 from services.prediction_share import ShareError
 
@@ -126,6 +126,14 @@ def test_big_draw_is_an_album(db, tg):
     assert len(post(db).drafts["1"]) == 4 and tg.paths[-1].endswith("part=4")
 
 
+def test_slam_says_men_or_women(db, tg):
+    t = db.query(Tournament).one()
+    t.name, t.type, t.tag = "🇦🇺 Australian Open Ж", "ТБШ", "WTA"
+    db.commit()
+    dp.run(db, NOW)
+    assert post(db).card["title"] == "🇦🇺 Australian Open, женщины" and post(db).card["category"] == "ТБШ, женщины"
+
+
 def test_image_failure_backs_off_then_tells(db, tg):
     tg.image = None
     for minute in range(0, 90):
@@ -141,66 +149,6 @@ def test_blocked_admin_does_not_stop_others(db, tg, monkeypatch):
     monkeypatch.setattr(dp, "_call", lambda m, d, f=None: (_ for _ in ()).throw(ShareError("Forbidden")) if d["chat_id"] == 1 else ok(m, d, f))
     dp.run(db, NOW)
     assert list(post(db).drafts) == ["2"] and post(db).state == "sent"
-
-
-# ---------- таблица ----------
-
-class Sheet:
-    title, row_count = draw_sheet.TAB, 400
-
-    def __init__(self):
-        self.rows, self.writes = [], 0
-
-    def update(self, values, at, raw):
-        self.rows = [list(v) for v in values]
-
-    def format(self, *a): pass
-    def freeze(self, rows): pass
-
-    def get(self, _):
-        return [list(r) for r in self.rows]
-
-    def batch_update(self, changes, raw):
-        self.writes += 1
-        for c in changes:
-            at = int(c["range"].split(":")[0][1:]) - 1
-            for i, row in enumerate(c["values"]):
-                self.rows += [[] for _ in range(at + i + 1 - len(self.rows))]
-                self.rows[at + i] = list(row)
-
-
-@pytest.fixture()
-def sheet(db, monkeypatch):
-    ws = Sheet()
-    book = SimpleNamespace(worksheets=lambda: [ws] if ws.rows else [], add_worksheet=lambda *a, **k: ws)
-    monkeypatch.setattr(schedule_sheet, "_client", lambda: SimpleNamespace(open_by_key=lambda k: book))
-    db.add(ScheduleSheet(id=1, spreadsheet_id="x" * 44, tab="Р", enabled=True))
-    db.commit()
-    return ws
-
-
-def test_sheet(db, tg, sheet):
-    dp.run(db, NOW)
-    assert sheet.rows[0] == draw_sheet.HEADERS and len(sheet.rows) == 18 and sheet.writes == 1
-    row = sheet.rows[2]
-    assert row[:5] == ["Гонконг", "WTA-250", "4–10 января", "1", "1"] and row[6] == "bye" and row[8].endswith(":1")
-    assert sheet.rows[17][5] == "Квалифаер"
-    assert "таблицу" in tg.calls[1][1]["text"] and "не записал" not in tg.calls[1][1]["text"]
-    dp.run(db, NOW + timedelta(minutes=1))
-    assert sheet.writes == 1
-
-    sheet.rows[3][5] = "Поправил админ"
-    db.query(BracketMatch).filter_by(position=2).one().player1_id = None
-    db.query(BracketMatch).filter_by(position=3).one().player1_id = None
-    db.commit()
-    dp.run(db, NOW + timedelta(minutes=2))
-    assert sheet.rows[3][5] == "Поправил админ" and sheet.rows[4][5] == "Квалифаер" and len(sheet.rows) == 18
-
-
-def test_sheet_error_does_not_stop_the_post(db, tg, sheet, monkeypatch):
-    monkeypatch.setattr(schedule_sheet, "_client", lambda: (_ for _ in ()).throw(PermissionError()))
-    dp.run(db, NOW)
-    assert "не записал" in tg.calls[1][1]["text"] and post(db).state == "sent" and post(db).sheet_error
 
 
 # ---------- админка ----------

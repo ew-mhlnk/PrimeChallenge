@@ -34,9 +34,6 @@ def upgrade() -> None:
         sa.Column("error", sa.String(300), nullable=True),
         sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("published_by", sa.BigInteger, nullable=True),
-        sa.Column("sheet_rows", sa.JSON, nullable=False, server_default="[]"),
-        sa.Column("sheet_tried_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("sheet_error", sa.String(300), nullable=True),
     )
     op.create_table(
         "draw_post_settings",

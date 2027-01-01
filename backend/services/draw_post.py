@@ -1,4 +1,4 @@
-"""Вышла основная сетка: сервер пишет её в Google-таблицу, рисует картинкой и присылает админам пост на проверку.
+"""Вышла основная сетка: сервер рисует её картинкой и присылает админам пост на проверку.
 
 Зовёт run_draw_feed раз в минуту, сразу после загрузки сеток. В канал отсюда не уходит ничего: публикует бот
 (bot/draw_publish.py), когда админ нажал «Опубликовать».
@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from database.models import BracketMatch, DrawPost, DrawPostSettings, Tournament, TournamentStatus, User
-from services import draw_sheet, player_directory, schedule_post, schedule_sheet
+from services import schedule_post, schedule_sheet
 from services.prediction_share import SITE, ShareError, _call, _load_image
 from services.team_event import is_team_event
 from services.tournament_meta import format_dates
@@ -32,7 +32,6 @@ logger = logging.getLogger(__name__)
 BEFORE = timedelta(days=5)
 QUIET = timedelta(minutes=10)         # сетку правят подряд: новый пост не чаще
 MAX_TRIES = 6
-SHEET_RETRY = timedelta(minutes=10)
 PART = 32                             # мест на одной картинке: больше в ленте Telegram не прочитать
 SEEDS = 4
 CAPTION_LIMIT = 1024
@@ -78,7 +77,11 @@ def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
                           "country": "".join(chr(ord(c) - 0x1F1E6 + 65) for c in mark[0]) if mark else ""})
     flag = re.search("[\U0001F1E6-\U0001F1FF]{2}", t.name or "")
     tour = re.search("ATP|WTA", f"{t.tag or ''} {t.type or ''}", re.I)
-    return {"name": schedule_sheet._name(t), "title": schedule_post._title(t), "category": schedule_sheet._category(t),
+    title, category = schedule_post._title(t), schedule_sheet._category(t)
+    if tour and not re.search("ATP|WTA", category):  # у Шлемов две сетки с одним названием
+        who = "мужчины" if tour[0].upper() == "ATP" else "женщины"
+        title, category = f"{title}, {who}", f"{category}, {who}"
+    return {"name": schedule_sheet._name(t), "title": title, "category": category,
             "tour": tour[0].upper() if tour else "", "surface": (t.surface or "").strip(),
             "country": "".join(chr(ord(c) - 0x1F1E6 + 65) for c in flag[0]) if flag else "",
             "dates": format_dates(t.start_date, t.end_date) or t.dates or "", "slots": slots,
@@ -113,32 +116,13 @@ def _refresh(db: Session, t: Tournament, force: bool = False) -> Optional[DrawPo
     if post and post.version == version and not force:
         return post
     if post is None:
-        post = DrawPost(tournament_id=t.id, state="new", drafts={}, sheet_rows=[], tries=0)
+        post = DrawPost(tournament_id=t.id, state="new", drafts={}, tries=0)
         db.add(post)
     post.version, post.card = version, build_card(db, t, matches)
-    post.sheet_tried_at = None
     if force or post.state in ("new", "sent"):
         post.token, post.state, post.drafts = secrets.token_hex(6), "new", {}
         post.tries, post.tried_at, post.error, post.published_at, post.published_by = 0, None, None, None, None
     return post
-
-
-def _write_sheet(db: Session, post: DrawPost, now: datetime) -> None:
-    """Коммитит сам. Не вышло: ошибка в строке поста, повтор через SHEET_RETRY."""
-    if (not draw_sheet.enabled(db) or post.sheet_rows == draw_sheet.rows_of(post.tournament_id, post.card)
-            or post.sheet_error and post.sheet_tried_at and now - post.sheet_tried_at < SHEET_RETRY):
-        return
-    tid = post.tournament_id
-    try:
-        draw_sheet.write(db, post)
-        post.sheet_error = None
-    except Exception as e:
-        db.rollback()
-        logger.error(f"[T{tid}] draw sheet: {type(e).__name__}")
-        post = db.get(DrawPost, tid)
-        post.sheet_error = schedule_sheet._explain(e)[:300]
-    post.sheet_tried_at = now
-    db.commit()
 
 
 def _images(post: DrawPost) -> list[bytes]:
@@ -151,17 +135,9 @@ def _images(post: DrawPost) -> list[bytes]:
     return out
 
 
-def _sheet_line(db: Session, post: DrawPost) -> str:
-    if post.sheet_error:
-        return f"⚠️ В таблицу не записал: {escape(post.sheet_error)}"
-    if not draw_sheet.enabled(db):
-        return "В таблицу не записал: она не подключена в админке, «Расписание» → «Google-таблица»."
-    return f'Записал в <a href="{escape(draw_sheet.url(db))}">таблицу</a>, лист «{draw_sheet.TAB}».'
-
-
 def _control(db: Session, post: DrawPost) -> tuple[str, list]:
     cfg = db.get(DrawPostSettings, 1)
-    lines = [f"🎾 <b>Сетка готова: {escape(post.card['title'])}</b>", _sheet_line(db, post)]
+    lines = [f"🎾 <b>Сетка готова: {escape(post.card['title'])}</b>"]
     if post.card["missing"]:
         lines.append(f"Без русского имени: {escape(', '.join(post.card['missing'][:10]))}.")
     lines.append("Пост для канала выше. Другой текст: ответь на пост сообщением с новым текстом.")
@@ -238,7 +214,7 @@ def run(db: Session, now: Optional[datetime] = None) -> None:
     now = now or datetime.now(timezone.utc)
     today = now.date()
     users = _recipients(db)
-    if not users and not draw_sheet.enabled(db):
+    if not users:
         return
     ids = [i for (i,) in db.query(Tournament.id).filter(
         Tournament.bracket_mode == "v2", Tournament.status != TournamentStatus.COMPLETED,
@@ -250,10 +226,7 @@ def run(db: Session, now: Optional[datetime] = None) -> None:
                 continue
             post = _refresh(db, t)
             db.commit()
-            if post is None:
-                continue
-            _write_sheet(db, post, now)
-            if users and _should_send(post, t, now):
+            if post and _should_send(post, t, now):
                 deliver(db, post, users, now)
         except Exception as e:  # один турнир не должен останавливать остальные
             db.rollback()
@@ -271,7 +244,6 @@ def resend(db: Session, t: Tournament, user_id: int) -> None:
         raise HTTPException(409, "Сетка ещё не заполнена")
     db.commit()
     now = datetime.now(timezone.utc)
-    _write_sheet(db, post, now)
     deliver(db, post, [user_id], now)
     post = db.get(DrawPost, t.id, populate_existing=True)
     if str(user_id) not in post.drafts:
@@ -325,12 +297,11 @@ def settings_out(db: Session, user_id: int) -> dict:
     cfg, user = db.get(DrawPostSettings, 1), db.get(User, user_id)
     return {"on": bool(user and user.notify_draws), "channel": cfg.channel if cfg else None, "channel_title": cfg.channel_title if cfg else None,
             "template": (cfg.template if cfg else None) or TEMPLATE, "default_template": TEMPLATE, "fields": list(FIELDS),
-            "bot": bot_username(), "sheet": draw_sheet.enabled(db)}
+            "bot": bot_username()}
 
 
 def state_out(db: Session, t: Tournament) -> dict:
     post = db.get(DrawPost, t.id, populate_existing=True)
     iso = lambda d: d.isoformat() if d else None  # noqa: E731
     return {"state": post.state if post else None, "sent_at": iso(post.sent_at) if post else None,
-            "published_at": iso(post.published_at) if post else None, "error": post.error if post else None,
-            "sheet_error": post.sheet_error if post else None}
+            "published_at": iso(post.published_at) if post else None, "error": post.error if post else None}

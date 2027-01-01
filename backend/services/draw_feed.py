@@ -572,7 +572,7 @@ def run_draw_feed(now: Optional[datetime] = None) -> None:
             except Exception as e:  # один турнир не должен останавливать остальные
                 db.rollback()
                 logger.error(f"[T{tid}] draw feed: {type(e).__name__}: {e}")
-        draw_post.run(db, now)  # таблица и пост на проверку; ошибки пишет в свои строки
+        draw_post.run(db, now)  # пост с новой сеткой на проверку админам
 
 
 # ---------- админка ----------

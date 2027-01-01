@@ -56,7 +56,6 @@ function DrawPostsForm({ data, onSaved }: { data: DrawPostsState; onSaved: (d: D
       <Button type="submit" disabled={busy} className="justify-self-start">Сохранить</Button>
       <p className="border-t pt-4 text-sm text-muted-foreground">
         Вышла основная сетка, бот присылает тебе картинку с текстом. В канал пост уходит, только когда ты нажмёшь под ним «Опубликовать».
-        {data.sheet ? ' Сетка записывается в Google-таблицу, лист «Сетки RUS».' : ' Чтобы сетка попадала и в Google-таблицу, подключи её в разделе «Расписание».'}
       </p>
     </form>
   );
@@ -110,7 +109,6 @@ export function DrawPostRow({ tid }: { tid: number }) {
       <div className="min-w-0">
         <p>{postStatus(data)}</p>
         {data.state === 'new' && data.error && <p className="break-words text-warning">{data.error}</p>}
-        {data.sheet_error && <p className="break-words text-warning">Таблица: {data.sheet_error}</p>}
       </div>
       <Button variant="outline" onClick={send} disabled={busy}><Send /> {busy ? 'Отправляю…' : 'Прислать пост в бота'}</Button>
     </div>
