@@ -24,7 +24,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, schedule_notify, schedule_post, schedule_sheet
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, draw_post, schedule_notify, schedule_post, schedule_sheet
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -763,6 +763,49 @@ def draw_feed_auto(tid: int, body: DrawFeedAuto, admin_id: int = Depends(require
     _audit(db, admin_id, "update", "tournament", tid, before, {"draw_feed_off": not body.on})
     db.commit()
     return draw_feed.state_out(db, t)
+
+
+# ---------- пост с сеткой для канала ----------
+
+@router.get("/draw-posts")
+def draw_posts_state(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return draw_post.settings_out(db, admin_id)
+
+
+class DrawPostsIn(BaseModel):
+    on: bool
+    channel: str = Field(max_length=200)
+    template: str = Field(max_length=800)
+
+
+@router.put("/draw-posts")
+def draw_posts_set(body: DrawPostsIn, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Канал и текст общие, сообщения в бот каждый админ включает себе сам."""
+    from services.prediction_share import ShareError
+    before = draw_post.settings_out(db, admin_id)
+    draw_post.configure(db, body.channel, body.template)
+    try:
+        draw_post.set_enabled(db, admin_id, body.on)
+    except ShareError as e:
+        raise HTTPException(409, f"Бот не смог написать тебе. Открой его в Telegram, нажми «Старт» и попробуй ещё раз. ({e})")
+    db.flush()
+    after = draw_post.settings_out(db, admin_id)
+    _audit(db, admin_id, "update", "draw_posts", 1, *({k: x[k] for k in ("channel", "template")} for x in (before, after)))
+    db.commit()
+    return after
+
+
+@router.get("/tournaments/{tid}/draw-post")
+def draw_post_state(tid: int, _: int = Depends(require_admin), db: Session = Depends(get_db)):
+    return draw_post.state_out(db, _get_tournament(db, tid))
+
+
+@router.post("/tournaments/{tid}/draw-post")
+def draw_post_send(tid: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Прислать пост в бот тому, кто нажал. В канал он уйдёт только по кнопке под постом."""
+    t = _get_tournament(db, tid)
+    draw_post.resend(db, t, admin_id)
+    return draw_post.state_out(db, t)
 
 
 # ---------- draw ----------

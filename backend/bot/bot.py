@@ -22,6 +22,7 @@ from dotenv import load_dotenv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from html import escape
 
+import draw_publish
 import v2_replace
 
 load_dotenv()
@@ -61,6 +62,8 @@ bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 storage = MemoryStorage()
 dp = Dispatcher(storage=storage)
 scheduler = AsyncIOScheduler(timezone=TIMEZONE)
+
+draw_publish.register(dp, lambda: bot, lambda: engine, lambda: ADMIN_IDS)
 
 # --- СОСТОЯНИЯ ---
 class BroadcastState(StatesGroup):

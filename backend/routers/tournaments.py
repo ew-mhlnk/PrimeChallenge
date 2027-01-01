@@ -35,6 +35,16 @@ def get_my_progress(db: Session = Depends(get_db), user: dict = Depends(get_opti
     return open_progress(db, user["id"])
 
 
+@router.get("/draw-cards/{tid}")
+@releases_db
+def get_draw_card(tid: int, token: str, db: Session = Depends(get_db)):
+    """Сетка для картинки поста (frontend: app/draws/[id]/image). Токен меняется с каждой новой версией поста."""
+    post = db.get(models.DrawPost, tid)
+    if post is None or post.token != token:
+        raise HTTPException(status_code=404, detail="Такого поста нет")
+    return post.card
+
+
 def _card(t: models.Tournament) -> dict:
     extra = v2.card_fields(t) if v2.is_v2(t) else {}
     return {
