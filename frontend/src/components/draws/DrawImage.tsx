@@ -14,6 +14,8 @@ export const SIZE = { width: 1080, height: 1350 };
 const PART = 32;
 const BASE = '#0B0E14', SURFACE = '#141923', CHIP = '#232A38', TEXT = '#F2F5FA', MUTED = '#C9D0DC', DIM = '#7E889B', LIME = '#B8F227';
 const LINE = '#3A4458';
+// Игроки из этих стран выделены: канал русскоязычный. Страна приходит с листа Players, у туров флаг бывает нейтральным
+const OURS = new Set(['RU', 'BY', 'KZ']), OURS_TEXT = '#FFC24B', OURS_ROW = '#2A2620';
 const TOUR = { ATP: '#1677FF', WTA: '#7C3AED', '': CHIP };
 
 export const partsOf = (card: DrawCard) => Math.max(1, card.slots.length / PART);
@@ -38,15 +40,16 @@ const fit = (text: string, size: number, chars: number) => Math.floor(Math.min(s
 function Player({ s, flags, height }: { s: DrawSlot; flags: Record<string, string>; height: number }) {
   const name = s.kind === 'player' ? short(s.name, 21) : s.kind === 'bye' ? 'BYE' : 'Квалифаер';
   const flag = s.country ? flags[s.country] : undefined;
+  const ours = OURS.has(s.country);
   const seeded = /^\d+$/.test(s.seed);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', height, padding: '0 16px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', height, padding: '0 16px', background: ours ? OURS_ROW : SURFACE }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {flag ? <img src={flag} width={28} height={28} alt="" style={{ borderRadius: 28, marginRight: 12 }} />
         : <div style={{ display: 'flex', width: 28, height: 28, borderRadius: 28, background: CHIP, marginRight: 12 }} />}
       <div style={{
         display: 'flex', fontSize: fit(name, 24, 23), lineHeight: 1.2, fontWeight: seeded ? 800 : 600, letterSpacing: -0.3, whiteSpace: 'nowrap',
-        color: s.kind === 'player' ? TEXT : DIM,
+        color: ours ? OURS_TEXT : s.kind === 'player' ? TEXT : DIM,
       }}>{name}</div>
       {s.seed && <div style={{ display: 'flex', fontSize: seeded ? 22 : 18, fontWeight: 800, marginLeft: 12, color: seeded ? LIME : DIM }}>{clean(s.seed)}</div>}
     </div>
