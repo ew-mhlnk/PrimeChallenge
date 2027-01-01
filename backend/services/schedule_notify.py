@@ -52,7 +52,7 @@ def set_enabled(db: Session, user_id: int, on: bool) -> bool:
     if user is None:
         raise ShareError("Сначала открой мини-апп под этим аккаунтом")
     if on and not user.notify_schedule:
-        _send(user_id, "Готово. Напишу сюда, когда расписание выйдет или изменится, . Готовый пост пришлю один раз, дальше только изменения.")
+        _send(user_id, "Готово. Напишу сюда, когда расписание выйдет или изменится. Готовый пост пришлю один раз, дальше только изменения.")
     user.notify_schedule = on
     return on
 
