@@ -38,6 +38,8 @@ class Tournament(Base):
     bracket_mode = Column(String, nullable=False, server_default="legacy")
     draw_size = Column(Integer, nullable=True)  # 16/32/64/128
     picks_close_at = Column(DateTime(timezone=True), nullable=True)
+    # Время поставил сервер по первому матчу (services/picks_close.py) и двигает его за расписанием; false: поставил админ
+    picks_close_auto = Column(Boolean, nullable=False, default=False, server_default=sa_false())
     external_key = Column(String, nullable=True)  # турнир в API-Tennis: 'apitennis:<ключ>'
     start_date = Column(Date, nullable=True)  # из них автоматически считаются dates и month
     end_date = Column(Date, nullable=True)

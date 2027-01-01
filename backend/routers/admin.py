@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import base64
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -105,7 +105,7 @@ from services.prediction_stats import build_prediction_stats  # noqa: E402
 
 def _tournament_out(t: Tournament) -> dict:
     out = {"id": t.id, **_snapshot(t, TOURNAMENT_FIELDS)}
-    out.update({"bracket_mode": t.bracket_mode, "draw_size": t.draw_size, "draw_locked": bool(t.draw_locked),
+    out.update({"bracket_mode": t.bracket_mode, "picks_close_auto": bool(t.picks_close_auto), "draw_size": t.draw_size, "draw_locked": bool(t.draw_locked),
                 "year": tournament_year(t.start_date, t.start, t.dates)
                         or (ARCHIVE_SEASON if t.bracket_mode == "legacy" else None)})
     return out
@@ -564,6 +564,12 @@ def create_tournament(body: TournamentIn, admin_id: int = Depends(require_admin)
     return _tournament_out(t)
 
 
+def _minute(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).replace(second=0, microsecond=0)
+
+
 @router.patch("/tournaments/{tid}")
 def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(require_admin),
                       db: Session = Depends(get_db)):
@@ -581,6 +587,12 @@ def update_tournament(tid: int, body: TournamentPatch, admin_id: int = Depends(r
             raise HTTPException(409, "У архивного турнира нельзя менять категорию так, чтобы изменились очки "
                                      "за круг: результаты участников пересчитались бы")
     before = _tournament_out(t)
+    if "picks_close_at" in data:
+        # Форма шлёт время и тогда, когда его не меняли, с точностью до минуты: это ещё не правка админа
+        if _minute(data["picks_close_at"]) == _minute(t.picks_close_at):
+            data.pop("picks_close_at")
+        else:
+            data["picks_close_auto"] = False
     admin_schedule.links_changed(db, t, data)
     for k, v in data.items():
         setattr(t, k, v)
