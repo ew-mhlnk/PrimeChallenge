@@ -22,7 +22,7 @@ from services.site_schedule import SiteError, _get, _tokens
 
 logger = logging.getLogger(__name__)
 
-VERSION = 2  # поднять, когда меняется разбор: воркер перечитает и те файлы, которые не менялись
+VERSION = 3  # поднять, когда меняется разбор: воркер перечитает и те файлы, которые не менялись
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
 
@@ -132,6 +132,7 @@ class Finder:
         self.here = {(m.position, n): getattr(m, f"player{n}_id") for m in ours if m.round_no == 1 for n in (1, 2)}
         self.draw = {i for m in ours for i in (m.player1_id, m.player2_id) if i}
         self.names: dict[int, list[str]] = {}
+        self.changed = False
         self.players = {p.id: p for p in db.query(Player).filter((Player.tour.is_(None)) | (Player.tour == tour)
                                                                | Player.id.in_(self.draw))}
         for p in self.players.values():
@@ -187,4 +188,22 @@ class Finder:
             self.db.flush()
             self.players[p.id], self.names[p.id] = p, [p.name_en]
             found[i] = p.id
+        self._countries(entries, found)
         return found
+
+    def _countries(self, entries: list, found: dict[int, int]) -> None:
+        """Без страны у игрока нет флага. У россиян и белорусов она в файле не указана, их ищем в списке игроков."""
+        from services import schedule_post
+        names = None
+        for i, pid in found.items():
+            p = self.players[pid]
+            if iso_country(p.country) or iso_country(p.name_ru):
+                continue
+            country = entries[i].country if iso_country(entries[i].country) else None
+            if not country:
+                names = names or schedule_post.Names(self.db)
+                text = names.player({"name": entries[i].name, "country": None, "player_id": None}, self.tour)
+                country = text[:2] if iso_country(text[:2]) and not text[:2].isascii() else None
+            if country:
+                p.country, self.changed = country, True
+        self.db.flush()

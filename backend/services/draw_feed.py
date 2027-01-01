@@ -214,7 +214,9 @@ class _SheetPlayers:
     """Игроки PDF: все найдены заранее, чтобы двое не попали в одну запись справочника."""
 
     def __init__(self, db: Session, tour: str, ours: list[BracketMatch], sheet: DrawSheet):
-        found = draw_file.Finder(db, tour, ours).find(sheet.entries)
+        finder = draw_file.Finder(db, tour, ours)
+        found = finder.find(sheet.entries)
+        self.changed = finder.changed  # появились флаги
         self.ids = {sheet.entries[i].name.lower(): pid for i, pid in found.items()}
 
     def id(self, s: Optional[Side], here: Optional[int] = None) -> Optional[int]:
@@ -412,6 +414,7 @@ def _write(db: Session, t: Tournament, api: ApiDraw, players_for, fixtures: dict
         state = {"issues": [], "seen": _seen(api, players), "filled": ((t.draw_feed or {}).get("filled") or [])[-50:] + filled}
     else:
         state, changed = {"issues": ["Официальной сетки в API пока нет: игроков не расставляю, беру только результаты"]}, False
+    changed |= getattr(players, "changed", False)
     changed |= _apply_results(db, ours, _merge(_api_results(api, players, fixtures), _daily_results(db, t)))
     return state, changed
 

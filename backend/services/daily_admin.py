@@ -70,11 +70,15 @@ def find_player(db: Session, name: str) -> Optional[Player]:
     return by_surname[0] if len(by_surname) == 1 else None
 
 
+def flag_of(p: Player) -> str:
+    from services.player_directory import iso_country
+    return "".join(chr(0x1F1E6 + ord(c) - 65) for c in iso_country(p.country))
+
+
 def display_name(p: Player) -> str:
-    """Имя для матча Daily: с флагом впереди, как раньше приходило из таблицы («🇪🇸 К. Алькарас»).
+    """Имя для матча Daily и сетки: с флагом впереди, как раньше приходило из таблицы («🇪🇸 К. Алькарас»).
     По флагу приложение рисует кружок страны."""
     from services.player_directory import iso_country
     name = p.name_ru or p.name_en
-    code = "" if iso_country(name) else iso_country(p.country)
-    flag = "".join(chr(0x1F1E6 + ord(c) - 65) for c in code)
+    flag = "" if iso_country(name) else flag_of(p)
     return f"{flag} {name}" if flag else name
