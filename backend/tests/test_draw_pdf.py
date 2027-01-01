@@ -5,7 +5,7 @@ import pytest
 
 from database.db import SessionLocal
 from database.models import BracketMatch, BracketPick, Player, Tournament, TournamentStatus, User
-from services import draw_feed as df, draw_file, draw_pdf, tennis_service as ts
+from services import draw_check, draw_feed as df, draw_file, draw_pdf, draw_post, tennis_service as ts
 from services.draw_pdf import Entry
 
 ROWS = [("1", "SINNER, Jannik", "ITA"), ("", "Bye", ""), ("WC", "FRITZ, Taylor", "USA"), ("", "RUUD, Casper", "NOR"),
@@ -209,35 +209,105 @@ def test_loads_by_itself_and_downloads_only_changes(client, admin_headers, site,
     assert len(site.asked) == n + 1 and slots(db, tid, 3)[0][0] == "Jannik Sinner"
 
 
-def test_picks_survive(client, admin_headers, site, db, clock):
-    tid = make(client, admin_headers)
-    site.put(make_pdf())
+def draw(client, h, tid):
+    return client.get(f"/admin/tournaments/{tid}/draw", headers=h).json()
+
+
+def take(client, h, tid, keys):
+    return client.post(f"/admin/tournaments/{tid}/draw-feed/apply", json={"keys": keys}, headers=h)
+
+
+@pytest.fixture()
+def inbox(monkeypatch):
+    out = []
+    monkeypatch.setattr(draw_check, "_call", lambda method, data: out.append(data))
+    monkeypatch.setattr(draw_post, "run", lambda *_: None)
+    return out
+
+
+def test_changes_are_reported_not_applied(client, admin_headers, site, db, clock, inbox):
+    h = admin_headers
+    db.add_all([User(user_id=1, username="a", notify_draws=True), User(user_id=5, username="u")])
+    db.commit()
+    tid = make(client, h)
+    site.put(make_pdf([*ROWS[:5], ("Q", "Qualifier", ""), *ROWS[6:]]))
     clock()
+    assert inbox == []  # первая загрузка: о ней придёт пост с сеткой
     ids = {p.name_en: p.id for p in db.query(Player)}
-    db.add(User(user_id=5, username="u"))
-    db.flush()
-    db.add_all([BracketPick(user_id=5, tournament_id=tid, round_no=1, position=2, player_id=ids["Taylor Fritz"]),
-                BracketPick(user_id=5, tournament_id=tid, round_no=1, position=3, player_id=ids["Holger Rune"])])
+    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=2, player_id=ids["Taylor Fritz"]))
     db.get(Tournament, tid).status = TournamentStatus.CLOSED
     db.commit()
-    rows = list(ROWS)
-    rows[2] = ("LL", "SHELTON, Ben", "USA")      # замена
-    rows[3] = ("", "NAKASHIMA, Brandon", "USA")  # без пометки: не замена, а повод посмотреть
-    rows[5] = ("Q", "RUNEE, Holger", "DEN")      # опечатка в файле
-    site.put(make_pdf(rows))
-    clock()
-    s = state(client, admin_headers, tid)
-    assert [(r["old"], r["new"], r["picks"]) for r in s["replaced"]] == [("Taylor Fritz", "Ben Shelton", 1)]
-    assert s["issues"] == ["QF, матч 2: в PDF Brandon Nakashima, у нас Casper Ruud"]
-    assert [x[:2] for x in slots(db, tid)][1:3] == [("Ben Shelton", "Casper Ruud"), ("Daniil Medvedev", "Holger Rune")]
-    names = {p.id: p.name_en for p in db.query(Player)}
-    assert sorted(names[p.player_id] for p in db.query(BracketPick).filter_by(tournament_id=tid)) == ["Ben Shelton", "Holger Rune"]
 
-    # Другая сетка целиком: ничего не меняем
-    before = slots(db, tid)
-    site.put(make_pdf([(t, n if n == "Bye" else f"X{n[::-1].replace(' ,', ', ').title()}", c) for t, n, c in ROWS]))
+    site.put(make_pdf())  # квалифаер встал на пустое место
     clock()
-    assert slots(db, tid) == before
+    assert slots(db, tid)[2][:2] == ("Daniil Medvedev", "Holger Rune")
+    assert len(inbox) == 1 and "добавлены игроки" in inbox[0]["text"] and "QF, матч 3: Holger Rune" in inbox[0]["text"]
+
+    rows = list(ROWS)
+    rows[2], rows[7] = ("LL", "SHELTON, Ben", "USA"), ("3", "ZVEREV, Alexander", "GER")
+    site.put(make_pdf(rows))
+    before = slots(db, tid)
+    clock()
+    assert slots(db, tid) == before and len(inbox) == 2
+    assert "QF, матч 2: в PDF LL Ben Shelton, у нас Taylor Fritz" in inbox[1]["text"]
+    assert "QF, матч 4: в PDF 3, у нас Alexander Zverev, 2" in inbox[1]["text"] and f"/admin/tournaments/{tid}" in inbox[1]["text"]
+    clock()
+    assert len(inbox) == 2  # об одном и том же не повторяем
+    diffs = draw(client, h, tid)["differences"]
+    out = take(client, h, tid, [diffs[0]["key"]]).json()
+    assert [d["kind"] for d in out["differences"]] == ["seed"] and slots(db, tid)[1][0] == "Ben Shelton"
+    shelton = db.query(Player).filter_by(name_en="Ben Shelton").one().id
+    assert [p.player_id for p in db.query(BracketPick).filter_by(tournament_id=tid)] == [shelton]  # прогноз перешёл к замене
+    clock()
+    assert len(inbox) == 2
+
+    # Выключили: не сверяем и не пишем
+    client.put(f"/admin/tournaments/{tid}/draw-feed/auto", json={"on": False}, headers=h)
+    assert draw(client, h, tid)["differences"] == []
+
+
+def test_draw_entered_by_hand(client, admin_headers, site, db, clock, inbox):
+    """Сетку вбили руками, «Квалифаер» стоит игроком сразу на двух местах."""
+    h = admin_headers
+    db.add_all([User(user_id=1, username="a", notify_draws=True), User(user_id=5, username="u")])
+    names = ["Jannik Sinner", "Taylor Fritz", "Casper Ruud", "Daniil Medvedev", "Alexander Zverev", "Qualifier"]
+    db.add_all([Player(name_en=n, name_ru="Квалифаер" if n == "Qualifier" else None) for n in names])
+    db.commit()
+    ids = {p.name_en: p.id for p in db.query(Player)}
+    tid = make(client, h)
+    client.post(f"/admin/tournaments/{tid}/draw", json={"draw_size": 8}, headers=h)
+    for m, (a, b) in zip(draw(client, h, tid)["rounds"][0]["matches"], [("Jannik Sinner", None), ("Qualifier", "Casper Ruud"),
+                                                                       ("Daniil Medvedev", "Qualifier"), (None, "Alexander Zverev")]):
+        client.patch(f"/admin/matches/{m['id']}", json={"player1_id": ids.get(a), "player2_id": ids.get(b)}, headers=h)
+    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=3, player_id=ids["Qualifier"]))
+    db.commit()
+
+    def edited(at):
+        db.query(BracketMatch).filter_by(tournament_id=tid).update({"updated_at": at})
+        db.commit()
+    before = slots(db, tid)
+    site.put(make_pdf(won=WON))
+    edited(NOW + timedelta(minutes=3))
+    clock()
+    assert inbox == []  # сетку только что правили
+    clock(10)
+    assert slots(db, tid) == before and len(inbox) == 1
+    text = inbox[0]["text"]
+    assert "QF, матч 1: в PDF bye, у нас пусто" in text and "QF, матч 2: в PDF WC Taylor Fritz, у нас Квалифаер" in text
+    assert "победитель" not in text
+    everything = draw(client, h, tid)["differences"]
+    assert all(d["match_id"] for d in everything)
+    out = take(client, h, tid, [d["key"] for d in everything]).json()
+    # Игроки встали на места, и стало видно, что в файле уже есть победители
+    assert {d["kind"] for d in out["differences"]} <= {"winner"}
+    if out["differences"]:
+        out = take(client, h, tid, [d["key"] for d in out["differences"]]).json()
+    assert [x[:4] for x in slots(db, tid)] == [
+        ("Jannik Sinner", None, "Jannik Sinner", "bye"), ("Taylor Fritz", "Casper Ruud", "Casper Ruud", "finished"),
+        ("Daniil Medvedev", "Holger Rune", "Daniil Medvedev", "retired"), (None, "Alexander Zverev", "Alexander Zverev", "bye")]
+    assert slots(db, tid)[1][4] == "4-6 7-6(5) 2-6"
+    names = {p.id: p.name_en for p in db.query(Player)}
+    assert names[db.query(BracketPick).filter_by(tournament_id=tid).one().player_id] == "Holger Rune"
 
 
 def test_wrong_file_switch_and_size(client, admin_headers, site, db, clock):

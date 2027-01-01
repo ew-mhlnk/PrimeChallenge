@@ -10,6 +10,7 @@ import BracketView, { legacyToDraw } from '@/components/admin/BracketView';
 import FinalsView from '@/components/admin/FinalsView';
 import DateRangeFields from '@/components/admin/DateRangeFields';
 import DeleteTournament from '@/components/admin/DeleteTournament';
+import DrawDifferences from '@/components/admin/DrawDifferences';
 import DrawFeedCard from '@/components/admin/DrawFeedCard';
 import DrawSizeCard from '@/components/admin/DrawSizeCard';
 import ImageField from '@/components/admin/ImageField';
@@ -205,7 +206,8 @@ export default function TournamentPage() {
     load();
   }, [load]);
 
-  const warnIds = useMemo(() => new Set((draw?.issues || []).map((i) => i.match_id)), [draw]);
+  const issueIds = useMemo(() => new Set((draw?.issues || []).map((i) => i.match_id)), [draw]);
+  const warnIds = useMemo(() => new Set([...(draw?.issues || []), ...(draw?.differences || [])].map((i) => i.match_id)), [draw]);
 
   const selected = useMemo(() => {
     if (!draw || selectedId === null) return null;
@@ -245,7 +247,7 @@ export default function TournamentPage() {
     : [];
 
   const issueMatches: (DrawMatch & { label: string })[] = draw
-    ? draw.rounds.flatMap((r) => r.matches.filter((m) => warnIds.has(m.id)).map((m) => ({ ...m, label: r.label })))
+    ? draw.rounds.flatMap((r) => r.matches.filter((m) => issueIds.has(m.id)).map((m) => ({ ...m, label: r.label })))
     : [];
 
   return (
@@ -338,7 +340,7 @@ export default function TournamentPage() {
       ) : (
         <Tabs value={tab} onValueChange={(v) => go(v)}>
           <TabsList>
-            <TabsTrigger value="draw">Сетка {draw && draw.issues.length > 0 && <span className="text-warning">· {draw.issues.length}</span>}</TabsTrigger>
+            <TabsTrigger value="draw">Сетка {draw && warnIds.size > 0 && <span className="text-warning">· {draw.issues.length + (draw.differences?.length || 0)}</span>}</TabsTrigger>
             {picksTrigger}
             <TabsTrigger value="settings">Настройки</TabsTrigger>
           </TabsList>
@@ -356,11 +358,12 @@ export default function TournamentPage() {
                     </Select>
                   </Field>
                   <Button onClick={createDraw}>Создать пустую сетку</Button>
-                  {!isTeamEvent(t) && <Button variant="outline" onClick={() => go('settings')}>Загрузить из API-Tennis</Button>}
+                  {!isTeamEvent(t) && <Button variant="outline" onClick={() => go('settings')}>Загрузить из PDF</Button>}
                 </CardContent>
               </Card>
             ) : (
               <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
+                {!isTeamEvent(t) && <DrawDifferences tid={t.id} draw={draw} onOpen={setSelectedId} onDraw={(d) => { setDraw(d); setT({ ...d.tournament, pickers: t.pickers }); }} />}
                 {draw.issues.length > 0 && (
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
                     <AlertTriangle className="h-4 w-4 text-warning" />

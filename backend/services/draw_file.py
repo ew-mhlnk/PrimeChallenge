@@ -22,7 +22,7 @@ from services.site_schedule import SiteError, _get, _tokens
 
 logger = logging.getLogger(__name__)
 
-VERSION = 1  # поднять, когда меняется разбор: воркер перечитает и те файлы, которые не менялись
+VERSION = 2  # поднять, когда меняется разбор: воркер перечитает и те файлы, которые не менялись
 _MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 
 

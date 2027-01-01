@@ -24,7 +24,7 @@ from database.models import (
     TrueDraw,
     User,
 )
-from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_feed, draw_post, schedule_notify, schedule_post, schedule_sheet
+from services import admin_picks, admin_schedule, bracket_v2, bracket_v2_public, draw_check, draw_feed, draw_post, schedule_notify, schedule_post, schedule_sheet
 from services.tournament_meta import format_dates, month_label, tournament_year
 from utils import cache
 from utils.admin_auth import is_admin, issue_token, require_admin, verify_login_widget
@@ -765,6 +765,21 @@ def draw_feed_auto(tid: int, body: DrawFeedAuto, admin_id: int = Depends(require
     return draw_feed.state_out(db, t)
 
 
+class DrawFeedApply(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=400)
+
+
+@router.post("/tournaments/{tid}/draw-feed/apply")
+def draw_feed_apply(tid: int, body: DrawFeedApply, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Взять из официальной сетки отмеченные отличия (services/draw_check.py)."""
+    t = _get_tournament(db, tid)
+    before = {m.id: _snapshot(m, MATCH_FIELDS) for m in db.query(BracketMatch).filter_by(tournament_id=tid)}
+    for m in draw_check.apply(db, t, body.keys):
+        _audit(db, admin_id, "update", "match", m.id, before[m.id], _snapshot(m, MATCH_FIELDS))
+    db.commit()
+    return _draw_out(db, t)
+
+
 # ---------- пост с сеткой для канала ----------
 
 @router.get("/draw-posts")
@@ -849,7 +864,8 @@ def _draw_out(db: Session, t: Tournament) -> dict:
     champ = bracket_v2.champion_id(db, t)
     return {"tournament": _tournament_out(t), "rounds": list(rounds.values()),
             "champion": _player_out(players.get(champ)) if champ else None,
-            "issues": bracket_v2.draw_issues(matches, players)}
+            "issues": bracket_v2.draw_issues(matches, players), "differences": draw_check.differences(db, t, matches),
+            "compared_with": ((t.draw_feed or {}).get("seen") or {}).get("where")}
 
 
 @router.get("/tournaments/{tid}/draw")

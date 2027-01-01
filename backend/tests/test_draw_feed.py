@@ -1,4 +1,4 @@
-"""Сетка из API-Tennis: разбор get_draw, первая загрузка, результаты, замены при живых прогнозах."""
+"""Сетка из API-Tennis: разбор get_draw, первая загрузка, результаты, отличия при живых прогнозах."""
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -156,7 +156,7 @@ def test_results_from_draw_when_not_in_daily(client, admin_headers, feed, db):
     assert slots(db, tid)[2][3:] == ("retired", "6-4 1-0")
 
 
-def test_replacement_keeps_picks_and_reshuffle_is_reported(client, admin_headers, feed, db):
+def test_replacement_waits_for_admin(client, admin_headers, feed, db):
     h = admin_headers
     tid = make(client, h)
     load(client, h, tid)
@@ -164,40 +164,36 @@ def test_replacement_keeps_picks_and_reshuffle_is_reported(client, admin_headers
     db.flush()
     sinner = db.query(Player).filter_by(name_en="J. Sinner").one().id
     db.add_all([BracketPick(user_id=5, tournament_id=tid, round_no=r, position=1, player_id=sinner) for r in (2, 3)])
-    t = db.get(Tournament, tid)
     from database.models import TournamentStatus
-    t.status = TournamentStatus.CLOSED
+    db.get(Tournament, tid).status = TournamentStatus.CLOSED
     db.commit()
 
     # Сеяный с bye снялся, вместо него LL; заодно Фриц и Медведев поменялись местами
-    names = ["L. Loser", None, "D. Medvedev", "C. Ruud", "T. Fritz", "H. Rune", None, "A. Zverev"]
-    data = payload(names)
+    data = payload(["L. Loser", None, "D. Medvedev", "C. Ruud", "T. Fritz", "H. Rune", None, "A. Zverev"])
     for m in data["brackets"][1]["rounds"][0]["matches"]:
         p = m["first_player"]
         if p:
             p["player_key"] = {"L. Loser": 777, "D. Medvedev": 104, "T. Fritz": 102}.get(p["name"], p["player_key"])
     feed["data"] = data
+    before = slots(db, tid)
     st = client.post(f"/admin/tournaments/{tid}/draw-feed", headers=h).json()
-    assert [(r["old"], r["new"], r["picks"]) for r in st["replaced"]] == [("J. Sinner", "L. Loser", 2)]
-    assert len(st["issues"]) == 2 and "в API D. Medvedev, у нас T. Fritz" in st["issues"][0]
-    assert [s[:2] for s in slots(db, tid)][:3] == [("L. Loser", None), ("T. Fritz", "C. Ruud"), ("D. Medvedev", "H. Rune")]
-    assert slots(db, tid, 2)[0][0] == "L. Loser"
+    assert st["differences"] == 3 and slots(db, tid) == before
+    diffs = client.get(f"/admin/tournaments/{tid}/draw", headers=h).json()["differences"]
+    assert [(d["label"], d["theirs"], d["ours"]) for d in diffs] == [
+        ("QF, матч 1", "1 L. Loser", "J. Sinner"), ("QF, матч 2", "D. Medvedev", "T. Fritz"), ("QF, матч 3", "T. Fritz", "D. Medvedev")]
+    url = f"/admin/tournaments/{tid}/draw-feed/apply"
+    half = client.post(url, json={"keys": [diffs[1]["key"]]}, headers=h)
+    assert half.status_code == 409 and "матче 3" in half.json()["detail"] and slots(db, tid) == before
+    out = client.post(url, json={"keys": [d["key"] for d in diffs]}, headers=h).json()
+    assert out["differences"] == [] and client.post(url, json={"keys": [diffs[0]["key"]]}, headers=h).status_code == 409
+    assert [s[:2] for s in slots(db, tid)][:3] == [("L. Loser", None), ("D. Medvedev", "C. Ruud"), ("T. Fritz", "H. Rune")]
+    assert slots(db, tid)[0][3] == "bye" and slots(db, tid, 2)[0][0] == "L. Loser"
 
-    daily(db, "9002", "T. Fritz", "C. Ruud", 1)
-    daily(db, "9005", "L. Loser", "T. Fritz", 1)
+    daily(db, "9002", "D. Medvedev", "C. Ruud", 1)
+    daily(db, "9005", "L. Loser", "D. Medvedev", 1)
     df.run_draw_feed(datetime.now(timezone.utc))
     db.expire_all()
     assert db.query(Leaderboard).filter_by(tournament_id=tid, user_id=5).one().correct_picks == 1
-
-    # Чужая сетка целиком: ничего не меняем
-    feed["data"] = payload([n and f"X. {c}lien" for n, c in zip(NAMES, "ABCDEFGH")])
-    for i, m in enumerate(feed["data"]["brackets"][1]["rounds"][0]["matches"]):
-        for k in ("first_player", "second_player"):
-            if m[k]:
-                m[k]["player_key"] += 500
-    before = slots(db, tid)
-    st = client.post(f"/admin/tournaments/{tid}/draw-feed", headers=h).json()
-    assert "сетка не изменена" in st["issues"][0] and slots(db, tid) == before
 
 
 def test_locked_reconstructed_and_errors(client, admin_headers, feed, db):
@@ -214,7 +210,7 @@ def test_locked_reconstructed_and_errors(client, admin_headers, feed, db):
     client.patch(f"/admin/matches/{m2}", json={"player1_id": p, "player2_id": other}, headers=h)
     feed["data"] = payload()
     st = client.post(f"/admin/tournaments/{tid}/draw-feed", headers=h).json()
-    assert st["locked"] == 1 and st["issues"] == ["QF, матч 2 закреплён вручную: в API C. Ruud, у нас Ben Shelton"]
+    assert st["locked"] == 1 and st["issues"] == [] and st["differences"] == 1
     assert slots(db, tid)[1][:2] == ("Taylor Fritz", "Ben Shelton")
 
     def refuse(*_):

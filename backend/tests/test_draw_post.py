@@ -89,6 +89,14 @@ def test_draft_once_and_again_when_draw_changes(db, tg):
     assert len(tg.calls) == 2 and post(db).token != first  # старые кнопки уже не сработают, новый пост чуть позже
     dp.run(db, NOW + timedelta(minutes=11))
     assert len(tg.calls) == 4 and post(db).state == "sent"
+    control = tg.calls[3][1]["text"]
+    assert "Сетка изменилась" in control and control.count("• матч") == 1 and "• матч 16: Квалифаер → " in control
+    db.query(Player).filter_by(name_en=PLAYERS[2][0]).one().name_ru = "Другой перевод"
+    db.query(BracketMatch).filter_by(position=16).one().seed1 = "Q"
+    db.commit()
+    dp.run(db, NOW + timedelta(minutes=22))
+    assert tg.calls[5][1]["text"].count("• матч") == 1 and "(Q)" in tg.calls[5][1]["text"]  # перевод изменением не считается
+    del tg.calls[4:]
 
     post(db).state = "published"
     m.player2_id = None
