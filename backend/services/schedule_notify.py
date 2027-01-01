@@ -1,4 +1,7 @@
-"""Бот пишет админам, которые сами это включили: расписание вышло или изменилось. Следом шлёт готовый пост.
+"""Бот пишет админам, которые сами это включили: расписание вышло или изменилось.
+
+Готовый пост о турнире приходит один раз, когда вышло расписание дня. Дальше только короткий список изменений,
+а с первым матчем дня бот о нём замолкает: свежий пост всегда есть в админке.
 
 Сравниваем таблицу schedule_matches с тем, о чём уже писали (schedule_notices), а не ловим отдельные правки:
 несколько правок подряд складываются в одно сообщение, а непришедшее сообщение уйдёт в следующий раз.
@@ -49,7 +52,7 @@ def set_enabled(db: Session, user_id: int, on: bool) -> bool:
     if user is None:
         raise ShareError("Сначала открой мини-апп под этим аккаунтом")
     if on and not user.notify_schedule:
-        _send(user_id, "Готово. Напишу сюда, когда расписание выйдет или изменится, и сразу пришлю готовый пост.")
+        _send(user_id, "Готово. Напишу сюда, когда расписание выйдет или изменится. Готовый пост пришлю один раз, дальше только изменения.")
     user.notify_schedule = on
     return on
 
@@ -101,13 +104,21 @@ def _recipients(db: Session) -> list[int]:
     return [i for (i,) in db.query(User.user_id).filter(User.notify_schedule.is_(True), User.user_id > 0)]
 
 
+def _started(matches: list[ScheduleMatch], now: datetime) -> bool:
+    return any(m.status != "planned" or (m.expected_at is not None and m.expected_at <= now) for m in matches)
+
+
 def notify_day(db: Session, day: date, users: list[int], now: datetime, files_only: bool = False) -> bool:
     names = schedule_post.Names(db)
     notices = {n.tournament_id: n for n in db.query(ScheduleNotice).filter_by(day=day)}
     fresh, changed, states = [], [], {}
-    for t, matches in schedule_post.day_matches(db, day):
-        if not any(m.status == "planned" for m in matches):
-            continue  # день сыгран
+    tournaments = schedule_post.day_matches(db, day)
+    day_started = any(_started(matches, now) for _, matches in tournaments)
+    for t, matches in tournaments:
+        # Об изменениях молчим с первым матчем дня. Но расписание турнира, который ещё не начался
+        # (в Америке, когда в Австралии уже играют), могло выйти только сейчас
+        if _started(matches, now) or (day_started and t.id in notices):
+            continue
         from_file = site_schedule.schedule_source(t.schedule_url) == "pdf"
         if files_only and not from_file:
             continue
@@ -134,11 +145,14 @@ def notify_day(db: Session, day: date, users: list[int], now: datetime, files_on
         more = [f"и ещё {len(diff) - SHOW_CHANGES}"] if len(diff) > SHOW_CHANGES else []
         lines.append(f"✏️ <b>Изменилось расписание на {_day_text(day)}</b>\n{escape(t.name)}\n"
                      + "\n".join(f"• {escape(x)}" for x in diff[:SHOW_CHANGES] + more))
-    post = schedule_post.build_post(db, day)
+    link = f"{SITE}/admin/schedule?post={day.isoformat()}"
+    if changed:
+        lines.append(f'<a href="{link}">Свежий пост в админке</a>')
+    post = schedule_post.build_post(db, day, only={t.id for t in fresh}) if fresh else {"text": "", "missing": []}
     if post["missing"]:
         en = [m["en"] for m in post["missing"]]
         lines.append(f"Без русского имени или названия: {escape(', '.join(en[:10]))}{' и другие' if len(en) > 10 else ''}. "
-                     f'<a href="{SITE}/admin/schedule?post={day.isoformat()}">Поправить в админке</a>')
+                     f'<a href="{link}">Поправить в админке</a>')
     delivered = False
     for user_id in users:
         try:
