@@ -69,7 +69,7 @@ def build_card(db: Session, t: Tournament, matches: list[BracketMatch]) -> dict:
         for p, seed in ((m.player1, m.seed1), (m.player2, m.seed2)):
             if p is None:
                 kind = "bye" if m.status == "bye" else "q"
-                slots.append({"kind": kind, "seed": "", "name": "", "country": "", "text": "bye" if kind == "bye" else "Квалифаер"})
+                slots.append({"kind": kind, "seed": "", "name": "", "country": "", "text": "BYE" if kind == "bye" else "Квалифаер"})
                 continue
             text = names.player({"name": p.name_en, "country": p.country, "player_id": p.id}, t.tag)
             mark = re.match("[\U0001F1E6-\U0001F1FF]{2}", text)

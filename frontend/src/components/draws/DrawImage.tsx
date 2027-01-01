@@ -36,7 +36,7 @@ const short = (name: string, chars: number) => {
 const fit = (text: string, size: number, chars: number) => Math.floor(Math.min(size, (size * chars) / Math.max(text.length, 1)));
 
 function Player({ s, flags, height }: { s: DrawSlot; flags: Record<string, string>; height: number }) {
-  const name = s.kind === 'player' ? short(s.name, 21) : s.kind === 'bye' ? 'Без игры' : 'Квалифаер';
+  const name = s.kind === 'player' ? short(s.name, 21) : s.kind === 'bye' ? 'BYE' : 'Квалифаер';
   const flag = s.country ? flags[s.country] : undefined;
   const seeded = /^\d+$/.test(s.seed);
   return (
