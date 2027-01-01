@@ -40,8 +40,7 @@ function Player({ s, flags, height }: { s: DrawSlot; flags: Record<string, strin
   const flag = s.country ? flags[s.country] : undefined;
   const seeded = /^\d+$/.test(s.seed);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', height, padding: '0 14px' }}>
-      <div style={{ display: 'flex', justifyContent: 'center', width: 38, marginRight: 10, fontSize: seeded ? 22 : 18, fontWeight: 800, color: seeded ? LIME : DIM }}>{clean(s.seed)}</div>
+    <div style={{ display: 'flex', alignItems: 'center', height, padding: '0 16px' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {flag ? <img src={flag} width={28} height={28} alt="" style={{ borderRadius: 28, marginRight: 12 }} />
         : <div style={{ display: 'flex', width: 28, height: 28, borderRadius: 28, background: CHIP, marginRight: 12 }} />}
@@ -49,6 +48,7 @@ function Player({ s, flags, height }: { s: DrawSlot; flags: Record<string, strin
         display: 'flex', fontSize: fit(name, 24, 23), lineHeight: 1.2, fontWeight: seeded ? 800 : 600, letterSpacing: -0.3, whiteSpace: 'nowrap',
         color: s.kind === 'player' ? TEXT : DIM,
       }}>{name}</div>
+      {s.seed && <div style={{ display: 'flex', fontSize: seeded ? 22 : 18, fontWeight: 800, marginLeft: 12, color: seeded ? LIME : DIM }}>{clean(s.seed)}</div>}
     </div>
   );
 }
