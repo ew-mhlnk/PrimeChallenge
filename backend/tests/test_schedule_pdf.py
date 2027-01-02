@@ -10,7 +10,7 @@ from services import schedule_notify, schedule_pdf, site_schedule as ss, tour_fi
 UTC = timezone.utc
 
 
-def make_pdf(courts, day="MONDAY, JANUARY 04, 2027", place="Brisbane, Australia", wta=False):
+def make_pdf(courts, day="MONDAY, JANUARY 04, 2027", place="Brisbane, Australia", wta=False, small=False):
     """Таблица как у туров: {корт: [(время, 'ATP|SINGLES FINAL', [строки])]}. Пустой список строк: пустая клетка."""
     ops = []
 
@@ -23,7 +23,7 @@ def make_pdf(courts, day="MONDAY, JANUARY 04, 2027", place="Brisbane, Australia"
     text(200, 10, 11, "Brisbane International")
     text(200, 25, 9, place)
     text(150, 45, 12, f"ORDER OF PLAY - {day}")
-    bar = 2.6 if wta else 3.7
+    bar = 2.6 if wta or small else 3.7  # small: альбомный файл ATP, всё уменьшено на 30%
     for c, (court, rows) in enumerate(courts.items()):
         x, top = 40 + c * 180, 80
         text(x + 20, top - 10, 7, court)
@@ -40,7 +40,7 @@ def make_pdf(courts, day="MONDAY, JANUARY 04, 2027", place="Brisbane, Australia"
             text(x + 100, top + 2.5, 6, right)
             for i, line in enumerate(lines):
                 name, _, country = line.partition("~")  # у WTA страна отдельно, мелким шрифтом
-                text(x + 5, top + 20 + i * 13, 5.77 if len(name) > 22 and wta else 10, name)
+                text(x + 5, top + (9 if small else 20) + i * 13, 5.77 if len(name) > 22 and wta else 10, name)
                 if country:
                     text(x + 150, top + 21 + i * 13, 5.77, country)
             top += 90
@@ -103,6 +103,15 @@ def test_wta_played_match_with_long_name():
     item, = ss.pdf_items(sheet, "WTA")
     assert (item.court, item.stage, item.status, item.round) == ("Court 6", "Q", "finished", "Q2")
     assert item.side1 == [{"name": "Noma Noha Akugue", "country": "GER"}] and item.side2 == [{"name": "Ann Li", "country": "USA"}]
+
+
+def test_small_atp_file_keeps_first_player_of_pair():
+    """Brisbane, 3 января 2027: верхний игрок пары стоит сразу под строкой с туром, его принимали за счёт."""
+    sheet = schedule_pdf.parse(make_pdf({"COURT 10": [("Starts At 11:00", "ATP", ["Finn REYNOLDS (NZL)", "James WATT (NZL)", "vs",
+                                                       "Matteo ARNALDI (ITA)", "Brandon NAKASHIMA (USA)"])]}, small=True))
+    item, = ss.pdf_items(sheet, "ATP")
+    assert [p["name"] for p in item.side1] == ["Finn Reynolds", "James Watt"] and len(item.side2) == 2
+    assert item.status == "planned"
 
 
 def test_links():
