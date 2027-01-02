@@ -314,6 +314,9 @@ def details(db: Session, p1: int, p2: int) -> dict:
     turn = keys[p1] != row.key1
 
     def side(m: dict) -> dict:
+        # Несыгранные сеты API иногда дописывает как 0-0, а первый круг шлема называет 1/64-finals
+        m = {**m, "sets": [s for s in m["sets"] or [] if s != ["0", "0"]] or None,
+             "round": "R128" if m["round"] == "1/64-finals" else m["round"]}
         if not turn:
             return m
         return {**m, "winner": 3 - m["winner"], "sets": [s[::-1] for s in m["sets"]] if m["sets"] else None,

@@ -169,7 +169,7 @@ def test_site_answers(draw, monkeypatch):
     db.add_all([
         H2H(key1="101", key2="107", wins1=2, wins2=1, fetched_at=NOW,
             matches=[{"date": "2026-05-01", "tournament": "Rome", "round": "SF", "winner": 1,
-                      "sets": [["6", "4"], ["7(7)", "6(5)"]], "result": [2, 0]}]),
+                      "sets": [["6", "4"], ["7(7)", "6(5)"], ["0", "0"]], "result": [2, 0]}]),
         H2H(key1="101", key2="102", fetched_at=NOW, matches=[]),
     ])
     db.commit()
