@@ -263,7 +263,7 @@ class BracketMatch(Base):
     status = Column(String, nullable=False, server_default="scheduled")
     scheduled_at = Column(DateTime(timezone=True), nullable=True)
     locked = Column(Boolean, nullable=False, server_default="false")  # ручная правка: автоимпорт не трогает
-    source = Column(String, nullable=False, server_default="manual")  # manual | import
+    source = Column(String, nullable=False, server_default="manual")  # manual | import | cleared (результат снят в админке)
     external_key = Column(String, nullable=True)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
