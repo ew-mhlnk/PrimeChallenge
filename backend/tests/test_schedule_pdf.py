@@ -39,7 +39,10 @@ def make_pdf(courts, day="MONDAY, JANUARY 04, 2027", place="Brisbane, Australia"
             text(x + 3, top + 2.5, 6, tour)
             text(x + 100, top + 2.5, 6, right)
             for i, line in enumerate(lines):
-                text(x + 5, top + 20 + i * 13, 10, line)
+                name, _, country = line.partition("~")  # у WTA страна отдельно, мелким шрифтом
+                text(x + 5, top + 20 + i * 13, 5.77 if len(name) > 22 and wta else 10, name)
+                if country:
+                    text(x + 150, top + 21 + i * 13, 5.77, country)
             top += 90
     text(20, 800, 7, "Released: 01/03/2027")
     body = "\n".join(ops).encode("latin-1")
@@ -92,6 +95,14 @@ def test_wta_file_date_and_stage():
                                         day="SUNDAY, 11 JANUARY 2026", place="DUBAI, UAE", wta=True))
     item, = ss.pdf_items(sheet, "WTA")
     assert sheet.day == date(2026, 1, 11) and item.stage == "F" and item.starts_at == datetime(2026, 1, 11, 10, tzinfo=UTC)
+
+
+def test_wta_played_match_with_long_name():
+    """Длинное имя набрано тем же размером, что и страна; счёт стоит в одной строке с кругом."""
+    sheet = schedule_pdf.parse(make_pdf({"COURT6": [("Starting at 10:00 AM", "WTA|7-5 6-4 Q2", ["[9] Noma NOHA AKUGUE~GER", "vs", "Ann LI~USA"])]}, wta=True))
+    item, = ss.pdf_items(sheet, "WTA")
+    assert (item.court, item.stage, item.status, item.round) == ("Court 6", "Q", "finished", "Q2")
+    assert item.side1 == [{"name": "Noma Noha Akugue", "country": "GER"}] and item.side2 == [{"name": "Ann Li", "country": "USA"}]
 
 
 def test_links():
