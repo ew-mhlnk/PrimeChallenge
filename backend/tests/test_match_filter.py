@@ -130,6 +130,14 @@ def test_main_draw_decides_when_file_has_no_stage(db):
     assert [s.key for s, _ in wanted_schedule(db, rows)] == ["sunday", "dup"]
 
 
+def test_pairs_start_a_day_before_the_calendar(db):
+    """Брисбен ATP: по календарю с 4 января, а первые пары основной сетки играют 3-го. Круг в файле ATP не подписан."""
+    t = db.query(Tournament).filter_by(tag="ATP", type="ATP-250").one()
+    rows = [(ScheduleMatch(key=key, day=date(2027, 1, 3), kind=kind, side1=[], side2=[], stage=stage), t)
+            for key, kind, stage in (("pair", "doubles", None), ("quali pair", "doubles", "Q"), ("single", "singles", None))]
+    assert [s.key for s, _ in wanted_schedule(db, rows)] == ["pair"]
+
+
 def test_unwanted_tournament_from_schedule(db):
     t = Tournament(name="🇦🇺 Канберра", type="WTA 125", tag="WTA", start_date=date(2027, 1, 4))
     assert wanted_schedule(db, [(ScheduleMatch(key="1", day=date(2027, 1, 5), kind="singles", side1=[], side2=[], stage="R32"), t)]) == []

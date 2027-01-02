@@ -33,7 +33,8 @@ def unwanted_name(*names: Optional[str]) -> bool:
     return any(_UNWANTED.search(n) for n in names if n)
 
 
-def _qualifying(stage: Optional[str], day: date, t: Optional[Tournament], players: tuple, main: set[int]) -> bool:
+def _qualifying(stage: Optional[str], day: date, t: Optional[Tournament], players: tuple, main: set[int],
+                by_day: bool = True) -> bool:
     if stage:
         return stage == "Q"
     if main and all(players):
@@ -43,7 +44,7 @@ def _qualifying(stage: Optional[str], day: date, t: Optional[Tournament], player
         # Позже второго дня квалификации уже нет: значит, игроки просто записаны в справочнике дважды
         if not inside and t and t.start_date and day <= t.start_date + timedelta(days=2):
             return True
-    return bool(t and t.start_date and day < t.start_date)
+    return bool(by_day and t and t.start_date and day < t.start_date)
 
 
 class _MainDraws:
@@ -69,7 +70,9 @@ def wanted_schedule(db: Session, rows: Iterable[tuple[ScheduleMatch, Tournament]
     for s, t in rows:
         ids = tuple(side[0].get("player_id") if s.kind == "singles" and len(side or []) == 1 else None
                     for side in (s.side1, s.side2))
-        if not unwanted_name(t.name, t.name_en, t.type) and not _qualifying(s.stage, s.day, t, ids, main(t)):
+        # Квалификацию в файлах тура подписывают всегда, а основные пары часто начинают за день до старта по календарю
+        pairs = s.kind == "doubles" and not s.stage
+        if not unwanted_name(t.name, t.name_en, t.type) and not _qualifying(s.stage, s.day, t, ids, main(t), by_day=not pairs):
             out.append((s, t))
     return out
 

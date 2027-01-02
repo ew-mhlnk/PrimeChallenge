@@ -32,7 +32,7 @@ PAUSE = 0.5                               # между страницами од
 FULL_EVERY = timedelta(minutes=30)        # дальние дни United Cup
 MATCH_LENGTH = timedelta(minutes=90)      # «следом» = предыдущий матч на корте плюс полтора часа
 DRAW_EVERY = timedelta(minutes=10)
-PDF_VERSION = "2"                         # увеличить, когда меняется разбор PDF
+PDF_VERSION = "3"                         # увеличить, когда меняется разбор PDF
 NOT_OUT = "Расписание ещё не вышло"
 RETRY_AFTER_ERROR = timedelta(minutes=15)  # сайт отказал: не стучимся каждые 2 минуты
 

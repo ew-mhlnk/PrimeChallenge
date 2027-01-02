@@ -154,6 +154,8 @@ def parse(data: bytes) -> Sheet:
                             next((x for x in top_lines[1:2] if re.fullmatch(r"[A-Z .'-]+", x)), ""))  # бывает просто MIAMI
             black = [r for r in page.rects if r["fill"] and r["height"] < 6 and r["width"] > 40
                      and tuple(r["non_stroking_color"] or ()) in ((0, 0, 0), (0,))]
+            # Файлы ATP бывают и альбомные, уменьшенные, поэтому узнаём их не по размерам, а по стране в скобках: (AUS)
+            atp_file = any(re.fullmatch(r"\([A-Z]{3}\)", w["text"]) for w in words if w["top"] > title)
             boxes = [r for r in page.rects if r["stroke"] and not r["fill"] and r["width"] > 40]
             bars = [b for b in black if any(abs(r["x0"] - b["x0"]) < 3 and abs(r["x1"] - b["x1"]) < 3
                                             and -1 < r["top"] - b["bottom"] < 4 for r in boxes)]
@@ -171,7 +173,7 @@ def parse(data: bytes) -> Sheet:
                         shown = _join(sorted(_inside(words, box["x0"], box["x1"], box["top"], box["bottom"]),
                                              key=lambda w: w["x0"])) or None
                         continue
-                    got = _cell(words, box, atp_file=bar["height"] > 3.2)
+                    got = _cell(words, box, atp_file=atp_file)
                     # Церемония или перерыв времени матча не занимают, недоигранный финал («tbf») занимает
                     pause = re.search(r"ceremony|presentation|\bmins?\b|break", got["text"], re.I)
                     if got["side1"] or (re.search(r"\btbf\b|\bfinal\b", got["text"], re.I) and not pause):
