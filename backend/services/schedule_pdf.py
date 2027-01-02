@@ -12,11 +12,14 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
+from services.player_directory import iso_country
+
 _DAY = re.compile(r"ORDER OF PLAY\s*[-–]\s*\w+,\s*(?:(\w+) (\d{1,2}),? (\d{4})|(\d{1,2}) (\w+) (\d{4}))", re.I)
 _MONTHS = "january february march april may june july august september october november december".split()
 _VS = re.compile(r"vs\.?", re.I)
 # Матчи не нашего турнира: коляски, юниоры, выставочные
 _OTHER = re.compile(r"\b(itf|wheelchair|wc|juniors?|boys|girls|u-?\d\d|sub-?\d\d|legends|exhibition|pro-?am|quads?|cup|rising)\b", re.I)
+_SCORE = re.compile(r"\d{1,2}-\d{1,2}(\(\d+\))?|ret\.?|w/o", re.I)
 _NOT_OUT = "Tournament Information Not Yet Available"
 _SEED = re.compile(r"^\s*(?:\[[^\]]*\]\s*)+")
 _COUNTRY = re.compile(r"\s*\(([A-Z]{3})\)\s*$")
@@ -48,6 +51,7 @@ class Sheet:
 def _court(name: str) -> str:
     """CENTRE COURT -> Centre Court, но RAC, P&G и HSBC остаются как есть."""
     keep = re.compile(r"RAC|I{2,3}|[^AEIOUY]+")
+    name = re.sub(r"(?<=[A-Za-z]{3})(?=\d+$)", " ", name)  # COURT6
     return " ".join(w if keep.fullmatch(w) else _surname(w) for w in name.split() if w.upper() != "REVISED")
 
 
@@ -77,7 +81,9 @@ def _join(words: list[dict]) -> str:
 def _player(line: list[dict]) -> Optional[dict]:
     country = None
     tail = line[-1]
-    if len(line) > 1 and re.fullmatch(r"[A-Z]{3}", tail["text"]) and tail["size"] < line[-2]["size"] - 1:
+    names = [w for w in line[:-1] if not w["text"].startswith("[")]
+    # В файлах WTA страна набрана шрифтом 5,8, а длинное имя ужимают до того же размера
+    if len(names) > 1 and re.fullmatch(r"[A-Z]{3}", tail["text"]) and tail["size"] < 6 and iso_country(tail["text"]):
         country, line = tail["text"], line[:-1]
     text = _SEED.sub("", _join(line))
     if re.search(r"\bor$|\bor\b.*\S", text, re.I):
@@ -99,8 +105,8 @@ def _cell(words: list[dict], box: dict, atp_file: bool) -> dict:
     lines = _lines([w for w in inner if (w["top"] + w["bottom"]) / 2 >= split])
     tour = next((w["text"] for w in head if w["text"] in ("ATP", "WTA") and w["x0"] < box["x0"] + 20), None)
     rest = [w for w in head if not (w["text"] == tour and w["x0"] < box["x0"] + 20)]
-    score = [w for w in rest if w["size"] > 7]
-    out = {"tour": tour, "score": _join(score), "label": _join([w for w in rest if w["size"] <= 7]),
+    score = [w for w in rest if w["size"] > 7 or _SCORE.fullmatch(w["text"])]
+    out = {"tour": tour, "score": _join(score), "label": _join([w for w in rest if w not in score]),
            "side1": [], "side2": [], "text": " ".join(map(_join, lines))}
     cut = next((i for i, line in enumerate(lines) if _VS.fullmatch(_join(line))), None)
     if cut is not None:
