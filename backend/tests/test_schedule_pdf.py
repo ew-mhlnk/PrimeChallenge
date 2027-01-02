@@ -181,13 +181,17 @@ def test_from_silence_to_message(client, monkeypatch):
         assert rows(db)[2].stage == "R32"  # круг взяли из нашей сетки
         tick(night + timedelta(minutes=4))
         assert files.read == 1 and len(sent) == 2
+        monkeypatch.setattr(ss, "PDF_VERSION", "new")  # поправили разбор: тот же файл читаем ещё раз, один раз
+        tick(night + timedelta(minutes=5))
+        tick(night + timedelta(minutes=5))
+        assert files.read == 2 and len(sent) == 2
 
         # Соперник определился, матч сдвинули: это правка того же матча, а не новый
         changed = {**DAY, "PAT RAFTER ARENA": [*DAY["PAT RAFTER ARENA"][:2],
                                                ("Not Before 7:00 PM", "ATP", ["Grigor DIMITROV (BUL)", "vs", "Jiri LEHECKA (CZE)"])]}
         files.data = make_pdf(changed)
         tick(night + timedelta(minutes=6))
-        assert files.read == 2 and len(sent) == 3 and "Изменилось расписание" in sent[2]
+        assert files.read == 3 and len(sent) == 3 and "Изменилось расписание" in sent[2]
         assert "11:30 (не ранее) → 12:00 (не ранее)" in sent[2] and "раньше стояло" in sent[2] and "Добавлен" not in sent[2]
 
         # Новый день заменил файл: прошлый остаётся сыгранным, ночной матч перенесли вместе с ключом

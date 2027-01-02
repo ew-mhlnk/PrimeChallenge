@@ -44,12 +44,19 @@ def test_post_follows_template(db):
     post = schedule_post.build_post(db, DAY)
     lines = post["text"].split("\n")
     assert lines[:4] == ["🎾 WTA 250 🇭🇰 Гонконг. 1-й круг.", "🎾 WTA 250 🇭🇰 Гонконг. Пары. 1-й круг.",
-                         "🏟 Центральный Корт:", lines[3]]
+                         "🏟 Centre Court:", lines[3]]
     assert lines[3].startswith("9:00 🇦🇺 Талия Гибсон - 🇺🇦 ")
     assert lines[4].startswith("13:30 🇦🇺 ") and lines[4].endswith("(НЕ РАНЕЕ)")
     assert lines[5:8] == ["", "🏟 Корт 1:", "время уточняется 🇯🇵 Макото Ниномия 🇨🇳 Nobody Known - 🇯🇵 Эри Ходзуми 🇸🇮 Андрея Клепач"]
     assert lines[-1] == schedule_post.FOOTER
     assert "Nobody Known" in [m["en"] for m in post["missing"]] and "Eri Hozumi" not in [m["en"] for m in post["missing"]]
+
+
+def test_only_numbered_courts_in_russian(db):
+    names = schedule_post.Names(db)
+    assert [names.court(c) for c in ("Court 6", "COURT 14", "Show Court 1", "Stadium 3", "Center Court", "Pat Rafter Arena")] == [
+        "Корт 6", "Корт 14", "Show Court 1", "Stadium 3", "Center Court", "Pat Rafter Arena"]
+    assert not names.missing
 
 
 def test_round_number_depends_on_draw():
@@ -67,7 +74,7 @@ def test_united_cup(db):
         side1=[], side2=[], player1="FRA (пара)", player2="GBR (пара)", kind="doubles")
     db.commit()
     text = schedule_post.build_post(db, DAY, t.id)["text"]
-    assert text.startswith("🎾 🇦🇺 United Cup. Групповой этап.\n🏟 Кен Роузволл Арена (Сидней):\n2:30 🇫🇷 Артур Фис - 🇬🇧 ")
+    assert text.startswith("🎾 🇦🇺 United Cup. Групповой этап.\n🏟 Ken Rosewall Arena (Сидней):\n2:30 🇫🇷 Артур Фис - 🇬🇧 ")
     assert "время уточняется 🇫🇷 Франция - 🇬🇧 Великобритания (микст)" in text and "Пары" not in text
 
 
@@ -113,7 +120,7 @@ def test_notify(db, monkeypatch):
     schedule_notify.run(db, now + timedelta(minutes=5))
     assert len(sent) == 2  # правки копятся 10 минут
     schedule_notify.run(db, now + timedelta(minutes=15))
-    assert len(sent) == 3 and "время 9:00 → 10:00, корт Центральный Корт → Корт 1" in sent[2] and "Убран: " in sent[2]
+    assert len(sent) == 3 and "время 9:00 → 10:00, корт Centre Court → Корт 1" in sent[2] and "Убран: " in sent[2]
 
     # Перевод имени изменением не считается
     db.add(schedule_post.ScheduleTerm(key="nobody known", ru="Ин Чжан"))

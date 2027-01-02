@@ -87,13 +87,6 @@ def _city(t: Tournament, m: ScheduleMatch) -> str:
     return name
 
 
-def _court(names: schedule_post.Names, en: str) -> str:
-    """Имена арен в таблице пишут как на сайте, «Centre Court» и «Court 1» по-русски."""
-    ru = names.terms.get(schedule_post.term_key(en))
-    numbered = schedule_post._CENTRAL.fullmatch(en.strip()) or schedule_post._NUMBERED.fullmatch(en.strip())
-    return ru or (names.court(en) if numbered else en)
-
-
 def _players(names: schedule_post.Names, m: ScheduleMatch, t: Tournament) -> tuple[list[str], dict[int, str]]:
     """Четыре ячейки: игрок 1, его партнёр, игрок 2, его партнёр."""
     cells, unknown = ["", "", "", ""], {}
@@ -129,7 +122,7 @@ def build_rows(db: Session, start: date) -> list[Row]:
                 players, unknown = _players(names, m, t)
                 rows.append(Row(f"{t.id}:{m.key}", day, [
                     _name(t), f"{day.day} {MONTHS[day.month - 1]}", _category(t), _city(t, m), stage,
-                    _court(names, m.court), schedule_post.clock(m) or schedule_post.NO_TIME, *players], unknown))
+                    names.court(m.court), schedule_post.clock(m) or schedule_post.NO_TIME, *players], unknown))
     return rows
 
 

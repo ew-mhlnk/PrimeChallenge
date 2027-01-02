@@ -1,9 +1,8 @@
 import { tr } from './lang';
 
-// Корт и стадия из расписания с сайта тура. Арены с именем (RAC Arena) остаются как есть, переводим только общие слова.
+// Корт и стадия из расписания с сайта тура. Переводим только номерные корты, Show Court 1 и арены остаются как есть.
 
 export function courtName(raw: string): string {
-  if (/^cent(re|er|ral)( court)?$/i.test(raw)) return tr('Центральный корт', 'Centre Court');
   const n = raw.match(/^court (\d+)$/i);
   return n ? tr(`Корт ${n[1]}`, `Court ${n[1]}`) : raw;
 }
