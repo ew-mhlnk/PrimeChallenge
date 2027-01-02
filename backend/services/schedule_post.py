@@ -33,16 +33,7 @@ NO_TIME = "время уточняется"
 # Нет ни на листе Players, ни в других наших списках
 _ABSENT = (("Tahlia Kokkinis", "Талия Коккинис", "AU"), ("Mia Wan", "Мия Ван", "AU"), ("Elizara Yaneva", "Элизара Янева", "BG"))
 
-_COURTS = {
-    "ken rosewall arena": "Кен Роузволл Арена", "rac arena": "RAC Arena", "pat rafter arena": "Пэт Рафтер Арена",
-    "rod laver arena": "Род Лейвер Арена", "margaret court arena": "Маргарет Корт Арена",
-    "john cain arena": "Джон Кейн Арена", "kia arena": "Киа Арена", "memorial drive": "Мемориал Драйв",
-    "court philippe chatrier": "Корт Филипп Шатрие", "court suzanne lenglen": "Корт Сюзанн Ленглен",
-    "court simonne mathieu": "Корт Симон Матьё", "arthur ashe stadium": "Стадион Артура Эша",
-    "louis armstrong stadium": "Стадион Луи Армстронга", "grandstand": "Грандстенд", "stadium": "Стадион",
-}
-_CENTRAL = re.compile(r"(centre|center|central)( court)?|court central", re.I)
-_NUMBERED = re.compile(r"(court|stadium|show court|court no\.?) (\d+)", re.I)
+_NUMBERED = re.compile(r"court(?: no\.?)? ?(\d+)", re.I)
 _NOBODY = {"tbd": "Соперник уточняется", "tba": "Соперник уточняется", "qualifier": "Квалифаер",
            "lucky loser": "Лаки-лузер", "квалифаер": "Квалифаер"}
 _CITY_RU = {en: ru for ru, en in _CITIES.items()} | {"Sydney": "Сидней", "Perth": "Перт"}
@@ -150,15 +141,9 @@ class Names:
         return f"{mark} {ru or en}".strip()
 
     def court(self, en: str) -> str:
-        ru = self.terms.get(term_key(en)) or _COURTS.get(term_key(en))
-        if ru or _CYRILLIC.search(en):
-            return ru or en
-        if _CENTRAL.fullmatch(en.strip()):
-            return "Центральный Корт"
-        if m := _NUMBERED.fullmatch(en.strip()):
-            return f"{'Стадион' if m[1].lower() == 'stadium' else 'Корт'} {m[2]}"
-        self._miss("court", en)
-        return en
+        """По-русски только «Корт 1». Centre Court, Show Court 1 и арены пишем как в расписании."""
+        m = _NUMBERED.fullmatch(en.strip())
+        return f"Корт {m[1]}" if m else en
 
 
 def _side(names: Names, m: ScheduleMatch, n: int, tour: Optional[str]) -> str:

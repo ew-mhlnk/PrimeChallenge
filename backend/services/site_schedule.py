@@ -32,6 +32,7 @@ PAUSE = 0.5                               # между страницами од
 FULL_EVERY = timedelta(minutes=30)        # дальние дни United Cup
 MATCH_LENGTH = timedelta(minutes=90)      # «следом» = предыдущий матч на корте плюс полтора часа
 DRAW_EVERY = timedelta(minutes=10)
+PDF_VERSION = "2"                         # увеличить, когда меняется разбор PDF
 NOT_OUT = "Расписание ещё не вышло"
 RETRY_AFTER_ERROR = timedelta(minutes=15)  # сайт отказал: не стучимся каждые 2 минуты
 
@@ -271,7 +272,9 @@ def check_pdf(db: Session, t: Tournament, force: bool) -> None:
     """Файл не менялся (304): ничего не читаем. Новый день заменяет старый, прошлые дни остаются в таблице."""
     tour, url = tour_files.schedule_file(t.schedule_url)
     tour = t.tag if t.tag in (tour_files.ATP, tour_files.WTA) else tour  # в файле ATP бывают и матчи WTA, и наоборот
-    seen = t.schedule_etag if not force else None
+    version, _, seen = (t.schedule_etag or "").partition("|")
+    if force or version != PDF_VERSION:  # разбор поправили: перечитываем и файл, который не менялся
+        seen = ""
     # WTA присылает сжатый файл без ETag, там сравниваем по дате изменения
     headers = {"If-Modified-Since" if seen.endswith("GMT") else "If-None-Match": seen} if seen else None
     r = _get(url, headers=headers, accept=(304, 404))
@@ -297,7 +300,8 @@ def check_pdf(db: Session, t: Tournament, force: bool) -> None:
             db.query(ScheduleMatch).filter(ScheduleMatch.tournament_id == t.id, ScheduleMatch.day < sheet.day,
                                            ScheduleMatch.status == "planned").update({"status": "finished"})
             t.schedule_error = None if tour_files.zone_of(sheet.city) else f"Не знаю часовой пояс: {sheet.city or 'город не указан'}"
-        t.schedule_etag = r.headers.get("ETag") or r.headers.get("Last-Modified")
+        mark = r.headers.get("ETag") or r.headers.get("Last-Modified")
+        t.schedule_etag = f"{PDF_VERSION}|{mark}" if mark else None
     _stages_from_draw(db, t)
 
 
