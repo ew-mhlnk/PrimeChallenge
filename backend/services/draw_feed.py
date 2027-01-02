@@ -10,7 +10,8 @@
 - счёт по сетам, если матча не было в Daily: из PDF, а у API ещё одним запросом на турнир.
 
 Загрузка только заполняет пустое. Если на месте уже кто-то стоит, сетку сама не меняет: отличия от файла считает
-draw_check, он же пишет о них админам, а исправляет их человек. Матчи с ручной правкой (locked) не трогаем совсем.
+draw_check, он же пишет о них админам, а исправляет их человек. Игроков в матчах с ручной правкой (locked) не трогаем, а
+результат ставим, только если админ не вписал или не снял его сам.
 Не строим и сетку, которую API сам восстановил по сыгранным матчам (source = reconstructed_from_results): места в ней
 не официальные, берём из неё только результаты.
 """
@@ -236,6 +237,8 @@ class _SheetPlayers:
 
 # ---------- запись в сетку ----------
 
+CLEARED = "cleared"  # BracketMatch.source: админ снял результат, сам он не вернётся
+
 Results = dict[frozenset, tuple[int, str, Optional[str], Optional[int]]]  # пара -> победитель, статус, счёт, чей счёт первый
 
 
@@ -307,7 +310,10 @@ def _apply_results(db: Session, ours: list[BracketMatch], results: Results) -> b
     """ours идут по кругам, поэтому победитель первого круга успевает встать во второй и найти там свою пару."""
     changed = False
     for m in ours:
-        if m.locked or not m.player1_id or not m.player2_id:
+        if not m.player1_id or not m.player2_id:
+            continue
+        # В матче с ручной правкой ставим результат на пустое место и дальше обновляем только то, что поставили сами
+        if m.locked and (m.source == CLEARED or m.winner_id is not None and m.source != "import"):
             continue
         found = results.get(frozenset((m.player1_id, m.player2_id)))
         if found is None:

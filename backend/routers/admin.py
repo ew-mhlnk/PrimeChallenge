@@ -942,7 +942,8 @@ def update_match(mid: int, body: MatchPatch, admin_id: int = Depends(require_adm
         setattr(m, k, v)
     if "locked" not in data:
         m.locked = True  # ручная правка главнее автоимпорта
-    m.source = "manual"
+    if m.source != draw_feed.CLEARED or (m.player1_id, m.player2_id) != (before["player1_id"], before["player2_id"]):
+        m.source = "manual"
     _audit(db, admin_id, "update", "match", mid, before, _snapshot(m, MATCH_FIELDS))
     db.flush()
     bracket_v2_public.recalc_scores(db, db.get(Tournament, m.tournament_id))
@@ -999,7 +1000,7 @@ def set_match_result(mid: int, body: MatchResult, admin_id: int = Depends(requir
     except ValueError as e:
         raise HTTPException(400, str(e))
     m.locked = True
-    m.source = "manual"
+    m.source = "manual" if m.winner_id else draw_feed.CLEARED
     _audit(db, admin_id, "result", "match", mid, before, _snapshot(m, MATCH_FIELDS))
     db.flush()
     bracket_v2_public.recalc_scores(db, db.get(Tournament, m.tournament_id))  # очки игроков сразу

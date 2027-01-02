@@ -251,3 +251,41 @@ def test_tournament_list(client, admin_headers, monkeypatch):
         {"tournament_key": "2833", "tournament_name": "Aachen", "event_type_type": "Challenger Men Singles"}])
     assert client.get("/admin/draw-feed/tournaments", headers=admin_headers).json() == [
         {"key": "2131", "label": "ATP Acapulco"}, {"key": "3872", "label": "WTA Abu Dhabi"}]
+
+
+def test_results_in_matches_edited_by_hand(client, admin_headers, db):
+    """Сетку вбили руками: игроков не трогаем, результат ставим, пока админ не вписал или не снял его сам."""
+    h = admin_headers
+    tid = make(client, h)
+    client.post(f"/admin/tournaments/{tid}/draw", json={"draw_size": 8}, headers=h)
+    ids = {n: client.post("/admin/players", json={"name_en": n}, headers=h).json()["id"] for n in "ABCDEFGH"}
+    ms = client.get(f"/admin/tournaments/{tid}/draw", headers=h).json()["rounds"][0]["matches"]
+    for m, (a, b) in zip(ms, ("AB", "CD", "EF", "GH")):
+        client.patch(f"/admin/matches/{m['id']}", json={"player1_id": ids[a], "player2_id": ids[b]}, headers=h)
+    result = lambda m, body: client.post(f"/admin/matches/{m['id']}/result", json=body, headers=h)  # noqa: E731
+    result(ms[1], {"winner_id": ids["D"], "score": "6-0 6-0", "status": "finished"})
+    db.add(User(user_id=5, username="u"))
+    db.flush()
+    db.add(BracketPick(user_id=5, tournament_id=tid, round_no=1, position=1, player_id=ids["A"]))
+    db.commit()
+
+    daily(db, "1", "A", "B", 1, score="6-4, 6-4")
+    daily(db, "2", "C", "D", 1)
+    daily(db, "3", "F", "E", 1, score="6-1, 6-1")
+
+    def run():
+        with SessionLocal() as s:
+            return df.sync_results(s, s.get(Tournament, tid))
+    assert run() is True and run() is False
+    assert slots(db, tid) == [("A", "B", "A", "finished", "6-4 6-4"), ("C", "D", "D", "finished", "6-0 6-0"),
+                              ("E", "F", "F", "finished", "1-6 1-6"), ("G", "H", None, "scheduled", None)]
+    assert [s[:2] for s in slots(db, tid, 2)] == [("A", "D"), ("F", None)]
+    assert db.query(Leaderboard).filter_by(tournament_id=tid, user_id=5).one().correct_picks == 1
+
+    # Поставленное само обновляется вслед за Daily, снятое админом не возвращается
+    db.get(DailyMatch, "1").score = "6-4, 7-5"
+    db.commit()
+    result(ms[2], {"winner_id": None, "score": None, "status": "scheduled"})
+    client.patch(f"/admin/matches/{ms[2]['id']}", json={"seed1": "4"}, headers=h)
+    assert run() is True and run() is False
+    assert slots(db, tid)[0][4] == "6-4 7-5" and slots(db, tid)[2][2] is None
